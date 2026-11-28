@@ -5,7 +5,10 @@ This contribution prepares the flood indicators for 11 communes of Tangier–Ass
 ## Files
 
 - `TERRALERT_import_and_optimize.ps1`: the original local PowerShell importer; prompts for the PostgreSQL password securely, imports with QGIS `ogr2ogr`, builds the optimized table, and executes validation SQL.
-- `data/commune_indicators_landcover.gpkg`: source GeoPackage for the importer (11 commune geometries, EPSG:26191).
+- `data/commune_indicators_landcover.gpkg`: previous source snapshot (legacy, not the current MERIT dataset).
+- `data/commune_indicators_flood_final.gpkg`: current 11-commune MERIT + provisional MFD indicator source, EPSG:26191.
+- `data/commune_indicators_flood_final.csv`: current tabular feature snapshot.
+- `data/rivers_11_communes.gpkg`: clipped MERIT Hydro-Vector F6 river reaches (321).
 - `data/commune_indicators_landcover.csv`: tabular snapshot (not used directly by the importer).
 
 ## Run on Windows
@@ -65,7 +68,7 @@ Enter the configured PostgreSQL password when prompted.
 ### Integrated datasets
 
 - communes: 11 official commune polygons
-- rivers: 123 official river features
+- rivers: 321 MERIT Hydro-Vector F6 clipped reaches (current dataset)
 - flood_commune_indicators_raw: original GIS indicators
 - flood_commune_indicators: optimized territorial indicators
 
@@ -149,3 +152,11 @@ The schema supports scientific model integration but does
 not itself calculate or validate hazard probabilities.
 
 Automatic PostGIS ingestion remains pending.
+
+## 2026-11-28 MERIT + MFD correction
+
+The previous 123-reach network has been superseded by 321 clipped MERIT Hydro-Vector F6 reaches (329.079 km total). The approved 11-commune static indicators are in `data/commune_indicators_flood_final.gpkg` and `data/commune_indicators_flood_final.csv`. They include official MERIT drainage length/density/distance/order and a **provisional** GRASS MFD upstream-area feature set. The MFD results have localized artifacts and must be evaluated against a model without MFD. No historical flood labels or synthetic data are included here. Do not train on legacy `river_n`, `river_m`, or duplicated aliases; `mfd_valid_pct` is primarily QA metadata.
+
+**New Docker database:** `init_database.sh` now imports the MERIT river GeoPackage and final indicator GeoPackage (expected 11 communes, 321 reaches, 11 indicator rows). It does not overwrite existing tables. **Existing database:** apply `migrations/002_merit_mfd_flood_indicators.sql` after importing the final GeoPackage attributes into `public.flood_indicators_staging`; see `MERIT_MFD_UPDATE.md`. For an already updated database, do not rerun the initializer.
+
+The dated 2026-11-24 validation counts above describe the **previous** dataset and are not the results of this correction. The GitHub package has not been end-to-end re-tested against the team's Docker backend yet. Large DEM and accumulation rasters remain on the shared Drive.

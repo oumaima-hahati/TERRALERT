@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $psql = 'C:\Program Files\PostgreSQL\18\bin\psql.exe'
 $ogr = 'C:\Program Files\QGIS 3.44.9\bin\ogr2ogr.exe'
-$gpkg = 'C:\Users\Yasfa\OneDrive\Documents\terralert\1_Data_collection\Clean\Floods\GIS_indicators_20261122_180750\commune_indicators_landcover.gpkg'
+$gpkg = Join-Path $PSScriptRoot 'data\commune_indicators_flood_final.gpkg'
 if (!(Test-Path $gpkg)) { throw 'Source GeoPackage missing.' }
 $secure = Read-Host 'Enter your local PostgreSQL postgres password (hidden)' -AsSecureString
 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
@@ -12,13 +12,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Database login failed: $check" }
     if (($check | Select-Object -Last 1) -ne '1,1,1') { throw "Import stopped: PostGIS unavailable or one of the target tables already exists. Result: $check" }
     Write-Host 'Importing original attributes and polygons into a separate staging table...'
-    & $ogr -f PostgreSQL "PG:$conn" $gpkg commune_indicators_landcover -nln public.flood_commune_indicators_raw -lco GEOMETRY_NAME=geom -lco FID=gid -nlt PROMOTE_TO_MULTI
+    & $ogr -f PostgreSQL "PG:$conn" $gpkg flood_static_indicators -nln public.flood_commune_indicators_raw -lco GEOMETRY_NAME=geom -lco FID=gid -nlt PROMOTE_TO_MULTI
     if ($LASTEXITCODE -ne 0) { throw 'ogr2ogr import failed. No existing table was overwritten.' }
     $sql = @'
 BEGIN;
 CREATE TABLE public.flood_commune_indicators AS
 SELECT gid AS id,
-       "ISO" AS commune_code,
+       iso AS commune_code,
        nom_fr AS commune_name,
        nom_ar AS commune_name_ar,
        area_km2 AS area,
@@ -28,13 +28,23 @@ SELECT gid AS id,
        slope_mean AS avg_slope,
        slope_min AS min_slope,
        slope_max AS max_slope,
-       river_km AS river_length,
-       drain_km_km2 AS drainage_density,
+       merit_stream_km AS river_length,
+       merit_drain_km_km2 AS drainage_density,
        pop_total AS population,
        pop_km2 AS population_density,
        urban_pct AS urban_coverage,
        forest_pct AS tree_coverage,
        veget_pct AS vegetation_coverage,
+       merit_dist_min_m AS distance_to_river_min,
+       merit_dist_mean_m AS distance_to_river_mean,
+       merit_dist_median_m AS distance_to_river_median,
+       merit_dist_p95_m AS distance_to_river_p95,
+       merit_dist_max_m AS distance_to_river_max,
+       merit_order_max AS stream_order_max,
+       merit_order_mean AS stream_order_mean,
+       mfd_mean_km2, mfd_median_km2, mfd_max_km2,
+       mfd_p95_km2, mfd_p99_km2, mfd_valid_pct,
+       hydrology_source, hydrology_version,
        geom
 FROM public.flood_commune_indicators_raw;
 ALTER TABLE public.flood_commune_indicators ADD PRIMARY KEY (id);
@@ -59,7 +69,7 @@ COMMIT;
     & $psql -X -w -v ON_ERROR_STOP=1 -h localhost -U postgres -d TERRALERT -c 'SELECT COUNT(*) AS communes, COUNT(DISTINCT commune_code) AS distinct_codes, COUNT(*) FILTER (WHERE ST_SRID(geom)=26191) AS epsg_26191, COUNT(*) FILTER (WHERE ST_IsValid(geom)) AS valid_geometries FROM public.flood_commune_indicators;'
     & $psql -X -w -v ON_ERROR_STOP=1 -h localhost -U postgres -d TERRALERT -c "SELECT indexname FROM pg_indexes WHERE schemaname='public' AND tablename='flood_commune_indicators' ORDER BY indexname;"
     & $psql -X -w -v ON_ERROR_STOP=1 -h localhost -U postgres -d TERRALERT -c "EXPLAIN (ANALYZE, BUFFERS) SELECT commune_name FROM public.flood_commune_indicators WHERE commune_name='Souani';"
-    Write-Host 'Done. Source GeoPackage unchanged. Both original and clean tables preserved.'
+    Write-Host 'Done. Final MERIT + provisional MFD GeoPackage unchanged. Both original and clean tables preserved.'
 } finally {
     $env:PGPASSWORD = $null
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
