@@ -39,7 +39,7 @@ GIS endpoints return GeoJSON in EPSG:4326.
 
 The official GIS datasets contain:
 - 11 communes
-- 123 river features
+- 321 MERIT Hydro-Vector F6 river reaches (updated 2026-11-28)
 - 11 commune-level flood indicator records
 
 ## 3. Weather and hazard endpoints
@@ -316,3 +316,9 @@ All 8 test methods passed on 2026-11-24.
 
 These smoke tests do not replace populated-data integration
 tests or scientific model validation.
+
+## MERIT drainage update (2026-11-28)
+
+`/api/rivers` reads 321 clipped MERIT Hydro-Vector F6 reaches, exposing `linkno`, `stream_order`, `length_km` and `source`. The obsolete OSM-specific properties (`osm_id`, `name`, `fclass`, `stream_type`) are retained as null placeholders for compatible GeoJSON field presence. `/api/flood/indicators` now includes MERIT drainage statistics and provisional MFD upstream-area statistics after the PostGIS update. These are territorial covariates, **not** flood predictions. Tests expecting 123 rivers must be updated to 321; the 2026-11-24 numbers in the historical section refer to earlier tests.
+
+For fresh database initialization use `database/postgis/init_database.sh`. For existing data use the non-destructive staged migration described in `database/postgis/MERIT_MFD_UPDATE.md`.

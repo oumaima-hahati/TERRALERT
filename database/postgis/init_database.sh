@@ -55,7 +55,7 @@ ogr2ogr -f PostgreSQL "$CONN" \
     -lco GEOMETRY_NAME=geom \
     -lco SPATIAL_INDEX=GIST
 
-echo "Importing official rivers..."
+echo "Importing MERIT Hydro-Vector F6 rivers (321 clipped reaches)..."
 ogr2ogr -f PostgreSQL "$CONN" \
     "$DATA/rivers_11_communes.gpkg" \
     -nln public.rivers \
@@ -64,7 +64,7 @@ ogr2ogr -f PostgreSQL "$CONN" \
 
 echo "Importing flood indicators..."
 ogr2ogr -f PostgreSQL "$CONN" \
-    "$DATA/commune_indicators_landcover.gpkg" \
+    "$DATA/commune_indicators_flood_final.gpkg" \
     -nln public.flood_commune_indicators_raw \
     -lco GEOMETRY_NAME=geom \
     -lco FID=gid \
@@ -93,13 +93,28 @@ SELECT
     f.slope_mean AS avg_slope,
     f.slope_min AS min_slope,
     f.slope_max AS max_slope,
-    f.river_km AS river_length,
-    f.drain_km_km2 AS drainage_density,
+    f.merit_stream_km AS river_length,
+    f.merit_drain_km_km2 AS drainage_density,
     f.pop_total AS population,
     f.pop_km2 AS population_density,
     f.urban_pct AS urban_coverage,
     f.forest_pct AS tree_coverage,
     f.veget_pct AS vegetation_coverage,
+    f.merit_dist_min_m AS distance_to_river_min,
+    f.merit_dist_mean_m AS distance_to_river_mean,
+    f.merit_dist_median_m AS distance_to_river_median,
+    f.merit_dist_p95_m AS distance_to_river_p95,
+    f.merit_dist_max_m AS distance_to_river_max,
+    f.merit_order_max AS stream_order_max,
+    f.merit_order_mean AS stream_order_mean,
+    f.mfd_mean_km2,
+    f.mfd_median_km2,
+    f.mfd_max_km2,
+    f.mfd_p95_km2,
+    f.mfd_p99_km2,
+    f.mfd_valid_pct,
+    f.hydrology_source,
+    f.hydrology_version,
     c.geom
 FROM public.flood_commune_indicators_raw f
 JOIN public.communes c ON c.iso = f.iso;
@@ -128,7 +143,7 @@ ON public.flood_commune_indicators (commune_name);
 DO $$
 BEGIN
     IF (SELECT COUNT(*) FROM communes) <> 11
-    OR (SELECT COUNT(*) FROM rivers) <> 123
+    OR (SELECT COUNT(*) FROM rivers) <> 321
     OR (SELECT COUNT(*) FROM flood_commune_indicators_raw) <> 11
     OR (SELECT COUNT(*) FROM flood_commune_indicators) <> 11
     THEN

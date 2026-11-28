@@ -1,0 +1,142 @@
+{
+    "project": "TERRALERT",
+    "module": "Floods",
+    "communes": 11,
+    "crs": "EPSG:26191",
+    "resolution_m": 30,
+    "river_source": "MERIT Hydro-Vector F6",
+    "accumulation_method": "GRASS r.watershed MFD",
+    "convergence": 5,
+    "accumulation_unit": "km2",
+    "structural_qa": "PASSED",
+    "scientific_validation": "PENDING",
+    "mfd_status": "provisional",
+    "extended_dem_negative_cells": 130726,
+    "extended_dem_valid_cells": 8928782,
+    "negative_accumulation_handling": "excluded",
+    "existing_merit_attributes_preserved": true,
+    "warnings": [],
+    "commune_statistics": [
+        {
+            "commune_id": "MA-01-511-0303",
+            "total_cells": 67660,
+            "valid_cells": 67660,
+            "mfd_mean_km2": 3.5139938863213844,
+            "mfd_median_km2": 0.001693462603725493,
+            "mfd_max_km2": 641.9515991210938,
+            "mfd_p95_km2": 0.21197432801127175,
+            "mfd_p99_km2": 7.3445489883422965,
+            "mfd_valid_pct": 100.0
+        },
+        {
+            "commune_id": "MA-01-511-0505",
+            "total_cells": 73839,
+            "valid_cells": 73839,
+            "mfd_mean_km2": 1.6165317758125108,
+            "mfd_median_km2": 0.0025413541588932276,
+            "mfd_max_km2": 336.30584716796875,
+            "mfd_p95_km2": 0.24839695245027277,
+            "mfd_p99_km2": 33.78419418334954,
+            "mfd_valid_pct": 100.0
+        },
+        {
+            "commune_id": "MA-01-511-0501",
+            "total_cells": 100862,
+            "valid_cells": 100862,
+            "mfd_mean_km2": 1.3210054892281784,
+            "mfd_median_km2": 0.0029581489507108927,
+            "mfd_max_km2": 292.5218505859375,
+            "mfd_p95_km2": 0.32937327027320856,
+            "mfd_p99_km2": 5.207473626136774,
+            "mfd_valid_pct": 100.0
+        },
+        {
+            "commune_id": "MA-01-511-0507",
+            "total_cells": 108506,
+            "valid_cells": 108506,
+            "mfd_mean_km2": 0.7293404679505706,
+            "mfd_median_km2": 0.0038166986778378487,
+            "mfd_max_km2": 148.94371032714844,
+            "mfd_p95_km2": 0.5493733733892441,
+            "mfd_p99_km2": 23.87066307067871,
+            "mfd_valid_pct": 100.0
+        },
+        {
+            "commune_id": "MA-01-511-0106",
+            "total_cells": 5642,
+            "valid_cells": 5642,
+            "mfd_mean_km2": 0.12168127670034024,
+            "mfd_median_km2": 0.0018139057792723179,
+            "mfd_max_km2": 7.906806945800781,
+            "mfd_p95_km2": 0.28159724324941615,
+            "mfd_p99_km2": 3.091898324489594,
+            "mfd_valid_pct": 100.0
+        },
+        {
+            "commune_id": "MA-01-511-0517",
+            "total_cells": 60012,
+            "valid_cells": 60012,
+            "mfd_mean_km2": 1.305938639937362,
+            "mfd_median_km2": 0.001998831983655691,
+            "mfd_max_km2": 337.42547607421875,
+            "mfd_p95_km2": 0.21535620540380443,
+            "mfd_p99_km2": 21.328413963317868,
+            "mfd_valid_pct": 100.0
+        },
+        {
+            "commune_id": "MA-01-511-0519",
+            "total_cells": 117400,
+            "valid_cells": 117400,
+            "mfd_mean_km2": 2.7559464194344314,
+            "mfd_median_km2": 0.0019933813018724322,
+            "mfd_max_km2": 482.31658935546875,
+            "mfd_p95_km2": 0.22167814075946732,
+            "mfd_p99_km2": 16.936688671112055,
+            "mfd_valid_pct": 100.0
+        },
+        {
+            "commune_id": "MA-01-511-0109",
+            "total_cells": 74930,
+            "valid_cells": 74559,
+            "mfd_mean_km2": 2.294010305905556,
+            "mfd_median_km2": 0.0018404225120320916,
+            "mfd_max_km2": 651.6553344726562,
+            "mfd_p95_km2": 0.20144210904836596,
+            "mfd_p99_km2": 9.371523532867272,
+            "mfd_valid_pct": 99.50487121313226
+        },
+        {
+            "commune_id": "MA-01-511-0103",
+            "total_cells": 39872,
+            "valid_cells": 39872,
+            "mfd_mean_km2": 0.14617112474833233,
+            "mfd_median_km2": 0.002002892433665693,
+            "mfd_max_km2": 62.238311767578125,
+            "mfd_p95_km2": 0.16830566450953455,
+            "mfd_p99_km2": 2.517916381359113,
+            "mfd_valid_pct": 100.0
+        },
+        {
+            "commune_id": "MA-01-511-0107",
+            "total_cells": 85155,
+            "valid_cells": 84671,
+            "mfd_mean_km2": 0.1447456021054498,
+            "mfd_median_km2": 0.0026131148915737867,
+            "mfd_max_km2": 86.24667358398438,
+            "mfd_p95_km2": 0.1387566179037094,
+            "mfd_p99_km2": 2.4127027988433882,
+            "mfd_valid_pct": 99.43162468439904
+        },
+        {
+            "commune_id": "MA-01-511-0105",
+            "total_cells": 56846,
+            "valid_cells": 56839,
+            "mfd_mean_km2": 0.40759759377614313,
+            "mfd_median_km2": 0.002520638518035412,
+            "mfd_max_km2": 86.00936126708984,
+            "mfd_p95_km2": 0.17250543087720838,
+            "mfd_p99_km2": 10.62041189193727,
+            "mfd_valid_pct": 99.98768602892024
+        }
+    ]
+}

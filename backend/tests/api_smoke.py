@@ -34,7 +34,7 @@ class TestTerralertAPI(unittest.TestCase):
     def test_gis_layers(self):
         layers = {
             "/api/communes": 11,
-            "/api/rivers": 123,
+            "/api/rivers": 321,
             "/api/flood/indicators": 11
         }
 
