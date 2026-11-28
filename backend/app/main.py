@@ -89,12 +89,15 @@ def get_rivers():
                                     'type', 'Feature',
                                     'geometry', ST_AsGeoJSON(ST_Transform(geom, 4326))::json,
                                     'properties', json_build_object(
-                                        'fid', fid,
-                                        'length_km', ROUND((ST_Length(geom) / 1000)::numeric, 3),
-                                        'osm_id', osm_id,
-                                        'name', name,
-                                        'fclass', fclass,
-                                        'stream_type', stream_type
+                                        'fid', r.fid,
+                                        'length_km', ROUND((ST_Length(r.geom) / 1000)::numeric, 3),
+                                        'source', 'MERIT Hydro-Vector F6',
+                                        'linkno', COALESCE(to_jsonb(r)->'LINKNO', to_jsonb(r)->'linkno'),
+                                        'stream_order', COALESCE(to_jsonb(r)->'strmOrder', to_jsonb(r)->'strmorder'),
+                                        'osm_id', NULL,
+                                        'name', NULL,
+                                        'fclass', NULL,
+                                        'stream_type', NULL
                                     )
                                 )
                                 ORDER BY fid
@@ -102,7 +105,7 @@ def get_rivers():
                             '[]'::json
                         )
                     )
-                    FROM public.rivers;
+                    FROM public.rivers r;
                 """)
                 result = cur.fetchone()[0]
 
