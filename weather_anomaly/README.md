@@ -5,7 +5,7 @@
 Research-oriented weather anomaly detection using
 Isolation Forest and MLflow.
 
-Study area: 11 communes in Tanger-Assilah, Morocco.
+Study area: 11 monitored communes of Tangier, Morocco.
 
 Data sources:
 - NASA POWER: temperature, humidity and wind.

@@ -1,7 +1,7 @@
 # TERRALERT — Weather and Extreme-Temperature QA
 
 ## Scope
-11 study areas in Tanger-Assilah, 2001–2025.
+11 monitored communes of Tangier, 2001–2025.
 
 Data source: NASA POWER temperature and meteorological
 variables, combined with CHIRPS v3 precipitation.

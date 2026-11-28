@@ -2,7 +2,7 @@
 
 ## 1. Study area
 
-11 communes in the Tangier–Assilah study area, Morocco.
+11 monitored communes of Tangier, Morocco.
 
 ## 2. Weather inputs
 

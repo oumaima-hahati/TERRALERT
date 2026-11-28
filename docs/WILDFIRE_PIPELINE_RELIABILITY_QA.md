@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-Study area: 11 Tanger-Assilah administrative areas.
+Study area: 11 monitored communes of Tangier.
 
 This QA evaluates the local automated forecast pipeline,
 its output integrity, failure detection, execution logging,

@@ -2,8 +2,7 @@
 
 ## 1. Scope
 
-Historical fire-weather danger assessment for the 11 TERRALERT
-study areas in Tanger–Assilah, Morocco.
+Historical fire-weather danger assessment for the 11 monitored communes of Tangier, Morocco.
 
 Period: 2001–2025.
 

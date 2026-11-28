@@ -6,12 +6,15 @@ const initialState = {
   selectedCommuneCode: null,
   selectedHazard: null,
   layers: { communes: true, rivers: true },
+  opacity: { rivers: 75 },
+  basemap: 'topographic',
   bounds: null,
   dateRange: { start: null, end: null },
 };
 
 export function MapStateProvider({ children }) {
   const [state, setState] = useState(initialState);
+
   return (
     <MapStateContext.Provider value={{ state, setState }}>
       {children}

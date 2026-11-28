@@ -1,0 +1,163 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Layers, LocateFixed, Map, Minus, Plus, Sparkles } from 'lucide-react';
+import { useMapState } from '../../context/MapState';
+import { basemaps, mapLayers } from '../../data/mapLayers';
+import { studyArea } from '../../data/studyArea';
+import { IconButton } from '../common/IconButton';
+import { LayerStatus } from '../common/LayerStatus';
+import { CommuneInspector } from './CommuneInspector';
+import { CommuneSearch } from './CommuneSearch';
+import { GeoAiPanel } from './GeoAiPanel';
+import { LayerManager, MapLegend } from './LayerManager';
+import { fitMap, StudyAreaMap } from './StudyAreaMap';
+
+const compact = '(max-width: 759px)';
+const singlePanel = '(max-width: 1199px)';
+
+export function MapWorkspace({ visible, expanded, data, assistantOpen, setAssistantOpen }) {
+  const { state, setState } = useMapState();
+  const { datasets, entries } = data;
+  const { communes, rivers } = datasets;
+  const map = useRef(null);
+  const [layersOpen, setLayersOpen] = useState(() => !window.matchMedia(compact).matches);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [narrow, setNarrow] = useState(() => window.matchMedia(singlePanel).matches);
+  const assistantTrigger = useRef('open-geoai-header');
+
+  useEffect(() => {
+    const media = window.matchMedia(singlePanel);
+    const onChange = event => setNarrow(event.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  const activeLayers = mapLayers.filter(layer => state.layers[layer.id]);
+  const selected = entries.find(entry => entry.code === state.selectedCommuneCode);
+  const metric = activeLayers.find(layer => layer.field);
+  const basemap = basemaps.find(item => item.id === state.basemap) ?? basemaps[0];
+
+  function restoreFocus(id) {
+    window.requestAnimationFrame(() => document.getElementById(id)?.focus({ preventScroll: true }));
+  }
+
+  const selectCommune = useCallback((entry, zoom = false) => {
+    setState(current => ({ ...current, selectedCommuneCode: entry.code }));
+    setInspectorOpen(true);
+    setAssistantOpen(false);
+    if (window.matchMedia(compact).matches) setLayersOpen(false);
+    if (zoom) fitMap(map.current, entry.feature, true);
+  }, [setAssistantOpen, setState]);
+
+  const closeAssistant = useCallback(() => {
+    setAssistantOpen(false);
+    restoreFocus(assistantTrigger.current);
+    assistantTrigger.current = 'open-geoai-header';
+  }, [setAssistantOpen]);
+
+  useEffect(() => {
+    if (!visible || !expanded) return;
+    function closeOnEscape(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (assistantOpen) closeAssistant();
+      else if (inspectorOpen) {
+        setInspectorOpen(false);
+        restoreFocus('commune-profile-button');
+      } else if (layersOpen) {
+        setLayersOpen(false);
+        restoreFocus('layers-button');
+      }
+    }
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [visible, expanded, assistantOpen, inspectorOpen, layersOpen, closeAssistant]);
+
+  const showInspector = expanded && inspectorOpen && selected && !assistantOpen;
+  const showLayers = expanded && layersOpen && !(narrow && (showInspector || assistantOpen));
+  const showAssistant = expanded && assistantOpen;
+
+  return (
+    <section className={'map-workspace ' + (expanded ? 'map-workspace-full' : 'map-workspace-preview')}
+      data-layers-open={showLayers}
+      style={{
+        '--opacity-commune': (state.opacity.communes ?? 100) / 100,
+        '--opacity-rivers': (state.opacity.rivers ?? 100) / 100,
+        '--opacity-indicator': (state.opacity[metric?.id] ?? 100) / 100,
+      }}
+      hidden={!visible} aria-labelledby="map-title">
+      <StudyAreaMap datasets={datasets} entries={entries} visible={visible} basemap={basemap}
+        metric={metric} mapRef={map} onSelect={selectCommune} />
+      {expanded ? (
+        <>
+          <div className="map-toolbar">
+            <h1 className="map-title" id="map-title">{studyArea.label}</h1>
+            <div className="map-toolbar-actions">
+              <IconButton icon={Layers} label={showLayers ? 'Hide layers' : 'Show layers'} id="layers-button"
+                aria-controls="layer-manager" aria-expanded={showLayers}
+                onClick={() => {
+                  if (!showLayers && narrow) {
+                    setInspectorOpen(false);
+                    setAssistantOpen(false);
+                  }
+                  setLayersOpen(!showLayers);
+                }} />
+              <CommuneSearch entries={entries} selected={selected} onSelect={entry => selectCommune(entry, true)} />
+              <label className="basemap-control">
+                <Map size={17} aria-hidden="true" />
+                <select aria-label="Basemap" value={basemap.id}
+                  onChange={event => {
+                    const value = event.target.value;
+                    setState(current => ({ ...current, basemap: value }));
+                  }}>
+                  {basemaps.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                </select>
+              </label>
+            </div>
+            <LayerStatus label="commune boundaries" result={communes} onRetry={communes.retry} />
+            {state.layers.rivers && <LayerStatus label="MERIT reaches" result={rivers} onRetry={rivers.retry} />}
+          </div>
+          <LayerManager datasets={datasets} open={showLayers} onClose={() => {
+            setLayersOpen(false);
+            restoreFocus('layers-button');
+          }} />
+          {showInspector &&
+            <CommuneInspector entry={selected} result={datasets.profiles} onClose={() => {
+              setInspectorOpen(false);
+              restoreFocus('commune-profile-button');
+            }} />}
+          {showAssistant &&
+            <GeoAiPanel entry={selected} activeLayers={activeLayers} onClose={closeAssistant} />}
+          {!showAssistant && (
+            <div className="map-actions">
+              {selected && !showInspector && (
+                <button className="map-action" id="commune-profile-button" type="button" onClick={() => {
+                  if (window.matchMedia(compact).matches) setLayersOpen(false);
+                  setInspectorOpen(true);
+                }}>{selected.name} profile</button>
+              )}
+              <button className="map-action" id="open-geoai-map" type="button" aria-controls="geoai-panel" aria-expanded={assistantOpen}
+                onClick={() => {
+                  assistantTrigger.current = 'open-geoai-map';
+                  if (window.matchMedia(compact).matches) setLayersOpen(false);
+                  setAssistantOpen(true);
+                }}><Sparkles size={17} aria-hidden="true" /> GeoAI</button>
+            </div>
+          )}
+        </>
+      ) : <>
+        <h2 id="map-title" className="visually-hidden">{studyArea.label} map</h2>
+        {selected && <div className="map-actions">
+          <a className="map-action" href="#/explore-map">{selected.name} profile</a>
+        </div>}
+      </>}
+      <div className="map-zoom" aria-label="Map view controls">
+        {expanded && <>
+          <IconButton icon={Plus} label="Zoom in" onClick={() => map.current?.zoomIn()} />
+          <IconButton icon={Minus} label="Zoom out" onClick={() => map.current?.zoomOut()} />
+        </>}
+        <IconButton icon={LocateFixed} label="Reset Tangier map" disabled={communes.status !== 'ready'}
+          onClick={() => fitMap(map.current, communes.data)} />
+      </div>
+      <MapLegend activeLayers={activeLayers} datasets={datasets} />
+    </section>
+  );
+}

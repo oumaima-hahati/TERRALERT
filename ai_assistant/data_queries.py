@@ -107,7 +107,7 @@ def query(question):
     if commune is None:
         return {
             "status": "COMMUNE_REQUIRED",
-            "answer": "Specify one of the TERRALERT study areas.",
+            "answer": "Specify one of the 11 monitored communes in Tangier.",
             "available_communes": sorted({
                 row["commune"] for row in rows
             })

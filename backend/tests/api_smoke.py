@@ -48,6 +48,18 @@ class TestTerralertAPI(unittest.TestCase):
                 self.assertEqual(
                     len(body["features"]), count
                 )
+                properties = [
+                    feature["properties"] for feature in body["features"]
+                ]
+                if path == "/api/communes":
+                    codes = [item["commune_code"] for item in properties]
+                    self.assertTrue(all(isinstance(code, str) and code for code in codes))
+                    self.assertEqual(len(set(codes)), count)
+                if path == "/api/rivers":
+                    for item in properties:
+                        self.assertEqual(item["source"], "MERIT Hydro-Vector F6")
+                        self.assertIsNotNone(item["linkno"])
+                        self.assertIsNotNone(item["stream_order"])
 
     def test_paginated_endpoints(self):
         paths = [

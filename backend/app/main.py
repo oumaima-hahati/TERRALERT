@@ -47,6 +47,7 @@ def communes():
                                     )::json,
                                     'properties', json_build_object(
                                         'fid', fid,
+                                        'commune_code', iso,
                                         'nom_fr', nom_fr,
                                         'nom_ar', nom_ar,
                                         'population', p_ensemble,

@@ -2,8 +2,7 @@
 
 ## Purpose
 
-Automate provisional wildfire FWI forecasts for the 11 TERRALERT
-study areas in Tanger–Assilah.
+Automate provisional wildfire FWI forecasts for the 11 monitored communes of Tangier.
 
 The pipeline:
 
