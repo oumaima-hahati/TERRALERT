@@ -1,0 +1,68 @@
+const API_BASE = '/api';
+
+export class ApiError extends Error {
+  constructor(message, status, cause) {
+    super(message, { cause });
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+export async function request(path, { query = {}, signal } = {}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value != null && value !== '') params.set(key, String(value));
+  }
+
+  const search = params.size ? `?${params}` : '';
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}${search}`, {
+      signal,
+      headers: { Accept: 'application/json' },
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ApiError('Could not reach the API.', undefined, error);
+  }
+
+  if (!response.ok) {
+    const message = response.status === 503
+      ? 'This service is temporarily unavailable.'
+      : `The request failed (HTTP ${response.status}).`;
+    throw new ApiError(message, response.status);
+  }
+
+  try {
+    return await response.json();
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ApiError('The API returned an unreadable response.', response.status, error);
+  }
+}
+
+export const endpoints = {
+  health: '/health',
+  databaseHealth: '/db-health',
+  communes: '/communes',
+  profiles: '/flood/indicators',
+  rivers: '/rivers',
+  weatherHistory: '/weather/history',
+  weatherForecasts: '/weather/forecasts',
+  fires: '/fires',
+  assessments: '/hazards',
+  latestAssessments: '/hazards/latest',
+  alerts: '/alerts',
+};
+
+export function readFeatures(data) {
+  if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features)) {
+    throw new ApiError('The API returned an invalid map layer.');
+  }
+  return data;
+}
+
+export function readHealth(data) {
+  if (data?.status !== 'ok') throw new ApiError('The service did not report a healthy status.');
+  return data;
+}
