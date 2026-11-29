@@ -1,0 +1,26 @@
+{
+  "model": "IsolationForest",
+  "features": [
+    "temperature_max_anomaly",
+    "temperature_min_anomaly",
+    "humidity_anomaly",
+    "wind_anomaly",
+    "log_rainfall",
+    "log_rainfall_3d"
+  ],
+  "training_period": [
+    2001,
+    2020
+  ],
+  "validation_period": [
+    2021,
+    2023
+  ],
+  "test_period": [
+    2024,
+    2025
+  ],
+  "anomaly_threshold": -0.5639542402422217,
+  "score_method": "score_samples",
+  "interpretation": "Statistical anomaly only; not an official hazard alert"
+}
