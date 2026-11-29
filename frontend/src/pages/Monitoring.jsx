@@ -11,6 +11,7 @@ import { MonitorChart, seriesOption } from '../components/charts/MonitorChart';
 import { number } from './monitoring-utils';
 
 const refresh = 5 * 60_000;
+const publicationRefresh = 60_000;
 const tangierTime = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Casablanca',
 });
@@ -78,9 +79,9 @@ export function OverviewWeather({ code, name }) {
 }
 
 function ResearchForecasts({ code, name, compareCode, compareName }) {
-  const result = useFeed(endpoints.hazardForecasts, { enabled: Boolean(code), query: { commune_code: code }, pollMs: refresh });
+  const result = useFeed(endpoints.hazardForecasts, { enabled: Boolean(code), query: { commune_code: code }, pollMs: publicationRefresh });
   const comparison = useFeed(endpoints.hazardForecasts, {
-    enabled: Boolean(compareCode), query: { commune_code: compareCode }, pollMs: refresh,
+    enabled: Boolean(compareCode), query: { commune_code: compareCode }, pollMs: publicationRefresh,
   });
   const { wildfire, thermal } = result.data ?? {};
   const compared = comparison.data?.wildfire;
@@ -92,7 +93,7 @@ function ResearchForecasts({ code, name, compareCode, compareName }) {
   const terminal = result.status === 'ready';
   return <>
     <m.section variants={rise} className="monitor-card">
-      <div className="monitor-section-heading"><h2>Wildfire weather</h2><span className="data-badge provisional">Provisional</span></div>
+      <div className="monitor-section-heading"><h2>Wildfire weather</h2><span className="data-badge provisional">Research forecast</span></div>
       {wildfire ? <>
         <WeatherUpdated data={wildfire} />
         <MonitorChart label="Forecast FWI evolution" option={seriesOption(dates, fwiSeries, 'FWI')}>
@@ -108,7 +109,7 @@ function ResearchForecasts({ code, name, compareCode, compareName }) {
       </> : terminal ? <p className="muted">No current wildfire weather forecast.</p> : <FeedStatus label="wildfire forecast" result={result} />}
     </m.section>
     <m.section variants={rise} className="monitor-card">
-      <div className="monitor-section-heading"><h2>Heatwaves and cold waves</h2><span className="data-badge provisional">Provisional</span></div>
+      <div className="monitor-section-heading"><h2>Heatwaves and cold waves</h2><span className="data-badge provisional">Research forecast</span></div>
       {thermal ? <>
         <WeatherUpdated data={thermal} />
         {thermal.events.length ? <ul className="monitor-list">{thermal.events.map(row => (
@@ -289,7 +290,7 @@ export function Forecasts({ entries, code, onChange }) {
     </p> : <FeedStatus label="comparison forecast" result={compared} />)}
     {Boolean(data?.hourly.length) && <HourlyOutlook data={data} comparison={compared.data} name={name} otherName={otherName} />}
     <m.section variants={rise} className="monitor-card" aria-labelledby="rainfall-title">
-      <div className="monitor-section-heading"><h2 id="rainfall-title">Cumulative rainfall</h2><span className="data-badge provisional">Provisional</span></div>
+      <div className="monitor-section-heading"><h2 id="rainfall-title">Cumulative rainfall</h2><span className="data-badge">Forecast</span></div>
       {!rainfall.length && weather.status !== 'loading' && <p className="monitor-empty">Rainfall forecast unavailable.</p>}
       {rainfall.length > 0 && <div className="rain-forecast">
         {rainfall.map(item => <article key={item.horizon_hours}>
@@ -308,7 +309,8 @@ export function Forecasts({ entries, code, onChange }) {
 
 export function Alerts() {
   const alerts = useFeed(endpoints.alerts, { query: { status: 'active', limit: 100 }, read: readRecords, pollMs: refresh });
-  const update = useFeed(endpoints.pipeline, { pollMs: refresh });
+  const update = useFeed(endpoints.pipeline, { pollMs: publicationRefresh });
+  const executions = useFeed(endpoints.scienceRuns, { query: { limit: 5 }, read: readRecords, pollMs: publicationRefresh });
   const candidates = useFeed(endpoints.alertCandidates, { read: readRecords, pollMs: refresh });
   const updateText = { completed: 'Completed', failed: 'Failed', stale: 'Delayed update', unavailable: 'Unavailable' };
   const dataStages = [
@@ -334,7 +336,7 @@ export function Alerts() {
       ))}</ul>}
     </m.section>
     {candidates.data?.status === 'current' && <m.section variants={rise} className="monitor-card">
-      <div className="monitor-section-heading"><h2>Fire-weather signals</h2><span className="data-badge provisional">Provisional</span></div>
+      <div className="monitor-section-heading"><h2>Fire-weather signals</h2><span className="data-badge provisional">Research signal</span></div>
       {candidates.data.data.length ? <ul className="monitor-list">{candidates.data.data.map(row => <li key={row.commune + row.forecast_date}>
         <strong>{row.commune}</strong><span>{row.forecast_date} UTC · {row.danger_level} · FWI {formatValue(row.fwi, 1)}</span>
       </li>)}</ul> : <p className="muted">No provisional fire-weather signals in the latest run.</p>}
@@ -350,6 +352,14 @@ export function Alerts() {
           <li key={key}><strong>{label}</strong><span className="muted">{stageLabels[update.data.science[key].status]}</span></li>
         )}
       </ul>}
+      {executions.data?.data.length > 0 && <details className="anomaly-observations">
+        <summary>Recent scientific updates</summary>
+        <ul className="monitor-list">{executions.data.data.map(run => <li key={run.run_id}>
+          <time dateTime={run.finished_at_utc}>{localTime(run.finished_at_utc)}</time>
+          <strong>{run.status === 'SUCCESS' ? 'Completed' : 'Failed'}</strong>
+          {run.mlflow?.status === 'tracked' && <span className="muted">Tracked in MLflow</span>}
+        </li>)}</ul>
+      </details>}
     </m.section>
   </>;
 }

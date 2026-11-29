@@ -26,7 +26,7 @@ const measures = {
     population: ['Population', 'people'], density: ['Population density', 'people/km²'],
     area: ['Area', 'km²'], elevation: ['Mean elevation', 'm'], slope: ['Mean slope', '°'],
     vegetation: ['Vegetation cover', '%'], urban: ['Urban land cover', '%'], tree: ['Tree cover', '%'],
-    drainage: ['Drainage density', 'km/km²'], distance: ['Mean river distance', 'm'], stream: ['Maximum stream order', 'order'],
+    drainage: ['Drainage density', 'km/km²'], river_length: ['Total mapped river length', 'km'], distance: ['Mean river distance', 'm'], stream: ['Maximum stream order', 'order'],
     mfd_mean: ['Mean MFD contributing area', 'km²'], mfd_median: ['Median MFD contributing area', 'km²'],
     mfd_p95: ['95th-percentile MFD contributing area', 'km²'], mfd_p99: ['99th-percentile MFD contributing area', 'km²'],
     mfd_max: ['Maximum MFD contributing area', 'km²'], mfd_coverage: ['MFD valid pixel coverage', '%'],
@@ -65,8 +65,8 @@ function dateCategories(first, last, period) {
 function chartData(rows, mode, period, field) {
   if (mode === 'anomalies' && field === 'flagged') return rows.map(row => ({
     name: row.name,
-    points: Object.entries(Object.groupBy(row.data, item => item.date.slice(0, 7)))
-      .map(([month, readings]) => [month, readings.filter(item => item.flagged).length]),
+    points: Object.entries(Object.groupBy(row.data, item => item.date.slice(0, period === 'annual' ? 4 : 7)))
+      .map(([bucket, readings]) => [bucket, readings.filter(item => item.flagged).length]),
   }));
   if (mode === 'indicators') return rows.map(row => ({ name: row.name, points: [[row.name, number(row[field])]] }));
   return rows.map(row => ({
@@ -115,6 +115,25 @@ function ScoreDistribution({ rows, threshold }) {
   </MonitorChart>;
 }
 
+function UnusualObservations({ rows }) {
+  const results = rows.flatMap(row => row.data.filter(item => item.flagged).map(item => ({ ...item, name: row.name })))
+    .sort((a, b) => a.score - b.score || a.date.localeCompare(b.date));
+  if (!results.length) return <p className="muted">The model flagged no days in this selection.</p>;
+  return <details className="anomaly-observations">
+    <summary>Weather on the most unusual days</summary>
+    <div className="monitor-table"><table>
+      <thead><tr><th>Commune</th><th>Date</th><th>Score</th><th>Min / max °C</th><th>Rainfall mm</th>
+        <th>3-day rain mm</th><th>Humidity %</th><th>Wind m/s</th></tr></thead>
+      <tbody>{results.slice(0, 12).map(row => <tr key={row.name + row.date}>
+        <th scope="row">{row.name}</th><td>{row.date}</td><td>{number(row.score, 4)}</td>
+        <td>{number(row.temperature_min_c, 1)} / {number(row.temperature_max_c, 1)}</td>
+        <td>{number(row.precipitation_mm, 1)}</td><td>{number(row.rainfall_3d_mm, 1)}</td>
+        <td>{number(row.humidity_mean_pct, 1)}</td><td>{number(row.wind_mean_ms, 1)}</td>
+      </tr>)}</tbody>
+    </table></div>
+  </details>;
+}
+
 export function Analytics({ entries, code, onChange }) {
   const { state, setState } = useMapState();
   const [mode, setMode] = useState('climate');
@@ -127,6 +146,17 @@ export function Analytics({ entries, code, onChange }) {
   const [draftStart, setDraftStart] = useState('');
   const [draftEnd, setDraftEnd] = useState('');
   const [rangeError, setRangeError] = useState('');
+  useEffect(() => {
+    const target = state.chartTarget;
+    if (!target) return;
+    setMode(target.product);
+    setMeasure(target.measure);
+    setPeriod('monthly');
+    setHeatmap(false);
+    setDraftStart('');
+    setDraftEnd('');
+    setState(current => ({ ...current, chartTarget: null }));
+  }, [state.chartTarget, setState]);
   const start = state.dateRange.start || (mode === 'detections' ? '2001-01-01' : mode === 'anomalies' ? '2024-01-01' : '2025-01-01');
   const end = state.dateRange.end || (mode === 'detections' ? '2026-08-18' : '2025-12-31');
   const selected = [code, ...compare.filter(item => item !== code)].filter(Boolean).slice(0, 5);
@@ -141,7 +171,8 @@ export function Analytics({ entries, code, onChange }) {
   const query = { communes: codes };
   if (mode === 'climate') query.period = period;
   if (['observations', 'detections', 'anomalies'].includes(mode)) Object.assign(query, { start, end });
-  const result = useFeed(endpoints.analytics[mode], { enabled: Boolean(code), query, read: mode === 'climate' ? readClimateSeries : readRecords });
+  const result = useFeed(endpoints.analytics[mode], { enabled: Boolean(code), query, read: mode === 'climate' ? readClimateSeries : readRecords,
+    pollMs: mode === 'anomalies' ? 60_000 : 0 });
   const [label, unit] = measures[mode][measure];
   useEffect(() => {
     if (result.status === 'ready') previous.current = { mode, period, measure, data: result.data.data };
@@ -160,6 +191,11 @@ export function Analytics({ entries, code, onChange }) {
     : byName.map(({ name, values }) => ({ name, type: mode === 'detections' || measure === 'flagged' || measure.includes('rainfall') || measure.includes('precipitation') ? 'bar' : 'line',
       data: categories.map(key => values.get(key) ?? null) }));
   const hasData = series.some(item => item.data.some(value => value !== null));
+  const highlighted = mode === 'anomalies' && measure === 'score' ? rows.map(row => ({
+    name: row.name + ' · flagged', type: 'scatter', z: 6, symbolSize: 6,
+    itemStyle: { color: '#c77748' },
+    data: row.data.filter(item => item.flagged).map(item => [item.date, item.score]),
+  })) : [];
   const title = mode === 'climate' ? (plottedPeriod === 'seasonal' ? 'Seasonal ' : 'Monthly ') + label.toLowerCase() : label;
 
   function chooseMode(next) {
@@ -198,9 +234,9 @@ export function Analytics({ entries, code, onChange }) {
           {Object.entries(measures[mode]).map(([key, [name]]) => <option key={key} value={key}>{name}</option>)}
         </select>
       </label>
-      {(mode === 'climate' || mode === 'observations') && <label className="monitor-control">Interval
+      {(mode === 'climate' || mode === 'observations' || mode === 'anomalies' && measure === 'flagged') && <label className="monitor-control">Interval
         <select value={period} onChange={event => { setPeriod(event.target.value); setHeatmap(false); }}>
-          {(mode === 'climate' ? ['monthly', 'seasonal'] : ['daily', 'monthly', 'seasonal', 'annual']).map(value =>
+          {(mode === 'climate' ? ['monthly', 'seasonal'] : mode === 'anomalies' ? ['monthly', 'annual'] : ['daily', 'monthly', 'seasonal', 'annual']).map(value =>
             <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}
         </select>
       </label>}
@@ -251,7 +287,7 @@ export function Analytics({ entries, code, onChange }) {
           </label>}
           <Heatmap data={(data.find(item => item.name === heatmapSeries) ?? data[0]).points} label={label} unit={unit} />
         </> :
-        <MonitorChart label={title} option={seriesOption(categories, series, unit, {
+        <MonitorChart label={title} option={seriesOption(categories, [...series, ...highlighted], unit, {
           zoom: categories.length > 18, rotate: bars ? 15 : 0,
           threshold: mode === 'anomalies' && measure === 'score' ? result.data?.threshold : undefined,
         })}>
@@ -261,6 +297,7 @@ export function Analytics({ entries, code, onChange }) {
         </MonitorChart>}
       {mode === 'anomalies' && measure === 'score' && hasData && Number.isFinite(result.data?.threshold) &&
         <ScoreDistribution rows={rows} threshold={result.data.threshold} />}
+      {mode === 'anomalies' && hasData && <UnusualObservations rows={rows} />}
     </m.section>
   </m.div>;
 }

@@ -1,0 +1,108 @@
+name: terralert-shared
+
+x-science-volumes: &science-volumes
+  - science-logs:/app/logs
+  - weather-forecasts:/app/data/weather/forecasts
+  - wildfire-results:/app/data/wildfires/forecasts
+  - wildfire-alerts:/app/data/wildfires/alerts
+  - wildfire-gis:/app/data/wildfires/gis
+
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/containers/Dockerfile.web
+    ports:
+      - "127.0.0.1:${TERRALERT_WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/containers/Dockerfile.python
+      target: api
+    env_file: ./shared.env
+    environment:
+      TERRALERT_REQUIRE_PUBLICATION: "1"
+    volumes:
+      - science-logs:/app/logs:ro
+      - weather-forecasts:/app/data/weather/forecasts:ro
+      - wildfire-results:/app/data/wildfires/forecasts:ro
+      - wildfire-alerts:/app/data/wildfires/alerts:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ..
+      dockerfile: deploy/containers/Dockerfile.python
+      target: worker
+    image: terralert-scientific-worker
+    env_file:
+      - path: ./worker.env
+        required: false
+    environment:
+      TERRALERT_MLFLOW_TRACKING_URI: http://mlflow:5000
+    volumes: *science-volumes
+    depends_on:
+      - mlflow
+    restart: unless-stopped
+
+  satellite:
+    image: terralert-scientific-worker
+    profiles: [satellite]
+    env_file:
+      - path: ./worker.env
+        required: false
+    command: ["python", "-m", "scripts.schedule_science", "--satellite-interval", "15"]
+    volumes: *science-volumes
+    depends_on:
+      - worker
+    restart: unless-stopped
+
+  db:
+    image: postgis/postgis:16-3.5-alpine
+    profiles: [isolated-db]
+    environment:
+      POSTGRES_DB: terralert
+      POSTGRES_USER: terralert
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - postgis:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--workers", "1", "--backend-store-uri", "sqlite:////mlflow/tracking.db", "--artifacts-destination", "/mlflow/artifacts", "--allowed-hosts", "mlflow,mlflow:5000,localhost,127.0.0.1"]
+    ports:
+      - "127.0.0.1:${TERRALERT_MLFLOW_PORT:-5500}:5000"
+    volumes:
+      - mlflow:/mlflow
+    restart: unless-stopped
+
+  geoai:
+    image: ollama/ollama:0.17.7
+    profiles: [ollama]
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes:
+      - models:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  postgis:
+  science-logs:
+  weather-forecasts:
+  wildfire-results:
+  wildfire-alerts:
+  wildfire-gis:
+  mlflow:
+  models:

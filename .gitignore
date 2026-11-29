@@ -64,3 +64,8 @@ Thumbs.db
 /data/wildfires/forecasts/fwi_all_*.csv
 /data/wildfires/forecasts/fwi_forecast_*.csv
 /data/wildfires/forecasts/_fwi_calculator_*.py
+/deploy/shared.env
+/deploy/compose.env
+.venv-mlflow/
+/logs/mlflow/
+/deploy/worker.env

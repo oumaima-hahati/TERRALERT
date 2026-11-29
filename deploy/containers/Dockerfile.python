@@ -1,0 +1,36 @@
+FROM python:3.12.14-slim AS base
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+COPY backend/requirements.txt backend/requirements.txt
+RUN pip install --no-cache-dir -r backend/requirements.txt \
+    && groupadd -g 10001 terralert && useradd -u 10001 -g terralert -M terralert
+
+FROM base AS sources
+COPY --chown=10001:10001 backend backend
+COPY --chown=10001:10001 ai_assistant ai_assistant
+COPY --chown=10001:10001 data data
+COPY --chown=10001:10001 database database
+COPY --chown=10001:10001 docs docs
+COPY --chown=10001:10001 weather_anomaly weather_anomaly
+COPY --chown=10001:10001 scripts scripts
+COPY --chown=10001:10001 gis gis
+COPY --chown=10001:10001 frontend/src/assets/gis/fire-archive.geojson frontend/src/assets/gis/fire-archive.geojson
+RUN printf '%s\n' \
+    '30e26772b3a0668f8fd87356575892399b232517a379a73dfad3b71fa4ab0a70  data/weather/processed/daily_weather_nasa_chirps_2001_2025.csv' \
+    '680c04989b0ea6b5c30a48a7812805736731c9f11d8bc0a0d68eee4d2ef8445b  weather_anomaly/.local/isolation_forest.joblib' \
+    | sha256sum -c - \
+    && install -d -o 10001 -g 10001 logs data/weather/forecasts data/wildfires/forecasts \
+       data/wildfires/alerts data/wildfires/gis
+
+FROM sources AS api
+USER terralert
+CMD ["python", "-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--host", "0.0.0.0", "--port", "8000"]
+
+FROM sources AS worker
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY requirements-science.txt .
+RUN pip install --no-cache-dir -r requirements-science.txt
+USER terralert
+CMD ["python", "-m", "scripts.schedule_science", "--catch-up"]

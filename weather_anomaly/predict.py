@@ -41,7 +41,7 @@ OUTPUT_COLUMNS = [
 ]
 
 
-def predict(start_year=2024, end_year=2025, *, output_dir=None):
+def predict(start_year=2024, end_year=2025, *, output_dir=None, observed_extension=None):
     if start_year > end_year:
         raise ValueError("Start year must not exceed end year")
 
@@ -59,6 +59,9 @@ def predict(start_year=2024, end_year=2025, *, output_dir=None):
     threshold = float(metadata["anomaly_threshold"])
 
     weather = load_weather()
+    if observed_extension is not None:
+        import pandas as pd
+        weather = pd.concat((weather, observed_extension), ignore_index=True).sort_values(["commune", "date"])
     prepared, _ = prepare_features(weather)
 
     # Score every commune-day, not only deduplicated observations.

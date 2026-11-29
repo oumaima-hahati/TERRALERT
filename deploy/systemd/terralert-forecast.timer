@@ -2,7 +2,7 @@
 Description=Run TERRALERT forecast pipeline daily
 
 [Timer]
-OnCalendar=*-*-* 07:00:00
+OnCalendar=*-*-* 07:00:00 Africa/Casablanca
 Persistent=true
 Unit=terralert-forecast.service
 

@@ -104,8 +104,8 @@ export const layerGroups = [
     label: 'People and terrain',
     layers: [
       ...territoryLayers,
-      overlay('dem', 'Elevation raster', 'raster', 'elevation', 'Provisional'),
-      overlay('slope-raster', 'Slope raster', 'raster', 'slope', 'Provisional'),
+      overlay('dem', 'Elevation raster', 'raster', 'elevation', 'Verified GIS'),
+      overlay('slope-raster', 'Slope raster', 'raster', 'slope', 'Verified GIS'),
       pending('land-cover-raster', 'Land cover and vegetation rasters', 'Unavailable', 'Shared land-cover rasters', rasterPending),
     ],
   },
@@ -139,8 +139,8 @@ export const layerGroups = [
       metric('historic-temperature', 'Historical mean temperature', 'temperature_mean_c', '°C', 1, { dataset: 'weather', status: 'Historical' }),
       metric('historic-humidity', 'Historical mean humidity', 'humidity_pct', '%', 1, { dataset: 'weather', status: 'Historical' }),
       metric('historic-wind', 'Historical mean wind speed', 'wind_speed_kmh', 'km/h', 1, { dataset: 'weather', status: 'Historical' }),
-      metric('weather-anomalies', 'Statistical anomaly day share', 'anomaly_share', '%', 1, { dataset: 'anomalies', status: 'Provisional' }),
-      metric('weather-anomaly-score', 'Lowest anomaly score', 'anomaly_min_score', 'score', 3, { dataset: 'anomalies', status: 'Provisional' }),
+      metric('weather-anomalies', 'Statistical anomaly day share', 'anomaly_share', '%', 1, { dataset: 'anomalies', status: 'Historical model' }),
+      metric('weather-anomaly-score', 'Lowest anomaly score', 'anomaly_min_score', 'score', 3, { dataset: 'anomalies', status: 'Historical model' }),
     ],
   },
   {
@@ -181,7 +181,7 @@ export const historicalProfiles = {
     ],
   },
   anomalies: {
-    title: 'Weather anomalies · Isolation Forest', provisional: true,
+    title: 'Weather anomalies · Isolation Forest', status: 'Historical model',
     fields: [
       { label: 'Flagged days', field: 'anomaly_days', decimals: 0, unit: 'days' },
       { label: 'Flagged share', field: 'anomaly_share', decimals: 1, unit: '%' },

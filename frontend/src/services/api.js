@@ -68,6 +68,7 @@ export const endpoints = {
   liveFires: '/environment/fires',
   hazardForecasts: '/environment/hazard-forecasts',
   pipeline: '/environment/pipeline',
+  scienceRuns: '/environment/science/runs',
   mapSummary: '/environment/analytics/map-summary',
   alertCandidates: '/environment/alert-candidates',
   geoAi: '/environment/geoai',

@@ -31,7 +31,7 @@ function useHistoricalLayer(path, communes, entries, read = readCommuneIndicator
   if (product.status !== 'ready') return { ...product, data: undefined };
   if (communes.status !== 'ready') return communes;
   if (!map) return { ...product, status: 'empty', data: undefined };
-  return { ...product, data: map, revision: [communes.revision, product.revision, options?.query?.start, options?.query?.end].join(':') };
+  return { ...product, data: map, revision: [communes.revision, product.revision, product.data?.revision, options?.query?.start, options?.query?.end].join(':') };
 }
 
 export function useStudyAreaData() {
@@ -79,7 +79,7 @@ export function useStudyAreaData() {
     query: { product: 'weather', start: range.start, end: range.end },
   });
   const anomalies = useHistoricalLayer(endpoints.mapSummary, communes, entries, readCommuneIndicators, {
-    enabled: Boolean(state.layers['weather-anomalies'] || state.layers['weather-anomaly-score']),
+    enabled: Boolean(state.layers['weather-anomalies'] || state.layers['weather-anomaly-score']), pollMs: 60_000,
     query: { product: 'anomalies', start: range.start, end: range.end },
   });
 

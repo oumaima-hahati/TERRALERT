@@ -27,6 +27,7 @@ PROFILE_FIELDS = {
     "slope": ("slope_mean", "Mean slope", "°"),
     "vegetation": ("veget_pct", "Vegetation cover", "%"),
     "drainage": ("merit_drain_km_km2", "Drainage density", "km/km²"),
+    "river_length": ("merit_stream_km", "Total mapped river length", "km"),
     "urban": ("urban_pct", "Urban land cover", "%"),
     "tree": ("forest_pct", "Tree cover", "%"),
     "distance": ("merit_dist_mean_m", "Mean river distance", "m"),
@@ -231,7 +232,7 @@ def anomaly_series(communes: str, start: date, end: date):
     manifest, products = published_anomalies()
     return {"status": "verified", "model_version": manifest["model_version"], "threshold": manifest["anomaly_threshold"],
             "data": [{"code": item["code"], "name": item["name"], "data": [
-                {"date": row["observation_date"], "score": row["score"], "flagged": row["flagged"]}
+                {"date": row["observation_date"], **{key: value for key, value in row.items() if key != "observation_date"}}
                 for row in records_between(products[item["code"]], start, end)
             ]} for item in locations]}
 
@@ -266,7 +267,8 @@ def map_summary(product: str = Query(pattern="^(weather|anomalies)$"), start: da
             values = {"anomaly_days": count, "anomaly_share": count * 100 / len(selected),
                       "anomaly_min_score": min(row["score"] for row in selected)}
         output.append({"commune_code": code, "covered_days": len(selected), "period_start": start, "period_end": end, **values})
-    return {"data": output}
+    revision = ANOMALY_REPORT.stat().st_mtime_ns if product == "anomalies" and ANOMALY_REPORT.is_file() else None
+    return {"data": output, "revision": revision}
 
 
 @router.get("/map-communes")

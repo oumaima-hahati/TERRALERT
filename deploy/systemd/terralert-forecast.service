@@ -1,10 +1,10 @@
 [Unit]
 Description=TERRALERT research weather and science pipeline
-OnFailure=terralert-forecast-failure.service
 
 [Service]
 Type=oneshot
+Environment=TERRALERT_EXECUTION_TRIGGER=schedule
 WorkingDirectory=%h/Desktop/TERRALERT
-EnvironmentFile=-%h/.config/terralert/firms.env
+EnvironmentFile=-%h/.config/terralert/worker.env
 ExecStart=%h/Desktop/TERRALERT/.venv-science/bin/python -m scripts.run_scientific_pipeline
-TimeoutStartSec=3600
+TimeoutStartSec=3900

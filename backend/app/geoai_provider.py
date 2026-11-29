@@ -16,7 +16,9 @@ def configuration():
         model = os.getenv("TERRALERT_LLM_MODEL", "").strip()
         port = os.getenv("TERRALERT_LOCAL_LLM_PORT", "11434" if provider == "ollama" else "8089")
         if model and re.fullmatch(r"[0-9]{1,5}", port) and 1 <= int(port) <= 65535:
-            return provider, f"http://127.0.0.1:{port}/v1/chat/completions", model, None
+            host = os.getenv("TERRALERT_LOCAL_LLM_HOST", "127.0.0.1")
+            if host in {"127.0.0.1", "geoai"}:
+                return provider, f"http://{host}:{port}/v1/chat/completions", model, None
     return None
 
 

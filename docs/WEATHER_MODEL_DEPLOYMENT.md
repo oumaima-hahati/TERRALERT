@@ -10,7 +10,10 @@
 ## Fire Weather Index
 - Package: cffdrs
 - Version: 0.3.0
-- Install the pinned cffdrs Git revision with `python -m pip install -r requirements-science.txt` in the scientific worker environment. See [Scientific integration](SCIENTIFIC_INTEGRATION.md).
+- Installation source: https://github.com/cffdrs/cffdrs_py.git
+- Pinned commit: 2480d4351e7f63efd3060c4ef5afc86b19cd3d74
+- Installation: `python -m pip install "cffdrs @ git+https://github.com/cffdrs/cffdrs_py.git@2480d4351e7f63efd3060c4ef5afc86b19cd3d74"`
+- Docker requirement: Git must be installed during package installation.
 - Latest included forecast: fwi_forecast_20261127T174202Z.csv
 
 ## Important

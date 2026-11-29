@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUp, MapPin, Sparkles, X } from 'lucide-react';
+import { ArrowUp, MapPin, RotateCcw, Sparkles, X } from 'lucide-react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -42,6 +42,13 @@ function validDay(day) {
     Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
 }
 
+const chartMeasures = {
+  anomalies: ['score', 'flagged'],
+  indicators: ['drainage', 'river_length', 'population'],
+  climate: ['temperature_mean_c', 'precipitation_mean_monthly_mm', 'humidity_mean_pct', 'wind_mean_kmh'],
+  observations: ['temperature_mean_c', 'rainfall_mm', 'humidity_pct', 'wind_speed_kmh'],
+};
+
 export function validateMapActions(actions, communes) {
   if (!Array.isArray(actions)) return [];
   const codes = new Set(communes.map(entry => entry.code));
@@ -55,7 +62,11 @@ export function validateMapActions(actions, communes) {
     }
     if (action?.type === 'set_period' && validDay(action.start) && validDay(action.end) && action.start <= action.end &&
         Date.parse(action.end) - Date.parse(action.start) <= 30 * 366 * 86_400_000) {
-      return [{ type: action.type, start: action.start, end: action.end }];
+      return [{ type: action.type, start: action.start, end: action.end, view: action.view === 'analytics' ? 'analytics' : 'map' }];
+    }
+    if (action?.type === 'show_chart' && Object.hasOwn(chartMeasures, action.product) && chartMeasures[action.product].includes(action.measure) &&
+        codes.has(action.commune_code)) {
+      return [{ type: action.type, product: action.product, measure: action.measure, code: action.commune_code }];
     }
     return [];
   });
@@ -75,6 +86,9 @@ function runActions(actions, initial) {
         for (const candidate of mapLayers) if (candidate.field || candidate.raster) delete next.layers[candidate.id];
       }
       next.layers[layer.id] = true;
+    } else if (action.type === 'show_chart') {
+      next.selectedCommuneCode = action.code;
+      next.chartTarget = { product: action.product, measure: action.measure };
     } else {
       next.dateRange = { start: action.start, end: action.end };
     }
@@ -115,7 +129,8 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
       if (actions.length) {
         setState(current => runActions(actions, current));
         onClose();
-        window.location.hash = '/explore-map';
+        const analytics = actions.some(action => action.type === 'show_chart' || action.view === 'analytics');
+        window.location.hash = analytics ? '/analytics' : '/explore-map';
       }
     } catch (error) {
       resolve({ answer: error instanceof ApiError ? error.message : 'GeoAI is temporarily unavailable.' });
@@ -126,7 +141,11 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
     className="map-panel geoai" id="geoai-panel" aria-labelledby="geoai-title">
     <div className="panel-heading">
       <h2 id="geoai-title"><Sparkles size={20} aria-hidden="true" /> GeoAI</h2>
-      <IconButton icon={X} label="Close GeoAI" onClick={onClose} />
+      <div className="geoai-heading-actions">
+        <IconButton icon={RotateCcw} label="New GeoAI conversation" disabled={pending || !conversation.length}
+          onClick={() => { setConversation([]); setQuestion(''); }} />
+        <IconButton icon={X} label="Close GeoAI" onClick={onClose} />
+      </div>
     </div>
     <p className="scope-line">{studyArea.label}</p>
     <div className="context-chips" aria-label="Map context">
@@ -148,7 +167,7 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
             <div className="geoai-answer"><SmartText text={turn.response?.answer} /></div>
             {turn.response?.generated_explanation &&
               <div className="geoai-explanation"><SmartText text={turn.response.generated_explanation} /></div>}
-            {turn.response?.mapUpdated && <p className="muted freshness">Map updated</p>}
+            {turn.response?.mapUpdated && <p className="muted freshness">View updated</p>}
             {turn.response?.retrieved_at && <p className="muted freshness">
               {turn.response.freshness === 'stale' ? 'Delayed update' : 'Updated'} · <time dateTime={turn.response.retrieved_at}>
                 {clock.format(new Date(turn.response.retrieved_at))}

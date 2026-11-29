@@ -11,11 +11,11 @@ from threading import Lock
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from .firms_provider import FIRMS_SOURCE, fetch_firms_csv
 from .historical_layers import COMMUNES_PATH, ROOT, read_rows
-from .scientific_publication import FORECAST_REPORT, forecast_file
+from .scientific_publication import FORECAST_REPORT, forecast_file, resolve_artifact
 from .weather_products import HOURLY_FIELDS, OPEN_METEO_PARAMS, OPEN_METEO_URL, hourly_records, morocco_days, rainfall_windows
 
 router = APIRouter(prefix="/api/environment", tags=["Monitoring"])
@@ -261,15 +261,28 @@ def firms_detections(rows, now, boundaries):
 @router.get("/fires")
 def near_real_time_fires():
     key = os.getenv("FIRMS_MAP_KEY", "").strip()
-    if not key:
-        raise HTTPException(503, detail="Satellite detections unavailable")
-
     def fetch(now):
         _, rows = fetch_firms_csv(key)
         return {"type": "FeatureCollection", "retrieved_at": now.isoformat(),
                 "features": firms_detections(rows, now, monitoring_boundaries())}
 
-    return fires_cache.read("noaa20", fetch, "Satellite detections")
+    if key:
+        try:
+            return fires_cache.read("noaa20", fetch, "Satellite detections")
+        except HTTPException:
+            pass
+    try:
+        index = json.loads((ROOT / "logs/science/firms_latest.json").read_text(encoding="utf-8"))
+        product = json.loads(resolve_artifact(ROOT, index["product"]).read_text(encoding="utf-8"))
+        now = utc_now()
+        refreshed = iso_time(product["retrieved_at"])
+        if now - timedelta(minutes=90) <= refreshed <= now and product["type"] == "FeatureCollection":
+            return {**product, "freshness": "fresh" if now - refreshed <= timedelta(minutes=15) else "stale",
+                    "delivery": "scheduled_snapshot", "features": [feature for feature in product["features"]
+                                 if now - timedelta(hours=24) <= iso_time(feature["properties"]["detected_at"]) <= now]}
+    except DATA_ERRORS:
+        pass
+    raise HTTPException(503, detail="Satellite detections unavailable")
 
 
 @router.get("/climatology")
@@ -296,6 +309,8 @@ def newest_json(pattern):
 
 
 def wildfire_forecast(name, now):
+    if os.getenv("TERRALERT_REQUIRE_PUBLICATION") == "1" and not FORECAST_REPORT.is_file():
+        return None
     path = (forecast_file(FORECAST_REPORT, "fwi") if FORECAST_REPORT.is_file()
             else max((ROOT / "data/wildfires/forecasts").glob("fwi_forecast_*.csv"), default=None))
     if not path:
@@ -326,6 +341,8 @@ def wildfire_forecast(name, now):
 
 
 def thermal_forecast(name, now):
+    if os.getenv("TERRALERT_REQUIRE_PUBLICATION") == "1" and not FORECAST_REPORT.is_file():
+        return None
     product = (json.loads(forecast_file(FORECAST_REPORT, "thermal").read_text(encoding="utf-8"))
                if FORECAST_REPORT.is_file() else newest_json("data/weather/forecasts/thermal_extremes/thermal_extremes_*.json"))
     if not product:
@@ -361,6 +378,22 @@ def research_forecasts(commune_code: str):
     return results
 
 
+@router.get("/science/runs")
+def science_runs(limit: int = Query(12, ge=1, le=50)):
+    runs = []
+    for path in sorted((ROOT / "logs/science").glob("run_*.json"), reverse=True)[:limit]:
+        try:
+            report = json.loads(path.read_text(encoding="utf-8"))
+            if report["public_alerts_enabled"] is not False:
+                continue
+            runs.append({key: report.get(key) for key in (
+                "run_id", "status", "trigger", "started_at_utc", "finished_at_utc", "stages", "mlflow",
+            )})
+        except DATA_ERRORS:
+            continue
+    return {"data": runs}
+
+
 @router.get("/pipeline")
 def pipeline_health():
     try:
@@ -381,6 +414,8 @@ def pipeline_health():
 @router.get("/alert-candidates")
 def alert_candidates():
     """Surface team-generated research candidates separately from issued alerts."""
+    if os.getenv("TERRALERT_REQUIRE_PUBLICATION") == "1" and not FORECAST_REPORT.is_file():
+        return {"status": "missing", "data": []}
     try:
         product = (json.loads(forecast_file(FORECAST_REPORT, "candidates").read_text(encoding="utf-8"))
                    if FORECAST_REPORT.is_file() else newest_json("data/wildfires/alerts/wildfire_alert_candidates_*.json"))

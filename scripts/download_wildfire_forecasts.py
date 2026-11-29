@@ -10,9 +10,9 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.weather_transport import weather_session
 from backend.app.weather_products import OPEN_METEO_PARAMS, OPEN_METEO_URL, hourly_records
 
 BASE = Path("data/weather")
@@ -47,7 +47,7 @@ run_time = datetime.now(timezone.utc)
 run_id = run_time.strftime("%Y%m%dT%H%M%SZ")
 retrieved_at = run_time.isoformat()
 
-session = requests.Session()
+session = weather_session()
 records = []
 daily_records = []
 metadata = []

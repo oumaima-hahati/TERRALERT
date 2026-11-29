@@ -3,12 +3,15 @@
 
 import csv
 import math
+import sys
 import time
 from datetime import datetime, date, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.weather_transport import weather_session
 
 BASE = Path("data/weather")
 LOCATIONS = BASE / "locations/commune_coordinates.csv"
@@ -35,7 +38,7 @@ run_time = datetime.now(timezone.utc)
 run_id = run_time.strftime("%Y%m%dT%H%M%SZ")
 
 results = []
-session = requests.Session()
+session = weather_session()
 
 print("=== TERRALERT OPERATIONAL FWI PREPARATION ===", flush=True)
 

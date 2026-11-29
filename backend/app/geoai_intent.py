@@ -95,7 +95,7 @@ def classify(text, inherited=None):
     map_display = matches(text, "layer|layers|overlay|overlays|map")
     if method:
         return "methodology", metric
-    if matches(text, "weather anomalies|weather anomaly|anomaly scores?|isolation forest|anomalous|anomalies"):
+    if matches(text, "weather anomalies|weather anomaly|anomaly scores?|isolation forest|anomalous|anomalies|unusual weather|unusual observations"):
         return "anomalies", None
     if matches(text, "alerts?|warnings?|advisories|watches"):
         return "alerts", None

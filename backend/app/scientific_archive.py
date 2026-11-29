@@ -100,8 +100,16 @@ def _anomalies(path, digest, version, revision):
         if (raw["result_type"] != "STATISTICAL_ANOMALY_RESEARCH" or flagged not in {"true", "false"}
             or (score <= threshold) != (flagged == "true")):
             raise ValueError("Invalid Isolation Forest result")
+        measurements = {field: number(raw[field]) for field in
+                        ("temperature_min_c", "temperature_max_c", "humidity_mean_pct", "wind_mean_ms",
+                         "precipitation_mm", "rainfall_3d_mm")}
+        if (measurements["temperature_min_c"] > measurements["temperature_max_c"]
+            or not 0 <= measurements["humidity_mean_pct"] <= 100
+            or min(measurements["wind_mean_ms"], measurements["precipitation_mm"], measurements["rainfall_3d_mm"]) < 0):
+            raise ValueError("Invalid weather values associated with anomaly score")
         groups[codes[raw["commune"]]].append({
             "observation_date": date.fromisoformat(raw["date"]), "score": score, "flagged": flagged == "true",
+            **measurements,
         })
     seen = {(code, row["observation_date"]) for code, rows in groups.items() for row in rows}
     if set(groups) != set(codes.values()) or len(seen) != sum(map(len, groups.values())):
