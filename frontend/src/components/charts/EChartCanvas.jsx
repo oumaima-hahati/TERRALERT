@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { m, useReducedMotion } from 'motion/react';
+import { rise } from '../motion/transitions';
 import { init, use } from 'echarts/core';
 import { BarChart, HeatmapChart, LineChart } from 'echarts/charts';
 import { AriaComponent, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent, VisualMapComponent } from 'echarts/components';
@@ -11,6 +13,7 @@ const palette = ['#288c71', '#7e70c8', '#bf7436', '#387eb9', '#bd5f83'];
 
 export default function EChartCanvas({ label, option, children }) {
   const node = useRef(null);
+  const reduced = useReducedMotion();
   const chart = useRef(null);
 
   useEffect(() => {
@@ -36,24 +39,26 @@ export default function EChartCanvas({ label, option, children }) {
         color: colors, textStyle: { color: ink, fontFamily: 'Geist, sans-serif' },
         backgroundColor: 'transparent',
         aria: { enabled: true },
-        animationDuration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 270,
+        animationDuration: reduced ? 0 : 390,
+        animationDurationUpdate: reduced ? 0 : 480,
+        animationEasingUpdate: 'cubicOut',
         ...option,
         tooltip: { trigger: 'axis', backgroundColor: surface, borderColor: line,
-          textStyle: { color: ink }, confine: true, renderMode: 'richText', ...option.tooltip },
+          textStyle: { color: ink }, confine: true, renderMode: 'richText', transitionDuration: reduced ? 0 : .22, ...option.tooltip },
         grid: { left: 52, right: 18, top: 24, bottom: 48, ...option.grid },
         xAxis: { ...axes, ...option.xAxis, axisLabel: { color: ink, ...option.xAxis.axisLabel } },
         yAxis: { ...axes, ...option.yAxis, axisLabel: { color: ink, ...option.yAxis.axisLabel } },
         legend: { textStyle: { color: ink }, ...option.legend },
-      }, { notMerge: true });
+      }, { replaceMerge: ['series', 'visualMap', 'dataZoom'] });
     }
     update();
     const observer = new MutationObserver(update);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     return () => observer.disconnect();
-  }, [option]);
+  }, [option, reduced]);
 
-  return <figure className="monitor-figure" aria-label={label}>
+  return <m.figure variants={rise} initial={reduced ? false : "initial"} animate="enter" className="monitor-figure" aria-label={label}>
     <div className="echart" ref={node} role="img" aria-label={label} />
     {children && <figcaption>{children}</figcaption>}
-  </figure>;
+  </m.figure>;
 }

@@ -14,15 +14,19 @@ const boundaryStyle = { color: 'var(--map-boundary)', weight: 1.4, fillOpacity: 
 const selectedStyle = { color: 'var(--map-selected)', weight: 2.5, fillColor: 'var(--map-selected)', fillOpacity: 0.22 };
 const riverStyle = { color: 'var(--map-river)', weight: 1.6 };
 
-export function fitMap(map, data, focus = false) {
+export function fitMap(map, data, focus = false, animate = false) {
   if (!map || !data) return;
   const bounds = geoJSON(data).getBounds();
-  if (bounds.isValid()) map.fitBounds(bounds, { padding: [38, 38], maxZoom: focus ? 13 : 11, animate: false });
+  if (!bounds.isValid()) return;
+  const options = { padding: [38, 38], maxZoom: focus ? 13 : 11, animate, duration: .65 };
+  if (animate) map.flyToBounds(bounds, options);
+  else map.fitBounds(bounds, options);
 }
 
 function MapViewport({ visible, boundaries, mapRef }) {
   const map = useMap();
-  const { setState } = useMapState();
+  const { state, setState } = useMapState();
+  const pendingFocus = state.focusCommune;
   const didFit = useRef(false);
 
   useEffect(() => {
@@ -46,7 +50,7 @@ function MapViewport({ visible, boundaries, mapRef }) {
       map.invalidateSize({ animate: false });
       if (boundaries && !didFit.current) {
         didFit.current = true;
-        fitMap(map, boundaries);
+        if (!pendingFocus) fitMap(map, boundaries);
       }
       publishBounds();
     });
@@ -56,7 +60,7 @@ function MapViewport({ visible, boundaries, mapRef }) {
       resize.disconnect();
       map.off('moveend', publishBounds);
     };
-  }, [map, visible, boundaries, setState]);
+  }, [map, visible, boundaries, setState, pendingFocus]);
 
   return null;
 }

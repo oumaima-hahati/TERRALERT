@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+const contract = 'terralert-monitoring-v2';
 const code = 'MA-01-511-0109';
 // Isolated API responses exercise the frontend contract without a database.
 const feature = (geometry, properties) => ({ type: 'Feature', geometry, properties });
@@ -135,9 +136,10 @@ test('uses the Tangier scope and preserves map selection and theme across routes
   await page.locator('.header-actions').getByRole('button', { name: 'Open GeoAI' }).click();
   await expect(geoAi.getByText('Tangier — 11 monitored communes', { exact: true })).toBeVisible();
   await page.route('**/api/environment/geoai', route => route.fulfill({
-    json: { status: 'ok', answer: 'Gueznaia · Clipped MERIT network 15.34 km.' },
+    json: { contract, status: 'ok', answer: 'Gueznaia · Clipped MERIT network 15.34 km.' },
   }));
-  await geoAi.getByRole('button', { name: 'MERIT drainage' }).click();
+  await geoAi.getByRole('textbox', { name: 'Ask GeoAI' }).fill('MERIT drainage');
+  await geoAi.getByRole('button', { name: 'Send question' }).click();
   await expect(geoAi.getByText(/15.34 km/)).toBeVisible();
   await expect(geoAi.getByText('Source · Final commune indicators · Gueznaia')).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -353,7 +355,7 @@ test('uses the five monitoring views and keeps GeoAI on the current page', async
 
   await page.route('**/api/environment/geoai', route => {
     expect(route.request().postDataJSON()).toMatchObject({ question: 'Historical cold waves', commune_code: code });
-    return route.fulfill({ json: { status: 'ok', answer: 'Gueznaia · 2001–2025 · 490 cold-wave days.' } });
+    return route.fulfill({ json: { contract, status: 'ok', answer: 'Gueznaia · 2001–2025 · 490 cold-wave days.' } });
   });
   await page.getByRole('button', { name: 'Open GeoAI' }).click();
   const assistant = page.getByRole('complementary', { name: 'GeoAI' });
@@ -377,13 +379,13 @@ test('carries GeoAI follow-up context and applies validated map actions', async 
     const payload = route.request().postDataJSON();
     if (++turn === 1) {
       expect(payload.question).toBe('How is the weather tmrw?');
-      return route.fulfill({ json: { answer: 'Gueznaia · Tomorrow · 18 °C.', status: 'ok', context } });
+      return route.fulfill({ json: { contract, answer: 'Gueznaia · Tomorrow · 18 °C.', status: 'ok', context } });
     }
     if (turn === 2) {
       expect(payload.context).toEqual(context);
-      return route.fulfill({ json: { answer: 'Gueznaia · Tomorrow · 68 % humidity.', status: 'ok', context } });
+      return route.fulfill({ json: { contract, answer: 'Gueznaia · Tomorrow · 68 % humidity.', status: 'ok', context } });
     }
-    return route.fulfill({ json: { answer: 'Terrain is available in Explore Map.',
+    return route.fulfill({ json: { contract, status: 'ok', answer: 'Terrain is available in Explore Map.',
       actions: [{ type: 'show_layer', layer_id: 'dem' }] } });
   });
   await page.getByRole('button', { name: 'Open GeoAI' }).click();
@@ -395,7 +397,26 @@ test('carries GeoAI follow-up context and applies validated map actions', async 
   await expect(panel.getByText(/68 % humidity/)).toBeVisible();
   await panel.getByRole('textbox', { name: 'Ask GeoAI' }).fill('Show terrain');
   await panel.getByRole('button', { name: 'Send question' }).click();
-  await panel.getByRole('button', { name: 'Show layer' }).click();
   await expect(page).toHaveURL(/#\/explore-map$/);
   await expect(page.getByAltText('Elevation raster')).toBeAttached();
+});
+
+test('renders Markdown lists and tables, and rejects legacy GeoAI replies', async ({ page }) => {
+  let call = 0;
+  await page.route('**/api/environment/geoai', route => {
+    if (++call === 1) return route.fulfill({ json: { status: 'ok', answer: '## Irrelevant wildfire methodology' } });
+    return route.fulfill({ json: { contract, status: 'ok',
+      answer: '## Population\\n\\n- **Verified commune**\\n\\n| Commune | People |\\n| --- | ---: |\\n| Bni Makada | 567,326 |' } });
+  });
+  await page.goto('/#/analytics');
+  await page.getByRole('button', { name: 'Open GeoAI' }).click();
+  const assistant = page.getByRole('complementary', { name: 'GeoAI' });
+  await assistant.getByRole('button', { name: 'How is the weather tmrw?' }).click();
+  await expect(assistant.getByText(/older or incompatible FastAPI process/)).toBeVisible();
+  await expect(assistant.getByText(/Irrelevant wildfire/)).toHaveCount(0);
+  await assistant.getByRole('textbox', { name: 'Ask GeoAI' }).fill('Population comparison');
+  await assistant.getByRole('button', { name: 'Send question' }).click();
+  await expect(assistant.getByRole('heading', { name: 'Population', exact: true })).toBeVisible();
+  await expect(assistant.getByRole('listitem')).toContainText('Verified commune');
+  await expect(assistant.getByRole('cell', { name: '567,326' })).toBeVisible();
 });

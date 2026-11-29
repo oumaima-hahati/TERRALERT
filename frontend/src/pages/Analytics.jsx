@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { m } from 'motion/react';
+import { rise, stage } from '../components/motion/transitions';
+import { useEffect, useRef, useState } from 'react';
 import { Download, X } from 'lucide-react';
 import { MonitorChart, seriesOption } from '../components/charts/MonitorChart';
 import { IconButton } from '../components/common/IconButton';
 import { useMapState } from '../context/MapState';
-import { endpoints, readRecords } from '../services/api';
-import { CommunePicker, FeedStatus, useFeed } from './Monitoring';
+import { endpoints, readClimateSeries, readRecords } from '../services/api';
+import { CommunePicker, useFeed } from './Monitoring';
 import { aggregateObservations, exportCsv, number } from './monitoring-utils';
 
 const modes = {
@@ -22,11 +24,18 @@ const measures = {
   },
   indicators: {
     population: ['Population', 'people'], density: ['Population density', 'people/km²'],
-    elevation: ['Mean elevation', 'm'], slope: ['Mean slope', '°'], vegetation: ['Vegetation cover', '%'],
-    drainage: ['Drainage density', 'km/km²'], heatwave_events: ['Heatwave events', 'events'],
+    area: ['Area', 'km²'], elevation: ['Mean elevation', 'm'], slope: ['Mean slope', '°'],
+    vegetation: ['Vegetation cover', '%'], urban: ['Urban land cover', '%'], tree: ['Tree cover', '%'],
+    drainage: ['Drainage density', 'km/km²'], distance: ['Mean river distance', 'm'], stream: ['Maximum stream order', 'order'],
+    mfd_mean: ['Mean MFD contributing area', 'km²'], mfd_median: ['Median MFD contributing area', 'km²'],
+    mfd_p95: ['95th-percentile MFD contributing area', 'km²'], mfd_p99: ['99th-percentile MFD contributing area', 'km²'],
+    mfd_max: ['Maximum MFD contributing area', 'km²'], mfd_coverage: ['MFD valid pixel coverage', '%'],
+    heatwave_events: ['Heatwave events', 'events'],
     heatwave_days: ['Heatwave days', 'days'], potential_person_days_2024: ['Potential heatwave exposure', 'person-days'],
     coldwave_events: ['Cold-wave events', 'events'], coldwave_days: ['Cold-wave days', 'days'],
-    fwi_mean: ['Historical mean FWI', 'index'], high_days: ['High-or-higher FWI days', 'days'],
+    coldwave_pct: ['Cold-wave day share', '%'], fwi_mean: ['Historical mean FWI', 'index'],
+    fwi_max: ['Historical maximum FWI', 'index'], high_days: ['High-or-higher FWI days', 'days'],
+    high_pct: ['High-or-higher FWI day share', '%'], extreme_days: ['Extreme FWI days', 'days'],
   },
   detections: { detections: ['Archived thermal detections', 'detections'] },
   anomalies: { score: ['Weather anomaly score', 'score'] },
@@ -90,6 +99,7 @@ export function Analytics({ entries, code, onChange }) {
   const [period, setPeriod] = useState('monthly');
   const [heatmap, setHeatmap] = useState(false);
   const [heatmapSeries, setHeatmapSeries] = useState('');
+  const previous = useRef(null);
   const [draftStart, setDraftStart] = useState('');
   const [draftEnd, setDraftEnd] = useState('');
   const [rangeError, setRangeError] = useState('');
@@ -99,21 +109,26 @@ export function Analytics({ entries, code, onChange }) {
   const query = { communes: selected.join(',') };
   if (mode === 'climate') query.period = period;
   if (['observations', 'detections', 'anomalies'].includes(mode)) Object.assign(query, { start, end });
-  const result = useFeed(endpoints.analytics[mode], { enabled: Boolean(code), query, read: readRecords });
+  const result = useFeed(endpoints.analytics[mode], { enabled: Boolean(code), query, read: mode === 'climate' ? readClimateSeries : readRecords });
   const [label, unit] = measures[mode][measure];
-  const rows = result.data?.data ?? [];
-  const data = chartData(rows, mode, heatmap ? 'monthly' : period, measure);
+  useEffect(() => {
+    if (result.status === 'ready') previous.current = { mode, period, measure, data: result.data.data };
+  }, [result.status, result.data, mode, period, measure]);
+  const updating = result.status === 'loading' && previous.current?.mode === mode && previous.current?.measure === measure;
+  const rows = (updating ? previous.current.data : result.data?.data) ?? [];
+  const plottedPeriod = updating ? previous.current.period : period;
+  const data = chartData(rows, mode, heatmap ? 'monthly' : plottedPeriod, measure);
   const dates = [...new Set(data.flatMap(item => item.points.map(([key]) => key)))].sort();
   const actualDates = mode === 'observations' ? rows.flatMap(row => row.data.map(item => item.date)).sort() : [];
-  const categories = mode === 'climate' ? period === 'seasonal' ? seasons : months
-    : mode === 'observations' ? dateCategories(actualDates[0], actualDates.at(-1), heatmap ? 'monthly' : period) : dates;
+  const categories = mode === 'climate' ? plottedPeriod === 'seasonal' ? seasons : months
+    : mode === 'observations' ? dateCategories(actualDates[0], actualDates.at(-1), heatmap ? 'monthly' : plottedPeriod) : dates;
   const byName = data.map(({ name, points }) => ({ name, values: new Map(points) }));
   const bars = mode === 'indicators';
   const series = bars ? [{ name: label, type: 'bar', data: categories.map(name => byName.find(item => item.name === name)?.values.get(name) ?? null) }]
     : byName.map(({ name, values }) => ({ name, type: mode === 'detections' || measure.includes('rainfall') || measure.includes('precipitation') ? 'bar' : 'line',
       data: categories.map(key => values.get(key) ?? null) }));
   const hasData = series.some(item => item.data.some(value => value !== null));
-  const title = mode === 'climate' ? (period === 'seasonal' ? 'Seasonal ' : 'Monthly ') + label.toLowerCase() : label;
+  const title = mode === 'climate' ? (plottedPeriod === 'seasonal' ? 'Seasonal ' : 'Monthly ') + label.toLowerCase() : label;
 
   function chooseMode(next) {
     setMode(next);
@@ -134,11 +149,11 @@ export function Analytics({ entries, code, onChange }) {
     setState(current => ({ ...current, dateRange: { start: from, end: to } }));
   }
 
-  return <div className="analytics-view">
-    <div className="monitor-tabs" aria-label="Analytics view">
+  return <m.div variants={stage} className="analytics-view">
+    <m.div variants={rise} className="monitor-tabs" aria-label="Analytics view">
       {Object.entries(modes).map(([key, name]) => <button type="button" key={key} aria-pressed={mode === key} onClick={() => chooseMode(key)}>{name}</button>)}
-    </div>
-    <div className="monitor-controls">
+    </m.div>
+    <m.div variants={rise} className="monitor-controls">
       <CommunePicker entries={entries} code={code} onChange={onChange} />
       <label className="monitor-control">Compare with
         <select value="" disabled={selected.length >= 5} onChange={event => setCompare(current => [...current, event.target.value])}>
@@ -157,7 +172,7 @@ export function Analytics({ entries, code, onChange }) {
             <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}
         </select>
       </label>}
-    </div>
+    </m.div>
     {selected.length > 1 && <div className="comparison-chips" aria-label="Selected comparisons">
       {selected.slice(1).map(key => <button className="text-button" key={key} type="button" onClick={() => setCompare(current => current.filter(item => item !== key))}>
         {entries.find(row => row.code === key)?.name}<X size={14} aria-hidden="true" />
@@ -169,23 +184,28 @@ export function Analytics({ entries, code, onChange }) {
       <button type="submit" className="text-button">Apply dates</button>
       {rangeError && <p role="alert">{rangeError}</p>}
     </form>}
-    <section className="monitor-card analytics-chart">
+    <m.section variants={rise} className="monitor-card analytics-chart">
       <div className="monitor-section-heading">
         <div><h2>{title}</h2>
           {mode === 'climate' && <p className="muted">2001–2025 climate baseline</p>}
           {mode === 'anomalies' && result.data?.model_version && <p className="muted">Provisional · model {result.data.model_version}</p>}
-          {mode === 'indicators' && measure.startsWith('fwi') && <span className="data-badge provisional">Provisional</span>}
+          {mode === 'indicators' && (/^(?:mfd|fwi|high_|extreme_)/).test(measure) && <span className="data-badge provisional">Provisional</span>}
         </div>
         <div className="chart-actions">
           {mode === 'observations' && selected.length === 1 &&
             <button type="button" className="text-button" aria-pressed={heatmap} onClick={() => setHeatmap(current => !current)}>Heatmap</button>}
-          <IconButton icon={Download} label="Export chart data" disabled={!hasData} onClick={() =>
+          <IconButton icon={Download} label="Export chart data" disabled={!hasData || updating} onClick={() =>
             exportCsv('terralert-' + measure, ['series', 'period', 'value', 'unit'],
               data.flatMap(item => item.points.map(([key, value]) => [item.name, key, value, unit])))} />
         </div>
       </div>
-      {result.status === 'loading' ? <div className="chart-skeleton" role="status" aria-label="Loading chart" /> :
-        result.status === 'error' ? <FeedStatus label={mode === 'observations' ? 'daily observations' : 'analytics'} result={result} /> :
+      {updating && <p className="muted freshness" role="status">Updating chart…</p>}
+      {result.status === 'loading' && !updating ? <div className="chart-skeleton" role="status" aria-label="Loading chart" /> :
+        result.status === 'error' ? <div className="analytics-error" role="status">
+          <strong>Could not load {mode === 'observations' ? 'daily observations' : 'analytics'}.</strong>
+          <p>{result.error.message}</p>
+          <button className="text-button" type="button" onClick={result.retry}>Retry</button>
+        </div> :
         !hasData ? <p className="monitor-empty">{mode === 'anomalies' && result.data?.status === 'missing'
           ? 'Approved anomaly results are unavailable.' : 'No records with values for this selection.'}</p> :
         heatmap ? <>
@@ -201,6 +221,6 @@ export function Analytics({ entries, code, onChange }) {
           {mode === 'detections' ? 'Archive detections by acquisition date.' : mode === 'observations' && measure === 'rainfall_mm' &&
             period !== 'daily' ? 'Rainfall totals require a complete period.' : null}
         </MonitorChart>}
-    </section>
-  </div>;
+    </m.section>
+  </m.div>;
 }

@@ -6,6 +6,7 @@ import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from math import isfinite
+from pathlib import Path
 from threading import Lock
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -14,7 +15,7 @@ from fastapi import APIRouter, HTTPException
 
 from .firms_provider import FIRMS_SOURCE, fetch_firms_csv
 from .historical_layers import COMMUNES_PATH, ROOT, read_rows
-from .weather_products import OPEN_METEO_PARAMS, OPEN_METEO_URL, hourly_records, morocco_days, rainfall_windows
+from .weather_products import HOURLY_FIELDS, OPEN_METEO_PARAMS, OPEN_METEO_URL, hourly_records, morocco_days, rainfall_windows
 
 router = APIRouter(prefix="/api/environment", tags=["Monitoring"])
 DATA_ERRORS = (OSError, ValueError, KeyError, TypeError, sqlite3.Error)
@@ -120,14 +121,18 @@ def open_meteo(location, now):
             if measurement is not None and (not isinstance(measurement, int) or not 0 <= measurement <= maximum):
                 raise ValueError("Invalid weather measurement")
             row[output] = measurement
+    return weather_response(location, rows, now, now)
+
+
+def weather_response(location, rows, retrieved, now):
     by_time = [(iso_time(row["forecast_time_utc"]), row) for row in rows]
-    rainfall = rainfall_windows(location["name"], by_time, now, now.strftime("%Y%m%dT%H%M%SZ"))
+    rainfall = rainfall_windows(location["name"], by_time, retrieved, retrieved.strftime("%Y%m%dT%H%M%SZ"))
     current_hour = now.replace(minute=0, second=0, microsecond=0)
     forecast = [{k: v for k, v in row.items() if k not in {"commune", "source", "retrieved_at_utc"}}
                 for stamp, row in by_time if stamp >= current_hour]
     return {
         "commune_code": location["code"],
-        "retrieved_at": now.isoformat(),
+        "retrieved_at": retrieved.isoformat(),
         "source": "Open-Meteo",
         "hourly": forecast,
         "daily": morocco_days(by_time),
@@ -135,10 +140,44 @@ def open_meteo(location, now):
     }
 
 
+def scheduled_weather(location, now):
+    # Reuse the team's scheduled Open-Meteo download during an upstream outage.
+    configured = os.getenv("TERRALERT_WEATHER_SNAPSHOT_DIR")
+    folder = Path(configured) if configured else ROOT / "data/weather/forecasts/open_meteo"
+    path = max(folder.glob("forecast_*.csv"), default=None)
+    if not path:
+        return None
+    rows = csv_rows(path)
+    selected = [row for row in rows if row["commune"] == location["name"]]
+    if len(rows) != 11 * 96 or len(selected) != 96:
+        return None
+    stamps = {iso_time(row["retrieved_at_utc"]) for row in selected}
+    if len(stamps) != 1 or {row["source"] for row in selected} != {"Open-Meteo Forecast API"}:
+        return None
+    retrieved = stamps.pop()
+    if not now - weather_cache.keep_for <= retrieved <= now:
+        return None
+    fields = {key: [float(row[field]) for row in selected] for key, field in HOURLY_FIELDS.items()}
+    fields["time"] = [row["forecast_time_utc"] for row in selected]
+    normalized = hourly_records({"hourly": fields}, location["name"], retrieved)
+    return {**weather_response(location, normalized, retrieved, now), "freshness": "stale", "delivery": "scheduled_snapshot"}
+
+
 @router.get("/weather")
 def live_weather(commune_code: str):
     location = commune(commune_code)
-    return weather_cache.read(commune_code, lambda now: open_meteo(location, now), "Weather forecasts")
+    try:
+        return weather_cache.read(commune_code, lambda now: open_meteo(location, now), "Weather forecasts")
+    except HTTPException as failure:
+        if failure.status_code != 503:
+            raise
+        try:
+            fallback = scheduled_weather(location, utc_now())
+        except DATA_ERRORS:
+            fallback = None
+        if fallback:
+            return fallback
+        raise
 
 
 @lru_cache(maxsize=1)

@@ -35,8 +35,12 @@ function useHistoricalLayer(path, communes, entries, read = readCommuneIndicator
 }
 
 export function useStudyAreaData() {
-  const communes = useLayer(endpoints.communes);
-  const profiles = useLayer(endpoints.profiles);
+  const operationalCommunes = useLayer(endpoints.communes);
+  const operationalProfiles = useLayer(endpoints.profiles);
+  const fallbackEnabled = operationalCommunes.status === 'error' || operationalProfiles.status === 'error';
+  const snapshot = useLayer(endpoints.mapSnapshot, readFeatures, { enabled: fallbackEnabled });
+  const communes = operationalCommunes.status === 'error' && snapshot.status === 'ready' ? snapshot : operationalCommunes;
+  const profiles = operationalProfiles.status === 'error' && snapshot.status === 'ready' ? snapshot : operationalProfiles;
   const rivers = useLayer(endpoints.rivers);
   const entries = useMemo(() => {
     const profileFeatures = profiles.data?.features ?? [];

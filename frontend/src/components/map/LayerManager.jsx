@@ -1,3 +1,5 @@
+import { m, useReducedMotion } from 'motion/react';
+import { panel, quietPanel } from '../motion/transitions';
 import { useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { useMapState } from '../../context/MapState';
@@ -42,6 +44,7 @@ function LayerRow({ layer, result, checked, selected, onToggle, onSelect }) {
 }
 
 export function LayerManager({ datasets, open, onClose }) {
+  const reduced = useReducedMotion();
   const { state, setState } = useMapState();
   const [catalog, setCatalog] = useState(false);
   const [detailId, setDetailId] = useState('rivers');
@@ -75,8 +78,9 @@ export function LayerManager({ datasets, open, onClose }) {
   }
 
   return (
-    <aside className="map-panel layer-manager" id="layer-manager" aria-labelledby="layer-heading"
-      data-open={String(open)} inert={!open}>
+    <m.aside className="map-panel layer-manager" id="layer-manager" aria-labelledby="layer-heading"
+      variants={reduced ? quietPanel : panel} initial={false} animate={open ? "enter" : "exit"}
+      data-open={String(open)} inert={!open} aria-hidden={!open}>
       <div className="panel-heading">
         <h2 id="layer-heading">Layers</h2>
         <IconButton icon={X} label="Close layers" onClick={onClose} />
@@ -107,7 +111,7 @@ export function LayerManager({ datasets, open, onClose }) {
         )}
         {result && (selected.vector !== 'firms' || state.layers.firms) && <LayerStatus label={selected.label.toLowerCase()} result={result} onRetry={result.retry} />}
       </div>}
-    </aside>
+    </m.aside>
   );
 }
 

@@ -1,9 +1,11 @@
+import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { useId, useState } from 'react';
 import { Search } from 'lucide-react';
 
 const searchText = value => (value ?? '').normalize('NFKD').replace(/\p{Mark}/gu, '').trim().toLowerCase();
 
 export function CommuneSearch({ entries, selected, onSelect }) {
+  const reduced = useReducedMotion();
   const listId = useId();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -54,9 +56,9 @@ export function CommuneSearch({ entries, selected, onSelect }) {
           onKeyDown={onKeyDown}
         />
       </div>
-      {open && (
-        <>
-          <ul className="search-results" role="listbox" id={listId} aria-label="Tangier communes">
+      <AnimatePresence>{open && <m.ul key={listId} className="search-results" role="listbox" id={listId}
+          aria-label="Tangier communes" initial={reduced ? false : { opacity: 0, y: -4 }}
+          animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : .18 }}>
             {matches.map((entry, index) => (
               <li key={entry.code} id={listId + '-' + index} role="option" aria-selected={index === active}
                 onPointerDown={event => event.preventDefault()} onClick={() => choose(entry)}>
@@ -64,10 +66,8 @@ export function CommuneSearch({ entries, selected, onSelect }) {
                 <small>{entry.arabicName || entry.code}</small>
               </li>
             ))}
-          </ul>
-          {!matches.length && <p className="search-empty" role="status">No matching communes.</p>}
-        </>
-      )}
+        </m.ul>}</AnimatePresence>
+      {open && !matches.length && <p className="search-empty" role="status">No matching communes.</p>}
     </div>
   );
 }

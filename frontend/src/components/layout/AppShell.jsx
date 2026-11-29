@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { rise, stage } from '../motion/transitions';
 import { Moon, Sparkles, Sun } from 'lucide-react';
 import { studyArea } from '../../data/studyArea';
 import { useStudyAreaData } from '../../hooks/useStudyAreaData';
@@ -54,6 +56,7 @@ function Wordmark() {
 }
 
 export function AppShell() {
+  const reduced = useReducedMotion();
   const page = useSyncExternalStore(subscribeToRoute, readRoute);
   const isOverview = page.id === 'overview';
   const isExplore = page.id === 'explore-map';
@@ -91,6 +94,8 @@ export function AppShell() {
     try { localStorage.setItem('terralert-theme', theme); } catch { /* optional preference */ }
   }, [theme]);
 
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [page.id]);
+
   return (
     <>
       <a className="skip-link" href="#main-content" onClick={event => {
@@ -118,19 +123,22 @@ export function AppShell() {
         id="main-content" tabIndex={-1}>
         {isOverview && <Overview />}
         {!isOverview && !isExplore && (
-          <section aria-labelledby="page-title">
-            <h1 id="page-title">{page.label}</h1>
+          <m.section key={page.id} variants={stage} initial={reduced ? false : "initial"} animate="enter" aria-labelledby="page-title">
+            <m.h1 variants={rise} id="page-title">{page.label}</m.h1>
             {page.id === 'analytics' && <Analytics {...locationProps} />}
             {page.id === 'forecasts' && <Forecasts {...locationProps} />}
             {page.id === 'alerts' && <Alerts />}
-          </section>
+          </m.section>
         )}
-        <MapWorkspace visible={isOverview || isExplore} expanded={isExplore} data={data}
+        <MapWorkspace visible={isOverview || isExplore} expanded={isExplore} data={data} location={location} locations={locations}
           assistantOpen={assistantOpen} setAssistantOpen={setAssistantOpen} />
         {isOverview && <OverviewWeather code={location?.code} name={location?.name} />}
       </main>
-      {!isExplore && assistantOpen && <div className="global-geoai">
-        <GeoAiPanel entry={selected ?? location} activeLayers={mapLayers.filter(layer => state.layers[layer.id])} onClose={closeAssistant} />
+      {!isExplore && <div className="global-geoai">
+        <AnimatePresence>{assistantOpen &&
+          <GeoAiPanel entry={selected ?? location} entries={locations} activeLayers={mapLayers.filter(layer => state.layers[layer.id])}
+            onClose={closeAssistant} />}
+        </AnimatePresence>
       </div>}
       {!isExplore && <footer className="app-footer">
         <span>{studyArea.label}</span>

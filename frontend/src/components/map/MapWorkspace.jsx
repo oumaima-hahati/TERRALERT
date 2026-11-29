@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { rise } from '../motion/transitions';
 import { Layers, LocateFixed, Map, Minus, Plus, Sparkles } from 'lucide-react';
 import { useMapState } from '../../context/MapState';
 import { basemaps, historicalProfiles, mapLayers } from '../../data/mapLayers';
@@ -14,11 +16,13 @@ import { fitMap, StudyAreaMap } from './StudyAreaMap';
 const compact = '(max-width: 759px)';
 const singlePanel = '(max-width: 1199px)';
 
-export function MapWorkspace({ visible, expanded, data, assistantOpen, setAssistantOpen }) {
+export function MapWorkspace({ visible, expanded, data, location, locations, assistantOpen, setAssistantOpen }) {
   const { state, setState } = useMapState();
   const { datasets, entries } = data;
   const { communes, rivers } = datasets;
   const map = useRef(null);
+  const handledFocus = useRef(0);
+  const reduced = useReducedMotion();
   const [layersOpen, setLayersOpen] = useState(() => !window.matchMedia(compact).matches);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [narrow, setNarrow] = useState(() => window.matchMedia(singlePanel).matches);
@@ -54,13 +58,17 @@ export function MapWorkspace({ visible, expanded, data, assistantOpen, setAssist
   }, [setAssistantOpen, setState]);
 
   useEffect(() => {
-    if (!expanded || !selected || !state.focusCommune) return;
+    if (!expanded || !selected || !state.focusCommune || handledFocus.current === state.focusCommune) return;
     const frame = window.requestAnimationFrame(() => {
-      fitMap(map.current, selected.feature, true);
+      if (!map.current) return;
+      handledFocus.current = state.focusCommune;
+      map.current.invalidateSize({ pan: false });
+      fitMap(map.current, selected.feature, true, !reduced);
       setInspectorOpen(true);
+      if (window.matchMedia(compact).matches) setLayersOpen(false);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [expanded, selected?.feature, state.focusCommune]);
+  }, [expanded, selected?.feature, state.focusCommune, reduced]);
 
   const closeAssistant = useCallback(() => {
     setAssistantOpen(false);
@@ -102,7 +110,7 @@ export function MapWorkspace({ visible, expanded, data, assistantOpen, setAssist
         metric={metric} activeLayers={activeLayers} mapRef={map} onSelect={selectCommune} />
       {expanded ? (
         <>
-          <div className="map-toolbar">
+          <m.div className="map-toolbar" variants={rise} initial={reduced ? false : "initial"} animate="enter">
             <h1 className="map-title" id="map-title">{studyArea.label}</h1>
             <div className="map-toolbar-actions">
               <IconButton icon={Layers} label={showLayers ? 'Hide layers' : 'Show layers'} id="layers-button"
@@ -134,18 +142,19 @@ export function MapWorkspace({ visible, expanded, data, assistantOpen, setAssist
             </div>}
             <LayerStatus label="commune boundaries" result={communes} onRetry={communes.retry} />
             {state.layers.rivers && <LayerStatus label="MERIT reaches" result={rivers} onRetry={rivers.retry} />}
-          </div>
+          </m.div>
           <LayerManager datasets={datasets} open={showLayers} onClose={() => {
             setLayersOpen(false);
             restoreFocus('layers-button');
           }} />
-          {showInspector &&
+          <AnimatePresence>{showInspector &&
             <CommuneInspector entry={selected} result={datasets.profiles} historical={historical} onClose={() => {
               setInspectorOpen(false);
               restoreFocus('commune-profile-button');
-            }} />}
-          {showAssistant &&
-            <GeoAiPanel entry={selected} activeLayers={activeLayers} onClose={closeAssistant} />}
+            }} />}</AnimatePresence>
+          <AnimatePresence>{showAssistant &&
+            <GeoAiPanel entry={selected ?? location} entries={locations} activeLayers={activeLayers} onClose={closeAssistant} />}
+          </AnimatePresence>
           {!showAssistant && (
             <div className="map-actions">
               {selected && !showInspector && (

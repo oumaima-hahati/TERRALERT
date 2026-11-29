@@ -1,4 +1,5 @@
 const API_BASE = '/api';
+const MONITORING_CONTRACT = 'terralert-monitoring-v2';
 
 export class ApiError extends Error {
   constructor(message, status, cause) {
@@ -28,9 +29,12 @@ export async function request(path, { query = {}, signal, body } = {}) {
   }
 
   if (!response.ok) {
-    const message = response.status === 503
-      ? 'This service is temporarily unavailable.'
-      : `The request failed (HTTP ${response.status}).`;
+    const message = response.status === 404 && path.startsWith('/environment/')
+      ? 'This FastAPI process is missing the monitoring endpoint. Restart it from the updated checkout.'
+      : [500, 502, 504].includes(response.status)
+        ? 'Vite could not reach a working backend. Check the FastAPI port and TERRALERT_BACKEND_URL.'
+        : response.status === 503 ? 'This data service is temporarily unavailable.'
+          : `Request failed (HTTP ${response.status}).`;
     throw new ApiError(message, response.status);
   }
 
@@ -46,6 +50,7 @@ export const endpoints = {
   health: '/health',
   databaseHealth: '/db-health',
   communes: '/communes',
+  mapSnapshot: '/environment/map-communes',
   profiles: '/flood/indicators',
   heatwaveExposure: '/gis/heatwave-exposure',
   coldwaveIndicators: '/gis/coldwave-indicators',
@@ -113,4 +118,22 @@ export function readHeatwaveExposure(payload) {
 export function readHealth(data) {
   if (data?.status !== 'ok') throw new ApiError('The service did not report a healthy status.');
   return data;
+}
+
+
+export function readGeoAiReply(payload) {
+  if (payload?.contract !== MONITORING_CONTRACT || typeof payload.answer !== 'string') {
+    throw new ApiError('GeoAI reached an older or incompatible FastAPI process. Restart FastAPI from the updated checkout.');
+  }
+  return payload;
+}
+
+export function readClimateSeries(payload) {
+  readRecords(payload);
+  for (const series of payload.data) {
+    if (!Array.isArray(series.data) || !series.data.length || !series.data.some(row =>
+      Number.isFinite(row.temperature_mean_c) || Number.isFinite(row.precipitation_mean_monthly_mm)
+    )) throw new ApiError('The climate endpoint returned no usable committed climatology values.');
+  }
+  return payload;
 }

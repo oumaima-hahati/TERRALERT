@@ -1,3 +1,5 @@
+import { m, useReducedMotion } from 'motion/react';
+import { panel, quietPanel } from '../motion/transitions';
 import { X } from 'lucide-react';
 import { drainageLayers, mfdLayers, territoryLayers } from '../../data/mapLayers';
 import { studyArea } from '../../data/studyArea';
@@ -25,9 +27,11 @@ function IndicatorValues({ values, fields }) {
 
 export function CommuneInspector({ entry, result, historical, onClose }) {
   const profile = entry.profile;
+  const reduced = useReducedMotion();
 
   return (
-    <aside className="map-panel inspector" id="commune-inspector" aria-labelledby="inspector-title">
+    <m.aside variants={reduced ? quietPanel : panel} initial="initial" animate="enter" exit="exit"
+      className="map-panel inspector" id="commune-inspector" aria-labelledby="inspector-title">
       <div className="panel-heading">
         <div>
           <p className="eyebrow">Commune profile</p>
@@ -63,6 +67,6 @@ export function CommuneInspector({ entry, result, historical, onClose }) {
           </section>
         </>
       )}
-    </aside>
+    </m.aside>
   );
 }

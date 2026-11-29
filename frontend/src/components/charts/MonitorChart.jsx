@@ -17,7 +17,7 @@ export function seriesOption(categories, series, unit, { zoom = false, legend = 
     tooltip: { valueFormatter: value => value == null || value === '-' ? 'Unavailable' : `${value} ${unit}` },
     dataZoom: zoom ? [{ type: 'inside', zoomOnMouseWheel: 'shift', moveOnMouseWheel: false, filterMode: 'none' },
       { type: 'slider', bottom: 10, height: 17, showDataShadow: false, filterMode: 'none' }] : [],
-    series: series.map(({ type = 'line', ...item }) => ({ type, showSymbol: categories.length <= 12,
+    series: series.map(({ type = 'line', ...item }) => ({ id: item.name, type, showSymbol: categories.length <= 12,
       smooth: false, connectNulls: false, barMaxWidth: 28, ...item })),
   };
 }

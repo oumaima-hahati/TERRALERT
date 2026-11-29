@@ -328,9 +328,7 @@ h3 { font-size: 15px; }
   border: 1px solid var(--color-line);
   background: var(--color-surface);
   box-shadow: var(--panel-shadow);
-  animation: panel-in var(--panel-motion) ease-out both;
 }
-@keyframes panel-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
 .panel-heading h2 { align-self: center; }
 .panel-heading .eyebrow { margin-bottom: var(--space-1); }
@@ -338,7 +336,6 @@ h3 { font-size: 15px; }
 .layer-list { min-height: 0; overflow: auto; padding: 3px; margin-inline: -3px; }
 .layer-detail { flex: none; max-height: 48%; overflow: auto; padding: 3px; margin-inline: -3px; }
 .layer-manager .panel-heading, .layer-manager .segmented { flex: none; }
-.layer-manager[data-open='false'] { display: none; }
 .segmented { display: flex; gap: var(--space-1); margin: var(--space-3) 0 var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--color-line); }
 .segmented button { min-height: 44px; padding-inline: var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-muted); }
 .segmented button[aria-pressed='true'] { background: var(--color-accent-soft); color: var(--color-accent); }
@@ -618,4 +615,56 @@ h3 { font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .chart-skeleton { animation: none; background: var(--color-subtle); }
+}
+
+/* Map panels keep their original geometry when Motion animates them. */
+.layer-manager[data-open='false'] { pointer-events: none; }
+.motion-reading { display: inline-block; }
+.analytics-error { margin-top: var(--space-4); display: grid; gap: var(--space-2); justify-items: start; }
+.analytics-error p { color: var(--color-muted); }
+
+.geoai-prompt, .geoai-reply { font-size: 13px; line-height: 1.55; }
+.geoai-reply {
+  background: var(--color-subtle); border-radius: 4px 12px 12px 12px;
+  margin-right: var(--space-3); padding: var(--space-3); min-width: 0;
+}
+.geoai-answer { white-space: normal; }
+.geoai-rich > * + * { margin-top: var(--space-2); }
+.geoai-rich p { white-space: pre-line; }
+.geoai-rich ul, .geoai-rich ol { padding-inline-start: var(--space-5); }
+.geoai-rich h1, .geoai-rich h2, .geoai-rich h3, .geoai-rich h4 { font-size: 15px; font-weight: 650; }
+.geoai-rich th, .geoai-rich td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--color-line); text-align: left; }
+.geoai-rich table { width: max-content; max-width: 100%; border-collapse: collapse; }
+.geoai-rich pre, .geoai-table { max-width: 100%; overflow: auto; }
+.geoai-rich blockquote { margin-inline: 0; padding-inline-start: var(--space-3); border-inline-start: 2px solid var(--color-accent); }
+.geoai-explanation { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--color-line); }
+.typing { display: flex; gap: var(--space-2); align-items: center; color: var(--color-muted); width: fit-content; }
+.typing-dots { display: flex; align-items: center; gap: 4px; }
+.typing-dots i { background: var(--color-accent); width: 4px; height: 4px; border-radius: 50%; animation: typing-pulse 1.4s ease-in-out infinite; }
+.typing-dots i:nth-child(2) { animation-delay: .15s; }
+.typing-dots i:nth-child(3) { animation-delay: .30s; }
+@keyframes typing-pulse { 0%, 65%, 100% { opacity: .35; } 30% { opacity: 1; } }
+.layer-group summary svg { transition: transform .25s ease; }
+
+@supports (appearance: base-select) {
+  .monitor-control select, .monitor-control select::picker(select) { appearance: base-select; }
+  .monitor-control select::picker(select) {
+    padding: 4px; background: var(--color-surface); border: 1px solid var(--color-line);
+    color: var(--color-ink); border-radius: var(--radius-sm); box-shadow: var(--panel-shadow);
+    opacity: 0; translate: 0 -4px;
+    transition: opacity .2s ease, translate .2s ease, display .2s allow-discrete, overlay .2s allow-discrete;
+  }
+  .monitor-control select:open::picker(select) { opacity: 1; translate: 0 0; }
+  @starting-style {
+    .monitor-control select:open::picker(select) { opacity: 0; translate: 0 -4px; }
+  }
+  .monitor-control option { padding: 8px; color: var(--color-ink); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typing-dots i { animation: none; }
+  .layer-group summary svg { transition: none; }
+  @supports (appearance: base-select) {
+    .monitor-control select::picker(select) { transition: none; }
+  }
 }

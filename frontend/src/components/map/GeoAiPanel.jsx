@@ -1,78 +1,128 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUp, MapPin, Sparkles, X } from 'lucide-react';
+import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { useMapState } from '../../context/MapState';
 import { layerById, mapLayers } from '../../data/mapLayers';
 import { studyArea } from '../../data/studyArea';
-import { endpoints, request } from '../../services/api';
+import { ApiError, endpoints, readGeoAiReply, request } from '../../services/api';
 import { IconButton } from '../common/IconButton';
+import { panel, quietPanel, rise } from '../motion/transitions';
 
-const suggestions = ['How is the weather tmrw?', 'Commune statistics', 'MERIT drainage'];
+const suggestions = ['How is the weather tmrw?', 'Commune statistics', 'Zoom into the commune with the highest population'];
 const clock = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Casablanca',
 });
 
-function actionLabel(action) {
-  if (action.type === 'select_commune') return 'Open commune on map';
-  if (action.type === 'show_layer') return 'Show layer';
-  if (action.type === 'set_period') return 'Apply period';
-  return null;
+function cleanMarkdown(text) {
+  if (!text) return '';
+  let content = text;
+  if (content.startsWith('"') && content.endsWith('"')) {
+    try {
+      const decoded = JSON.parse(content);
+      if (typeof decoded === 'string') content = decoded;
+    } catch { /* ordinary quoted text */ }
+  }
+  if (!content.includes('\n')) content = content.replaceAll('\\r\\n', '\n').replaceAll('\\n', '\n');
+  return content.replaceAll('\r\n', '\n').replace(/^\\(?=#{1,6}\s)/gm, '');
 }
 
-export function GeoAiPanel({ entry, activeLayers, onClose }) {
+function SmartText({ text }) {
+  return <div className="geoai-rich"><Markdown remarkPlugins={[remarkGfm]} skipHtml
+    disallowedElements={['img', 'video', 'audio', 'iframe', 'form']}
+    components={{
+      a: ({ href, children }) => /^https:\/\//i.test(href ?? '') ?
+        <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>,
+      table: ({ children }) => <div className="geoai-table"><table>{children}</table></div>,
+    }}>{cleanMarkdown(text)}</Markdown></div>;
+}
+
+function validDay(day) {
+  return typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+    Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
+}
+
+export function validateMapActions(actions, communes) {
+  if (!Array.isArray(actions)) return [];
+  const codes = new Set(communes.map(entry => entry.code));
+  return actions.slice(0, 3).flatMap(action => {
+    if (action?.type === 'select_commune' && codes.has(action.commune_code)) {
+      return [{ type: action.type, code: action.commune_code }];
+    }
+    if (action?.type === 'show_layer' && Object.hasOwn(layerById, action.layer_id)) {
+      const layer = layerById[action.layer_id];
+      if (layer.field || layer.raster || layer.vector || layer.dataset) return [{ type: action.type, layer }];
+    }
+    if (action?.type === 'set_period' && validDay(action.start) && validDay(action.end) && action.start <= action.end &&
+        Date.parse(action.end) - Date.parse(action.start) <= 30 * 366 * 86_400_000) {
+      return [{ type: action.type, start: action.start, end: action.end }];
+    }
+    return [];
+  });
+}
+
+function runActions(actions, initial) {
+  const next = { ...initial, layers: { ...initial.layers } };
+  for (const action of actions) {
+    if (action.type === 'select_commune') {
+      next.selectedCommuneCode = action.code;
+      next.focusCommune = (next.focusCommune ?? 0) + 1;
+    } else if (action.type === 'show_layer') {
+      const layer = action.layer;
+      if (layer.field || layer.raster) {
+        for (const candidate of mapLayers) if (candidate.field || candidate.raster) delete next.layers[candidate.id];
+      }
+      next.layers[layer.id] = true;
+    } else {
+      next.dateRange = { start: action.start, end: action.end };
+    }
+  }
+  return next;
+}
+
+export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
   const [question, setQuestion] = useState('');
   const scroll = useRef(null);
+  const reduced = useReducedMotion();
   const { state, setState, conversation, setConversation } = useMapState();
   const pending = conversation.at(-1)?.loading;
   const lastContext = conversation.findLast(item => item.response?.context)?.response.context;
 
-  useEffect(() => {
+  const revealLatest = useCallback(() => {
     const target = scroll.current;
-    if (target) target.scrollTop = target.scrollHeight;
-  }, [conversation]);
+    if (target) target.scrollTo({ top: target.scrollHeight, behavior: reduced ? 'instant' : 'smooth' });
+  }, [reduced]);
+
+  useEffect(() => { revealLatest(); }, [conversation, revealLatest]);
 
   async function ask(prompt) {
     if (!prompt || pending) return;
     const id = Date.now();
     setQuestion('');
-    setConversation(current => [...current.slice(-11), { id, prompt, loading: true }]);
-    const resolve = update => setConversation(current => current.map(turn =>
-      turn.id === id ? { ...turn, loading: false, ...update } : turn));
+    setConversation(current => [...current.slice(-19), { id, prompt, loading: true }]);
+    const resolve = response => setConversation(current => current.map(turn =>
+      turn.id === id ? { ...turn, loading: false, response } : turn));
     try {
-      const response = await request(endpoints.geoAi, { body: {
+      const response = readGeoAiReply(await request(endpoints.geoAi, { body: {
         question: prompt, commune_code: entry?.code ?? state.selectedCommuneCode,
         layers: activeLayers.map(layer => layer.id), bounds: state.bounds,
         start_date: state.dateRange.start, end_date: state.dateRange.end, context: lastContext,
-      } });
-      resolve({ response });
-    } catch {
-      resolve({ response: { answer: 'GeoAI is temporarily unavailable.' } });
+      } }));
+      const actions = response.status === 'ok' ? validateMapActions(response.actions, entries) : [];
+      resolve({ ...response, mapUpdated: actions.length > 0 });
+      if (actions.length) {
+        setState(current => runActions(actions, current));
+        onClose();
+        window.location.hash = '/explore-map';
+      }
+    } catch (error) {
+      resolve({ answer: error instanceof ApiError ? error.message : 'GeoAI is temporarily unavailable.' });
     }
   }
 
-  function apply(action) {
-    if (!actionLabel(action)) return;
-    if (action.type === 'show_layer' && layerById[action.layer_id]) {
-      const layer = layerById[action.layer_id];
-      setState(current => {
-        const layers = { ...current.layers };
-        if (layer.field || layer.raster) {
-          for (const other of mapLayers) if (other.field || other.raster) delete layers[other.id];
-        }
-        return { ...current, layers: { ...layers, [layer.id]: true } };
-      });
-    } else if (action.type === 'select_commune' && /^MA-[0-9-]+$/.test(action.commune_code)) {
-      setState(current => ({
-        ...current, selectedCommuneCode: action.commune_code, focusCommune: (current.focusCommune ?? 0) + 1,
-      }));
-    } else if (action.type === 'set_period' && /^\d{4}-\d{2}-\d{2}$/.test(action.start) &&
-      /^\d{4}-\d{2}-\d{2}$/.test(action.end) && action.start <= action.end) {
-      setState(current => ({ ...current, dateRange: { start: action.start, end: action.end } }));
-    } else return;
-    onClose();
-    window.location.hash = '/explore-map';
-  }
-
-  return <aside className="map-panel geoai" id="geoai-panel" aria-labelledby="geoai-title">
+  return <m.aside variants={reduced ? quietPanel : panel} initial="initial" animate="enter" exit="exit"
+    className="map-panel geoai" id="geoai-panel" aria-labelledby="geoai-title">
     <div className="panel-heading">
       <h2 id="geoai-title"><Sparkles size={20} aria-hidden="true" /> GeoAI</h2>
       <IconButton icon={X} label="Close GeoAI" onClick={onClose} />
@@ -87,21 +137,30 @@ export function GeoAiPanel({ entry, activeLayers, onClose }) {
         {suggestions.map(prompt => <button type="button" className="text-button" key={prompt} onClick={() => ask(prompt)}>{prompt}</button>)}
       </div>}
       {conversation.map(turn => <div className="geoai-turn" key={turn.id}>
-        <p className="geoai-prompt">{turn.prompt}</p>
-        <div className="geoai-reply">
-          <p className="geoai-answer">{turn.loading ? 'Checking…' : turn.response?.answer}</p>
-          {turn.response?.retrieved_at && <p className="muted freshness">
-            {turn.response.freshness === 'stale' ? 'Delayed update' : 'Updated'} · <time dateTime={turn.response.retrieved_at}>
-              {clock.format(new Date(turn.response.retrieved_at))}
-            </time>
-          </p>}
-          {turn.response?.valid_from && <p className="muted freshness">
-            Valid {clock.format(new Date(turn.response.valid_from))}
-            {turn.response.valid_until && ' – ' + clock.format(new Date(turn.response.valid_until))}
-          </p>}
-          {turn.response?.actions?.map((action, index) => actionLabel(action) &&
-            <button className="text-button geoai-action" type="button" key={index} onClick={() => apply(action)}>{actionLabel(action)}</button>)}
-        </div>
+        <m.p className="geoai-prompt" variants={rise} initial={reduced ? false : 'initial'} animate="enter">
+          <span className="visually-hidden">You. </span>{turn.prompt}
+        </m.p>
+        <AnimatePresence initial={false} mode="wait">
+          {turn.loading ? <m.div className="geoai-reply typing" key="pending" exit={{ opacity: 0 }} role="status">
+            <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span><span>Checking…</span>
+          </m.div> : <m.div className="geoai-reply" key="answer" variants={rise} initial={reduced ? false : 'initial'} animate="enter"
+            ref={turn === conversation.at(-1) ? revealLatest : undefined}>
+            <span className="visually-hidden">GeoAI. </span>
+            <div className="geoai-answer"><SmartText text={turn.response?.answer} /></div>
+            {turn.response?.generated_explanation &&
+              <div className="geoai-explanation"><SmartText text={turn.response.generated_explanation} /></div>}
+            {turn.response?.mapUpdated && <p className="muted freshness">Map updated</p>}
+            {turn.response?.retrieved_at && <p className="muted freshness">
+              {turn.response.freshness === 'stale' ? 'Delayed update' : 'Updated'} · <time dateTime={turn.response.retrieved_at}>
+                {clock.format(new Date(turn.response.retrieved_at))}
+              </time>
+            </p>}
+            {turn.response?.valid_from && <p className="muted freshness">
+              Valid {clock.format(new Date(turn.response.valid_from))}
+              {turn.response.valid_until && ' – ' + clock.format(new Date(turn.response.valid_until))}
+            </p>}
+          </m.div>}
+        </AnimatePresence>
       </div>)}
     </div>
     <form className="question-form" onSubmit={event => { event.preventDefault(); ask(question.trim()); }}>
@@ -109,5 +168,5 @@ export function GeoAiPanel({ entry, activeLayers, onClose }) {
         aria-label="Ask GeoAI" placeholder="Ask about weather or a commune…" />
       <IconButton icon={ArrowUp} label="Send question" type="submit" disabled={!question.trim() || pending} />
     </form>
-  </aside>;
+  </m.aside>;
 }

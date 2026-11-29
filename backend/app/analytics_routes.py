@@ -30,6 +30,12 @@ PROFILE_FIELDS = {
     "tree": ("forest_pct", "Tree cover", "%"),
     "distance": ("merit_dist_mean_m", "Mean river distance", "m"),
     "stream": ("merit_order_max", "Maximum Strahler order", ""),
+    "mfd_mean": ("mfd_mean_km2", "Mean MFD contributing area", "km²"),
+    "mfd_median": ("mfd_median_km2", "Median MFD contributing area", "km²"),
+    "mfd_p95": ("mfd_p95_km2", "95th-percentile MFD contributing area", "km²"),
+    "mfd_p99": ("mfd_p99_km2", "99th-percentile MFD contributing area", "km²"),
+    "mfd_max": ("mfd_max_km2", "Maximum MFD contributing area", "km²"),
+    "mfd_coverage": ("mfd_valid_pct", "MFD valid pixel coverage", "%"),
 }
 HAZARD_METRICS = {
     "heatwave_days": ("heat", "Heatwave days", "days"),
@@ -37,8 +43,12 @@ HAZARD_METRICS = {
     "potential_person_days_2024": ("heat", "Potential heatwave exposure", "person-days"),
     "coldwave_days": ("cold", "Cold-wave days", "days"),
     "coldwave_events": ("cold", "Cold-wave events", "events"),
+    "coldwave_pct": ("cold", "Cold-wave day share", "%"),
     "fwi_mean": ("fire", "Historical mean FWI", "index"),
     "high_days": ("fire", "High-or-higher FWI days", "days"),
+    "fwi_max": ("fire", "Historical maximum FWI", "index"),
+    "high_pct": ("fire", "High-or-higher FWI day share", "%"),
+    "extreme_days": ("fire", "Extreme FWI days", "days"),
 }
 
 
@@ -219,3 +229,33 @@ def anomaly_series(communes: str, start: date, end: date):
     return {"status": "verified", "model_version": approved_version,
             "data": [{"code": item["code"], "name": item["name"], "data": sorted(groups[item["name"]], key=lambda row: row["date"])}
                      for item in locations if groups[item["name"]]]}
+
+
+@router.get("/map-communes")
+def map_communes():
+    """Fallback geometry and profile snapshot from the committed, monitored scope."""
+    try:
+        locations = all_communes()
+        profiles = profile_rows()
+        source = json.loads((ROOT / "backend/data/monitored-communes.geojson").read_text())
+        map_fields = {
+            "population": "pop_total", "population_density": "pop_km2", "area": "area_km2",
+            "avg_elevation": "elev_mean", "avg_slope": "slope_mean", "urban_coverage": "urban_pct",
+            "tree_coverage": "forest_pct", "vegetation_coverage": "veget_pct",
+            "river_length": "merit_stream_km", "drainage_density": "merit_drain_km_km2",
+            "distance_to_river_mean": "merit_dist_mean_m", "stream_order_max": "merit_order_max",
+        }
+        features = []
+        for feature in source["features"]:
+            code = feature["properties"]["ISO"]
+            row = profiles[code]
+            name = locations[code]["name"]
+            properties = {"commune_code": code, "nom_fr": name, "commune_name": name, "nom_ar": row["nom_ar"],
+                          **{key: number(row[field]) for key, field in map_fields.items()},
+                          **{key: number(value) for key, value in row.items() if key.startswith("mfd_")}}
+            features.append({"type": "Feature", "properties": properties, "geometry": feature["geometry"]})
+        if len(features) != 11 or {f["properties"]["commune_code"] for f in features} != set(locations):
+            raise ValueError("Unexpected map snapshot coverage")
+    except DATA_ERRORS:
+        raise HTTPException(503, detail="Monitored commune map unavailable") from None
+    return {"type": "FeatureCollection", "features": features, "snapshot": True}

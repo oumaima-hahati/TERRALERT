@@ -2,7 +2,7 @@
 import re
 import sys
 from datetime import date, timedelta
-from typing import Literal
+from typing import Literal, get_args
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from .analytics_routes import PROFILE_FIELDS, archived_fires, observation_rows, profile_values
 from .environment_routes import climatology, communes, iso_time, live_weather, near_real_time_fires, research_forecasts, utc_now
 from .geoai_intent import FOLLOW_UP, MONTHS, canonical, classify, matches, names_in, resolve_period
+from .geoai_provider import complete, configuration, explain
 from .hazard_routes import hazard_alerts
 from .historical_layers import ROOT, coldwave_indicators, heatwave_exposure, wildfire_fwi_history
 from .weather_products import CONDITIONS, MOROCCO
@@ -176,6 +177,27 @@ def summarize_weather(location, metric, start, end, hours, now):
         if any(day.isoformat() not in days for day in wanted):
             return answer(f"{name} · A complete forecast for {start:%d %b}–{end:%d %b %Y} is not available.",
                           status="missing", **metadata)
+        if len(wanted) == 1 and metric is None:
+            day = wanted[0]
+            row = days[day.isoformat()]
+            weather = CONDITIONS.get(row.get("weather_code"))
+            temps = f"{render(row['temperature_min_c'], '°C')} to {render(row['temperature_max_c'], '°C')}"
+            rain = render(row["precipitation_mm"], "mm") if row["precipitation_mm"] is not None else "Unavailable"
+            humidity = render(row["humidity_pct"], "%")
+            wind = render(row["wind_speed_kmh"], "km/h")
+            heading = f"**{name} · {day:%A %d %b}** · Morocco time" + (f" · {weather}" if weather else "")
+            table = (
+                "| Measure | Forecast |\n| --- | --- |\n"
+                f"| Temperature | {temps} |\n| Rainfall | {rain} |\n"
+                f"| Mean humidity | {humidity} |\n| Peak hourly wind | {wind} |"
+            )
+            brief = [f"The forecast in {name}"]
+            if weather:
+                brief.append(f"Conditions: {weather.lower()}")
+            if row["precipitation_mm"] is not None:
+                brief.append("Rainfall is forecast" if row["precipitation_mm"] > 0 else "No rainfall is forecast")
+            return answer(heading + "\n\n" + table, valid_from=row["start"], valid_until=row["end"],
+                          explanation_evidence=". ".join(brief) + "." if len(brief) > 1 else None, **metadata)
         lines = []
         for day in wanted:
             row = days[day.isoformat()]
@@ -284,8 +306,78 @@ def data_answer(intent, location, metric, start, end, hours, text, now):
                                   "No current published forecast covers that hazard and period."), status=status)
 
 
+CONTRACT = "terralert-monitoring-v2"
+
+
+class SemanticIntent(BaseModel):
+    intent: Intent | Literal["unsupported"]
+    metric: Metric | None = None
+
+
+def semantic_intent(question, context):
+    allowed = ", ".join(get_args(Intent))
+    suggested = complete(
+        "Classify a dashboard question. Return only JSON with keys intent and metric. "
+        "Valid intents: " + allowed + ", unsupported. "
+        "Valid metrics: " + ", ".join(get_args(Metric)) + ", or null. "
+        "Use unsupported for requests outside the data categories. Never return tools, SQL, code, or actions.",
+        question + ("\nPrevious category: " + context.intent if context else ""),
+        max_tokens=96,
+    )
+    if suggested:
+        try:
+            parsed = SemanticIntent.model_validate_json(suggested.removeprefix('```json').removesuffix('```').strip())
+            return parsed.intent, parsed.metric
+        except ValueError:
+            pass
+    return "unsupported", None
+
+
+def ranked_commune(text, locations):
+    if not matches(text, "communes?|which|where") or not matches(text, "highest|most|largest|lowest|least|fewest|smallest"):
+        return None
+    metric = next((key for key, pattern in (
+        ("density", "population density|densest"), ("population", "population|populated|populous|people|inhabitants"),
+        ("area", "area|largest|smallest"), ("elevation", "elevation|altitude"),
+    ) if matches(text, pattern)), None)
+    if not metric:
+        return None
+    values = [(code, profile_values(code)[metric]) for code in locations]
+    if not all(value is not None for _, value in values):
+        return answer("Published coverage is incomplete for this comparison.", status="missing")
+    lowest = matches(text, "lowest|least|fewest|smallest")
+    extreme = (min if lowest else max)(value for _, value in values)
+    winners = [code for code, value in values if value == extreme]
+    _, label, unit = PROFILE_FIELDS[metric]
+    if len(winners) > 1:
+        names = ", ".join(locations[code]["name"] for code in winners)
+        return answer(f"{names} share the {'lowest' if lowest else 'highest'} {label.lower()} at **{render(extreme, unit)}**. Which should I open?")
+    code = winners[0]
+    actions = ([{"type": "select_commune", "commune_code": code}]
+               if matches(text, "zoom|select|focus|open|map|show me") else [])
+    return answer(f"**{locations[code]['name']}** has the {'lowest' if lowest else 'highest'} {label.lower()} among the 11 communes at **{render(extreme, unit)}**.",
+                  actions=actions, context=ConversationContext(intent="profile", metric=metric, commune_codes=[code]))
+
+
+@router.get("/status")
+def monitoring_status():
+    provider = configuration()
+    return {"contract": CONTRACT, "generation_configured": bool(provider), "provider": provider[0] if provider else None}
+
+
 @router.post("/geoai")
 def map_question(request: MapQuestion):
+    reply = route_question(request)
+    evidence = reply.pop("explanation_evidence", None) or reply["answer"]
+    question = canonical(request.question, normalize)
+    wants_explanation = matches(question, "explain|summarize|interpret|plain language|why")
+    generated = None
+    if reply["status"] == "ok" and (wants_explanation or reply.get("references")) and not reply.get("actions"):
+        generated = explain(request.question, evidence)
+    return {**reply, "contract": CONTRACT, "generated_explanation": generated, "generated": bool(generated)}
+
+
+def route_question(request: MapQuestion):
     text = canonical(request.question, normalize)
     if not text:
         return answer("Enter a question about Tangier.", status="needs_question")
@@ -302,6 +394,9 @@ def map_question(request: MapQuestion):
         if matches(text, "which communes are visible|what communes are visible"):
             names = visible_communes(request.bounds, locations)
             return answer("Monitored locations in view · " + ", ".join(names) if names else "No monitored locations in the current view.")
+        ranked = ranked_commune(text, locations)
+        if ranked:
+            return ranked
         action = map_request(text, codes, start, end, request.layers)
         if action:
             return action
@@ -330,6 +425,8 @@ def map_question(request: MapQuestion):
             intent = "profile"
         if intent == "communes":
             return answer("Monitored communes · " + ", ".join(item["name"] for item in locations.values()))
+        if intent == "unsupported" and configuration():
+            intent, metric = semantic_intent(request.question, request.context)
         if intent == "unsupported":
             return answer("I can help with weather, commune statistics, climate, GIS layers, hazard forecasts and alerts.", status="unsupported")
         if not codes and (follow or start) and request.context:
