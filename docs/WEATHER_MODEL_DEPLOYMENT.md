@@ -10,7 +10,7 @@
 ## Fire Weather Index
 - Package: cffdrs
 - Version: 0.3.0
-- Installation: python -m pip install cffdrs==0.3.0
+- Install the pinned cffdrs Git revision with `python -m pip install -r requirements-science.txt` in the scientific worker environment. See [Scientific integration](SCIENTIFIC_INTEGRATION.md).
 - Latest included forecast: fwi_forecast_20261127T174202Z.csv
 
 ## Important

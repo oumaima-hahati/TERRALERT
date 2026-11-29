@@ -1,12 +1,10 @@
 """Read-only analytics over published files and existing observations."""
 import csv
-import hashlib
-import io
 import json
 import math
 import os
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
 
@@ -15,9 +13,12 @@ from fastapi import APIRouter, HTTPException, Query
 from .environment_routes import DATA_ERRORS, climatology, commune, communes as all_communes, csv_rows, iso_time
 from .hazard_routes import weather_history
 from .historical_layers import ROOT, coldwave_indicators, heatwave_exposure, wildfire_fwi_history
+from .scientific_publication import ANOMALY_REPORT, resolve_artifact
+from .scientific_archive import (ANOMALY_START, ANOMALY_END, SOURCE, SOURCE_VERSION, WEATHER_START, WEATHER_END, WEATHER_FIELDS,
+                                 anomaly_archive, records_between, weather_archive)
 
 router = APIRouter(prefix="/api/environment", tags=["Analytics"])
-OBSERVATION_FIELDS = ("temperature_min_c", "temperature_max_c", "temperature_mean_c", "rainfall_mm", "humidity_pct", "wind_speed_kmh")
+OBSERVATION_FIELDS = tuple(WEATHER_FIELDS)
 PROFILE_FIELDS = {
     "population": ("pop_total", "Population", "people"),
     "density": ("pop_km2", "Population density", "people/km²"),
@@ -103,16 +104,30 @@ def archived_fires(code, start=None, end=None):
 def observation_rows(code, start, end, source=None):
     if start > end or (end - start).days > 366 * 30:
         raise HTTPException(422, detail="Choose a valid period of up to 30 years")
-    # Retain provider identity and paginate the existing query without blending sources.
+    archive = []
+    if (not source or source == SOURCE) and start <= WEATHER_END and end >= WEATHER_START:
+        try:
+            archive = records_between(weather_archive()[code], start, end)
+        except DATA_ERRORS:
+            if source == SOURCE and not os.getenv("DATABASE_URL"):
+                raise HTTPException(503, detail="Verified historical archive unavailable") from None
+    if archive and (source == SOURCE or WEATHER_START <= start <= end <= WEATHER_END and not os.getenv("DATABASE_URL")):
+        return archive
+
+    # Keep each provider distinct and deduplicate previously ingested archive rows.
     rows = []
-    while True:
-        page = weather_history(commune_code=code, start_date=start, end_date=end,
-                               source=source, limit=2500, offset=len(rows))["data"]
-        rows.extend(page)
-        if len(page) < 2500:
-            return rows
-        if len(rows) >= 15_000:
-            raise HTTPException(422, detail="Choose a narrower period or a single provider")
+    try:
+        while len(rows) < 15_000:
+            page = weather_history(commune_code=code, start_date=start, end_date=end,
+                                   source=source, limit=2500, offset=len(rows))["data"]
+            rows.extend(page)
+            if len(page) < 2500:
+                return [*archive, *(row for row in rows if not archive or (row["source"], row["source_version"]) != (SOURCE, SOURCE_VERSION))]
+    except HTTPException as error:
+        if error.status_code == 503 and archive:
+            return archive
+        raise
+    raise HTTPException(422, detail="Choose a narrower period or a single provider")
 
 
 @router.get("/analytics/climate")
@@ -190,45 +205,68 @@ def detection_series(communes: str, start: date, end: date):
     return {"data": output}
 
 
+def published_anomalies():
+    configured = os.getenv("TERRALERT_ANOMALY_RESULTS")
+    try:
+        if configured:
+            version = os.getenv("TERRALERT_ANOMALY_MODEL_VERSION")
+            digest = os.getenv("TERRALERT_ANOMALY_RESULTS_SHA256")
+            if not version or not digest:
+                raise ValueError("An externally published release needs an approved version and checksum")
+            return anomaly_archive(Path(configured).resolve(), digest, version)
+        if ANOMALY_REPORT.is_file():
+            publication = json.loads(ANOMALY_REPORT.read_text(encoding="utf-8"))
+            path = resolve_artifact(ROOT, publication["results"])
+            return anomaly_archive(path, publication["results"]["sha256"], publication["model_version"])
+        return anomaly_archive()
+    except DATA_ERRORS:
+        raise HTTPException(503, detail="Verified anomaly data unavailable") from None
+
+
 @router.get("/analytics/anomalies")
 def anomaly_series(communes: str, start: date, end: date):
-    from weather_anomaly.versioning import verify_manifest
-
     locations = selection(communes)
     if start > end:
         raise HTTPException(422, detail="Start date must precede end date")
-    configured = os.getenv("TERRALERT_ANOMALY_RESULTS")
-    approved_version = os.getenv("TERRALERT_ANOMALY_MODEL_VERSION")
-    approved_hash = os.getenv("TERRALERT_ANOMALY_RESULTS_SHA256")
-    if not (configured and approved_version and approved_hash):
-        return {"status": "missing", "data": []}
-    try:
-        path = Path(configured).resolve()
-        manifest = verify_manifest(path.parent / "model_manifest.json")
-        contents = path.read_bytes()
-        if manifest["model_version"] != approved_version or hashlib.sha256(contents).hexdigest() != approved_hash:
-            raise ValueError("Unapproved anomaly release")
-        official = {row["name"] for row in all_communes().values()}
-        selected = {item["name"] for item in locations}
-        groups = defaultdict(list)
-        seen = set()
-        for row in csv.DictReader(io.StringIO(contents.decode("utf-8-sig"))):
-            name, day = row["commune"], date.fromisoformat(row["date"])
-            key = (name, day)
-            score = number(row["anomaly_score"])
-            flagged = row["is_anomaly"].lower()
-            if (name not in official or key in seen or score is None or flagged not in {"true", "false"}
-                or row["result_type"] != "STATISTICAL_ANOMALY_RESEARCH"
-                or (score <= manifest["anomaly_threshold"]) != (flagged == "true")):
-                raise ValueError("Invalid anomaly row")
-            seen.add(key)
-            if name in selected and start <= day <= end:
-                groups[name].append({"date": day, "score": score, "flagged": flagged == "true"})
-    except DATA_ERRORS:
-        raise HTTPException(503, detail="Approved anomaly data unavailable") from None
-    return {"status": "verified", "model_version": approved_version,
-            "data": [{"code": item["code"], "name": item["name"], "data": sorted(groups[item["name"]], key=lambda row: row["date"])}
-                     for item in locations if groups[item["name"]]]}
+    manifest, products = published_anomalies()
+    return {"status": "verified", "model_version": manifest["model_version"], "threshold": manifest["anomaly_threshold"],
+            "data": [{"code": item["code"], "name": item["name"], "data": [
+                {"date": row["observation_date"], "score": row["score"], "flagged": row["flagged"]}
+                for row in records_between(products[item["code"]], start, end)
+            ]} for item in locations]}
+
+
+@router.get("/analytics/map-summary")
+def map_summary(product: str = Query(pattern="^(weather|anomalies)$"), start: date | None = None, end: date | None = None):
+    if product == "weather":
+        start, end = start or WEATHER_END.replace(month=1, day=1), end or WEATHER_END
+        try:
+            groups = weather_archive()
+        except DATA_ERRORS:
+            raise HTTPException(503, detail="Verified historical archive unavailable") from None
+    else:
+        start, end = start or ANOMALY_START, end or ANOMALY_END
+        _, groups = published_anomalies()
+    if start > end or (end - start).days > 30 * 366:
+        raise HTTPException(422, detail="Choose a valid period of up to 30 years")
+    output = []
+    for code, rows in groups.items():
+        selected = records_between(rows, start, end)
+        if not selected:
+            continue
+        if product == "weather":
+            valid_days = (end - start).days + 1
+            values = {
+                field: sum(row[field] for row in selected) / len(selected) for field in
+                ("temperature_mean_c", "humidity_pct", "wind_speed_kmh")
+            }
+            values["rainfall_mm"] = sum(row["rainfall_mm"] for row in selected) if len(selected) == valid_days else None
+        else:
+            count = sum(row["flagged"] for row in selected)
+            values = {"anomaly_days": count, "anomaly_share": count * 100 / len(selected),
+                      "anomaly_min_score": min(row["score"] for row in selected)}
+        output.append({"commune_code": code, "covered_days": len(selected), "period_start": start, "period_end": end, **values})
+    return {"data": output}
 
 
 @router.get("/map-communes")

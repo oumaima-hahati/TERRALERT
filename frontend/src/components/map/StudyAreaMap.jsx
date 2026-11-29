@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { circleMarker, geoJSON } from 'leaflet';
-import { GeoJSON, ImageOverlay, MapContainer, Pane, TileLayer, useMap } from 'react-leaflet';
+import { GeoJSON, ImageOverlay, MapContainer, Pane, Polygon, TileLayer, useMap } from 'react-leaflet';
 import { useMapState } from '../../context/MapState';
 import { IconButton } from '../common/IconButton';
 import { RotateCcw } from 'lucide-react';
@@ -128,6 +128,28 @@ function ObservationOverlay({ layer, feed, opacity, range }) {
     onEachFeature={(feature, path) => path.bindPopup(() => overlayPopup(layer.vector, feature.properties))} />;
 }
 
+const maskExterior = [[-85, -179], [85, -179], [85, 179], [-85, 179]];
+
+function polygonRings(geometry) {
+  if (geometry?.type === 'Polygon') return geometry.coordinates;
+  if (geometry?.type === 'MultiPolygon') return geometry.coordinates.flat();
+  if (geometry?.type === 'GeometryCollection') return geometry.geometries.flatMap(polygonRings);
+  return [];
+}
+
+function TerritoryMask({ boundaries }) {
+  const positions = useMemo(() => {
+    const territory = boundaries?.features.flatMap(feature => polygonRings(feature.geometry)) ?? [];
+    return [maskExterior, ...territory.map(ring => ring.map(([longitude, latitude]) => [latitude, longitude]))];
+  }, [boundaries]);
+  if (positions.length < 2) return null;
+  return <Pane name="tangier-focus" style={{ zIndex: 385, pointerEvents: 'none' }}>
+    <Polygon positions={positions} interactive={false} pathOptions={{
+      stroke: false, fillColor: 'var(--map-focus-mask)', fillOpacity: .33, fillRule: 'evenodd',
+    }} />
+  </Pane>;
+}
+
 export function StudyAreaMap({ datasets, entries, visible, basemap, metric, activeLayers, mapRef, onSelect }) {
   const { state } = useMapState();
   const { communes, rivers } = datasets;
@@ -161,6 +183,7 @@ export function StudyAreaMap({ datasets, entries, visible, basemap, metric, acti
       zoomSnap={0.5} zoomControl={false} scrollWheelZoom={false} aria-label="Map of the 11 monitored communes of Tangier">
       <MapViewport visible={visible} boundaries={communes.data} mapRef={mapRef} />
       <Basemap key={basemap.id} basemap={basemap} />
+      {state.territoryFocus && <TerritoryMask boundaries={communes.data} />}
       <Pane name="terrain-overlays" style={{ zIndex: 390, pointerEvents: 'none' }}>
         {activeLayers.filter(layer => layer.raster).map(layer => (
           <ImageOverlay key={layer.id} url={rasters[layer.raster].url} bounds={rasters[layer.raster].bounds}

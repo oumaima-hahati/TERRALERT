@@ -38,7 +38,7 @@ const measures = {
     high_pct: ['High-or-higher FWI day share', '%'], extreme_days: ['Extreme FWI days', 'days'],
   },
   detections: { detections: ['Archived thermal detections', 'detections'] },
-  anomalies: { score: ['Weather anomaly score', 'score'] },
+  anomalies: { score: ['Weather anomaly score', 'score'], flagged: ['Flagged anomaly days', 'days'] },
 };
 const seasons = ['DJF', 'MAM', 'JJA', 'SON'];
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -63,6 +63,11 @@ function dateCategories(first, last, period) {
 }
 
 function chartData(rows, mode, period, field) {
+  if (mode === 'anomalies' && field === 'flagged') return rows.map(row => ({
+    name: row.name,
+    points: Object.entries(Object.groupBy(row.data, item => item.date.slice(0, 7)))
+      .map(([month, readings]) => [month, readings.filter(item => item.flagged).length]),
+  }));
   if (mode === 'indicators') return rows.map(row => ({ name: row.name, points: [[row.name, number(row[field])]] }));
   return rows.map(row => ({
     name: row.name + (row.source ? ` · ${row.source}${row.version === 'unspecified' ? '' : ' ' + row.version}` : ''),
@@ -91,6 +96,25 @@ function Heatmap({ data, label, unit }) {
   }} />;
 }
 
+function ScoreDistribution({ rows, threshold }) {
+  const scores = rows.flatMap(row => row.data.map(item => item.score)).filter(Number.isFinite);
+  if (!scores.length) return null;
+  const low = Math.min(...scores);
+  const high = Math.max(...scores);
+  const width = (high - low) / 12 || 1;
+  const bins = Array.from({ length: 12 }, (_, i) => (low + i * width).toFixed(3));
+  const counts = [Array(12).fill(0), Array(12).fill(0)];
+  for (const score of scores) {
+    counts[score <= threshold ? 0 : 1][Math.min(11, Math.floor((score - low) / width))] += 1;
+  }
+  return <MonitorChart label="Distribution of Isolation Forest scores" option={seriesOption(bins, [
+    { name: 'Flagged by the model', type: 'bar', data: counts[0], stack: 'frequency' },
+    { name: 'Other scored days', type: 'bar', data: counts[1], stack: 'frequency' },
+  ], 'days')}>
+    Score bins use the model’s documented cutoff to separate flagged readings.
+  </MonitorChart>;
+}
+
 export function Analytics({ entries, code, onChange }) {
   const { state, setState } = useMapState();
   const [mode, setMode] = useState('climate');
@@ -103,10 +127,18 @@ export function Analytics({ entries, code, onChange }) {
   const [draftStart, setDraftStart] = useState('');
   const [draftEnd, setDraftEnd] = useState('');
   const [rangeError, setRangeError] = useState('');
-  const start = state.dateRange.start || (mode === 'detections' ? '2001-01-01' : '2023-01-01');
+  const start = state.dateRange.start || (mode === 'detections' ? '2001-01-01' : mode === 'anomalies' ? '2024-01-01' : '2025-01-01');
   const end = state.dateRange.end || (mode === 'detections' ? '2026-08-18' : '2025-12-31');
   const selected = [code, ...compare.filter(item => item !== code)].filter(Boolean).slice(0, 5);
-  const query = { communes: selected.join(',') };
+  const codes = selected.join(',');
+  useEffect(() => {
+    const chart = mode in modes && !['detections'].includes(mode) && codes ? {
+      product: mode, measure, commune_codes: codes.split(','), period, start, end,
+    } : null;
+    setState(current => ({ ...current, chart }));
+    return () => setState(current => current.chart === chart ? { ...current, chart: null } : current);
+  }, [codes, end, measure, mode, period, setState, start]);
+  const query = { communes: codes };
   if (mode === 'climate') query.period = period;
   if (['observations', 'detections', 'anomalies'].includes(mode)) Object.assign(query, { start, end });
   const result = useFeed(endpoints.analytics[mode], { enabled: Boolean(code), query, read: mode === 'climate' ? readClimateSeries : readRecords });
@@ -125,7 +157,7 @@ export function Analytics({ entries, code, onChange }) {
   const byName = data.map(({ name, points }) => ({ name, values: new Map(points) }));
   const bars = mode === 'indicators';
   const series = bars ? [{ name: label, type: 'bar', data: categories.map(name => byName.find(item => item.name === name)?.values.get(name) ?? null) }]
-    : byName.map(({ name, values }) => ({ name, type: mode === 'detections' || measure.includes('rainfall') || measure.includes('precipitation') ? 'bar' : 'line',
+    : byName.map(({ name, values }) => ({ name, type: mode === 'detections' || measure === 'flagged' || measure.includes('rainfall') || measure.includes('precipitation') ? 'bar' : 'line',
       data: categories.map(key => values.get(key) ?? null) }));
   const hasData = series.some(item => item.data.some(value => value !== null));
   const title = mode === 'climate' ? (plottedPeriod === 'seasonal' ? 'Seasonal ' : 'Monthly ') + label.toLowerCase() : label;
@@ -188,7 +220,9 @@ export function Analytics({ entries, code, onChange }) {
       <div className="monitor-section-heading">
         <div><h2>{title}</h2>
           {mode === 'climate' && <p className="muted">2001–2025 climate baseline</p>}
-          {mode === 'anomalies' && result.data?.model_version && <p className="muted">Provisional · model {result.data.model_version}</p>}
+          {mode === 'anomalies' && result.data?.model_version && <p className="muted">
+            Statistical anomalies · Isolation Forest {result.data.model_version}. Lower scores are more unusual.
+          </p>}
           {mode === 'indicators' && (/^(?:mfd|fwi|high_|extreme_)/).test(measure) && <span className="data-badge provisional">Provisional</span>}
         </div>
         <div className="chart-actions">
@@ -217,10 +251,16 @@ export function Analytics({ entries, code, onChange }) {
           </label>}
           <Heatmap data={(data.find(item => item.name === heatmapSeries) ?? data[0]).points} label={label} unit={unit} />
         </> :
-        <MonitorChart label={title} option={seriesOption(categories, series, unit, { zoom: categories.length > 18, rotate: bars ? 15 : 0 })}>
-          {mode === 'detections' ? 'Archive detections by acquisition date.' : mode === 'observations' && measure === 'rainfall_mm' &&
+        <MonitorChart label={title} option={seriesOption(categories, series, unit, {
+          zoom: categories.length > 18, rotate: bars ? 15 : 0,
+          threshold: mode === 'anomalies' && measure === 'score' ? result.data?.threshold : undefined,
+        })}>
+          {mode === 'anomalies' ? 'Statistical departure from typical weather. Official warnings come from the issuing authorities.' :
+            mode === 'detections' ? 'Archive detections by acquisition date.' : mode === 'observations' && measure === 'rainfall_mm' &&
             period !== 'daily' ? 'Rainfall totals require a complete period.' : null}
         </MonitorChart>}
+      {mode === 'anomalies' && measure === 'score' && hasData && Number.isFinite(result.data?.threshold) &&
+        <ScoreDistribution rows={rows} threshold={result.data.threshold} />}
     </m.section>
   </m.div>;
 }

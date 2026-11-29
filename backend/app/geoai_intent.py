@@ -1,5 +1,6 @@
 """Deterministic intent and period resolution for the monitored communes."""
 import re
+from calendar import monthrange
 from datetime import date, timedelta
 from difflib import get_close_matches
 
@@ -77,6 +78,13 @@ def resolve_period(raw, text, today):
     if matches(text, "last week"):
         start = today - timedelta(days=today.weekday() + 7)
         return start, start + timedelta(days=6), None
+    years = re.search(r"\b((?:19|20)\d{2})(?:\s*(?:[–—-]|to|through|and)\s*((?:19|20)\d{2}))?\b", raw, re.I)
+    if years:
+        first, final = int(years[1]), int(years[2] or years[1])
+        month = next((index for name, index in MONTHS.items() if matches(text, name)), None)
+        if month and first == final:
+            return date(first, month, 1), date(first, month, monthrange(first, month)[1]), None
+        return date(first, 1, 1), date(final, 12, 31), None
     return None, None, None
 
 
@@ -87,6 +95,8 @@ def classify(text, inherited=None):
     map_display = matches(text, "layer|layers|overlay|overlays|map")
     if method:
         return "methodology", metric
+    if matches(text, "weather anomalies|weather anomaly|anomaly scores?|isolation forest|anomalous|anomalies"):
+        return "anomalies", None
     if matches(text, "alerts?|warnings?|advisories|watches"):
         return "alerts", None
     if matches(text, "flood|floods|flooding|susceptibility"):

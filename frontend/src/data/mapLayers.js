@@ -133,6 +133,17 @@ export const layerGroups = [
     ],
   },
   {
+    label: 'Weather history',
+    layers: [
+      metric('historic-rainfall', 'Historical rainfall total', 'rainfall_mm', 'mm', 1, { dataset: 'weather', status: 'Historical' }),
+      metric('historic-temperature', 'Historical mean temperature', 'temperature_mean_c', '°C', 1, { dataset: 'weather', status: 'Historical' }),
+      metric('historic-humidity', 'Historical mean humidity', 'humidity_pct', '%', 1, { dataset: 'weather', status: 'Historical' }),
+      metric('historic-wind', 'Historical mean wind speed', 'wind_speed_kmh', 'km/h', 1, { dataset: 'weather', status: 'Historical' }),
+      metric('weather-anomalies', 'Statistical anomaly day share', 'anomaly_share', '%', 1, { dataset: 'anomalies', status: 'Provisional' }),
+      metric('weather-anomaly-score', 'Lowest anomaly score', 'anomaly_min_score', 'score', 3, { dataset: 'anomalies', status: 'Provisional' }),
+    ],
+  },
+  {
     label: 'Hazard products',
     layers: [
       ...fwiLayers,
@@ -159,6 +170,25 @@ export const layerGroups = [
 ];
 
 export const historicalProfiles = {
+  weather: {
+    title: 'Historical weather',
+    fields: [
+      { label: 'Mean temperature', field: 'temperature_mean_c', decimals: 1, unit: '°C' },
+      { label: 'Total rainfall', field: 'rainfall_mm', decimals: 1, unit: 'mm' },
+      { label: 'Mean humidity', field: 'humidity_pct', decimals: 1, unit: '%' },
+      { label: 'Mean wind speed', field: 'wind_speed_kmh', decimals: 1, unit: 'km/h' },
+      { label: 'Days covered', field: 'covered_days', decimals: 0, unit: 'days' },
+    ],
+  },
+  anomalies: {
+    title: 'Weather anomalies · Isolation Forest', provisional: true,
+    fields: [
+      { label: 'Flagged days', field: 'anomaly_days', decimals: 0, unit: 'days' },
+      { label: 'Flagged share', field: 'anomaly_share', decimals: 1, unit: '%' },
+      { label: 'Lowest score', field: 'anomaly_min_score', decimals: 3, unit: '' },
+      { label: 'Days scored', field: 'covered_days', decimals: 0, unit: 'days' },
+    ],
+  },
   heatwave: {
     title: 'Heatwave exposure · 2001–2025',
     source: 'Historical research · NASA POWER and HCP RGPH 2024',

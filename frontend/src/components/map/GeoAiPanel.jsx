@@ -10,7 +10,6 @@ import { ApiError, endpoints, readGeoAiReply, request } from '../../services/api
 import { IconButton } from '../common/IconButton';
 import { panel, quietPanel, rise } from '../motion/transitions';
 
-const suggestions = ['How is the weather tmrw?', 'Commune statistics', 'Zoom into the commune with the highest population'];
 const clock = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Casablanca',
 });
@@ -50,7 +49,7 @@ export function validateMapActions(actions, communes) {
     if (action?.type === 'select_commune' && codes.has(action.commune_code)) {
       return [{ type: action.type, code: action.commune_code }];
     }
-    if (action?.type === 'show_layer' && Object.hasOwn(layerById, action.layer_id)) {
+    if (['show_layer', 'hide_layer'].includes(action?.type) && Object.hasOwn(layerById, action.layer_id)) {
       const layer = layerById[action.layer_id];
       if (layer.field || layer.raster || layer.vector || layer.dataset) return [{ type: action.type, layer }];
     }
@@ -68,6 +67,8 @@ function runActions(actions, initial) {
     if (action.type === 'select_commune') {
       next.selectedCommuneCode = action.code;
       next.focusCommune = (next.focusCommune ?? 0) + 1;
+    } else if (action.type === 'hide_layer') {
+      delete next.layers[action.layer.id];
     } else if (action.type === 'show_layer') {
       const layer = action.layer;
       if (layer.field || layer.raster) {
@@ -107,7 +108,7 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
       const response = readGeoAiReply(await request(endpoints.geoAi, { body: {
         question: prompt, commune_code: entry?.code ?? state.selectedCommuneCode,
         layers: activeLayers.map(layer => layer.id), bounds: state.bounds,
-        start_date: state.dateRange.start, end_date: state.dateRange.end, context: lastContext,
+        start_date: state.dateRange.start, end_date: state.dateRange.end, context: lastContext, chart: state.chart,
       } }));
       const actions = response.status === 'ok' ? validateMapActions(response.actions, entries) : [];
       resolve({ ...response, mapUpdated: actions.length > 0 });
@@ -133,9 +134,7 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
       {state.dateRange.start && <span>{state.dateRange.start}–{state.dateRange.end}</span>}
     </div>
     <div className="geoai-conversation" ref={scroll} role="log" aria-label="Conversation">
-      {!conversation.length && <div className="question-suggestions" aria-label="Suggested questions">
-        {suggestions.map(prompt => <button type="button" className="text-button" key={prompt} onClick={() => ask(prompt)}>{prompt}</button>)}
-      </div>}
+      {!conversation.length && <p className="muted geoai-introduction">Ask about a commune, weather trends, or a map layer.</p>}
       {conversation.map(turn => <div className="geoai-turn" key={turn.id}>
         <m.p className="geoai-prompt" variants={rise} initial={reduced ? false : 'initial'} animate="enter">
           <span className="visually-hidden">You. </span>{turn.prompt}

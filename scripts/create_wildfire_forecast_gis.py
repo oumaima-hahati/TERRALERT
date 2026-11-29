@@ -10,7 +10,7 @@ from pathlib import Path
 
 from shapely import wkb
 
-SOURCE = Path.home() / "Downloads/communes_11_fixed.gpkg"
+SOURCE = Path("database/postgis/data/communes_26191.gpkg")
 FORECAST_DIR = Path("data/wildfires/forecasts")
 OUTPUT_DIR = Path("data/wildfires/gis")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -97,7 +97,7 @@ try:
                 lambda b, i=index: bound(b, i)
             )
 
-        table = "communes_11_fixed"
+        table = "communes_26191"
 
         original = conn.execute(
             f'SELECT * FROM "{table}"'

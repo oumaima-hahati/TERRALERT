@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { rise } from '../motion/transitions';
-import { Layers, LocateFixed, Map, Minus, Plus, Sparkles } from 'lucide-react';
+import { Focus, Layers, LocateFixed, Map, Minus, Plus, Sparkles } from 'lucide-react';
 import { useMapState } from '../../context/MapState';
 import { basemaps, historicalProfiles, mapLayers } from '../../data/mapLayers';
 import { studyArea } from '../../data/studyArea';
@@ -39,6 +39,8 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
   const selected = entries.find(entry => entry.code === state.selectedCommuneCode);
   const metric = activeLayers.find(layer => layer.field);
   const product = historicalProfiles[metric?.dataset];
+  const temporal = ['weather', 'anomalies'].includes(metric?.dataset);
+  const fallbackStart = metric?.dataset === 'anomalies' ? '2024-01-01' : '2025-01-01';
   const historicalValues = product && selected
     ? datasets[metric.dataset].data?.features?.find(feature => feature.properties?.commune_code === selected.code)?.properties
     : null;
@@ -134,6 +136,23 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
                 </select>
               </label>
             </div>
+            {temporal && <form className="active-map-period" key={metric.dataset + state.dateRange.start + state.dateRange.end}
+                onSubmit={event => {
+                  event.preventDefault();
+                  const dates = new FormData(event.currentTarget);
+                  const start = dates.get('from'), end = dates.get('to');
+                  if (start > end) {
+                    event.currentTarget.elements.to.setCustomValidity('Choose an end date on or after the start date.');
+                    event.currentTarget.reportValidity();
+                    return;
+                  }
+                  setState(current => ({ ...current, dateRange: { start, end } }));
+                }}>
+              <label>From <input type="date" name="from" defaultValue={state.dateRange.start ?? fallbackStart} required /></label>
+              <label>To <input type="date" name="to" defaultValue={state.dateRange.end ?? '2025-12-31'} required
+                onInput={event => event.currentTarget.setCustomValidity('')} /></label>
+              <button className="text-button" type="submit">Apply dates</button>
+            </form>}
             {state.dateRange.start && <div className="active-map-period">
               <span>{state.dateRange.start} – {state.dateRange.end}</span>
               <button className="text-button" type="button" onClick={() => setState(current => ({
@@ -179,6 +198,8 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
         </div>}
       </>}
       <div className="map-zoom" aria-label="Map view controls">
+        <IconButton icon={Focus} label="Focus on monitored territory" aria-pressed={state.territoryFocus}
+          onClick={() => setState(current => ({ ...current, territoryFocus: !current.territoryFocus }))} />
         {expanded && <>
           <IconButton icon={Plus} label="Zoom in" onClick={() => map.current?.zoomIn()} />
           <IconButton icon={Minus} label="Zoom out" onClick={() => map.current?.zoomOut()} />

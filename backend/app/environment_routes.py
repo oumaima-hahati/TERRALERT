@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException
 
 from .firms_provider import FIRMS_SOURCE, fetch_firms_csv
 from .historical_layers import COMMUNES_PATH, ROOT, read_rows
+from .scientific_publication import FORECAST_REPORT, forecast_file
 from .weather_products import HOURLY_FIELDS, OPEN_METEO_PARAMS, OPEN_METEO_URL, hourly_records, morocco_days, rainfall_windows
 
 router = APIRouter(prefix="/api/environment", tags=["Monitoring"])
@@ -144,7 +145,8 @@ def scheduled_weather(location, now):
     # Reuse the team's scheduled Open-Meteo download during an upstream outage.
     configured = os.getenv("TERRALERT_WEATHER_SNAPSHOT_DIR")
     folder = Path(configured) if configured else ROOT / "data/weather/forecasts/open_meteo"
-    path = max(folder.glob("forecast_*.csv"), default=None)
+    path = (forecast_file(FORECAST_REPORT, "weather") if not configured and FORECAST_REPORT.is_file()
+            else max(folder.glob("forecast_*.csv"), default=None))
     if not path:
         return None
     rows = csv_rows(path)
@@ -294,10 +296,11 @@ def newest_json(pattern):
 
 
 def wildfire_forecast(name, now):
-    paths = sorted((ROOT / "data/wildfires/forecasts").glob("fwi_forecast_*.csv"))
-    if not paths:
+    path = (forecast_file(FORECAST_REPORT, "fwi") if FORECAST_REPORT.is_file()
+            else max((ROOT / "data/wildfires/forecasts").glob("fwi_forecast_*.csv"), default=None))
+    if not path:
         return None
-    rows = csv_rows(paths[-1])
+    rows = csv_rows(path)
     dates = sorted({date.fromisoformat(row["date"]) for row in rows})
     official_names = {item["name"] for item in communes().values()}
     if (len(rows) != 33 or len(dates) != 3
@@ -310,15 +313,21 @@ def wildfire_forecast(name, now):
     run_at = datetime.strptime(runs.pop(), "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
     if not now - timedelta(days=2) <= run_at <= now or dates[-1] < now.date():
         return None
+    levels = {"Very Low", "Low", "Moderate", "High", "Very High", "Extreme"}
+    if any(not isfinite(float(row["fwi"])) or float(row["fwi"]) < 0 or row["danger_level"] not in levels
+           for row in rows):
+        return None
     selected = [{"date": row["date"], "index": float(row["fwi"]), "level": row["danger_level"]}
                 for row in rows if row["commune"] == name and date.fromisoformat(row["date"]) >= now.date()]
     if not selected or any(not isfinite(row["index"]) or row["index"] < 0 for row in selected):
         return None
-    return {"retrieved_at": run_at.isoformat(), "data": sorted(selected, key=lambda row: row["date"])}
+    return {"retrieved_at": run_at.isoformat(), "freshness": "stale" if now - run_at > timedelta(hours=30) else "fresh",
+            "status": "PROVISIONAL_RESEARCH", "data": sorted(selected, key=lambda row: row["date"])}
 
 
 def thermal_forecast(name, now):
-    product = newest_json("data/weather/forecasts/thermal_extremes/thermal_extremes_*.json")
+    product = (json.loads(forecast_file(FORECAST_REPORT, "thermal").read_text(encoding="utf-8"))
+               if FORECAST_REPORT.is_file() else newest_json("data/weather/forecasts/thermal_extremes/thermal_extremes_*.json"))
     if not product:
         return None
     metadata = product["metadata"]
@@ -356,13 +365,15 @@ def research_forecasts(commune_code: str):
 def pipeline_health():
     try:
         report = newest_json("logs/forecast/forecast_run_*.json")
+        science = newest_json("logs/science/latest.json")
         if not report:
-            return {"status": "unavailable"}
+            return {"status": "unavailable", "science": science["stages"] if science else None}
         finish = iso_time(report["finished_at_utc"])
         status = {"SUCCESS": "completed", "FAILED": "failed", "FAILURE": "failed"}.get(report["status"], "unavailable")
         if status == "completed" and utc_now() - finish > timedelta(hours=36):
             status = "stale"
-        return {"status": status, "finished_at": finish.isoformat()}
+        return {"status": status, "finished_at": finish.isoformat(),
+                "execution_id": report["execution_id"], "science": science["stages"] if science else None}
     except DATA_ERRORS:
         raise HTTPException(503, detail="Forecast update status unavailable") from None
 
@@ -371,7 +382,8 @@ def pipeline_health():
 def alert_candidates():
     """Surface team-generated research candidates separately from issued alerts."""
     try:
-        product = newest_json("data/wildfires/alerts/wildfire_alert_candidates_*.json")
+        product = (json.loads(forecast_file(FORECAST_REPORT, "candidates").read_text(encoding="utf-8"))
+                   if FORECAST_REPORT.is_file() else newest_json("data/wildfires/alerts/wildfire_alert_candidates_*.json"))
         if not product:
             return {"status": "missing", "data": []}
         meta = product["metadata"]

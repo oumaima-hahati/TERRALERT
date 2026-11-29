@@ -1,0 +1,15 @@
+# Use a separate Python 3.12 worker environment.
+numpy==2.5.5
+pandas==3.1.1
+scipy==1.18.1
+scikit-learn==1.9.1
+joblib==1.6.0
+mlflow-skinny==3.18.0
+pytest==9.2.0
+cffdrs @ git+https://github.com/cffdrs/cffdrs_py.git@2480d4351e7f63efd3060c4ef5afc86b19cd3d74
+# Shared API contracts, PostGIS client and existing forecast GIS writer.
+-r backend/requirements.txt
+requests==2.34.2
+shapely==2.2.0
+# Existing CHIRPS raster regression suite.
+rasterio==1.5.2

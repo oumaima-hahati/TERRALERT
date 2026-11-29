@@ -7,13 +7,15 @@ from typing import Literal, get_args
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from .analytics_routes import PROFILE_FIELDS, archived_fires, observation_rows, profile_values
+from .analytics_routes import (HAZARD_METRICS, PROFILE_FIELDS, archived_fires, climate_series, historical_series, indicator_series,
+                               observation_rows, profile_values, published_anomalies)
 from .environment_routes import climatology, communes, iso_time, live_weather, near_real_time_fires, research_forecasts, utc_now
 from .geoai_intent import FOLLOW_UP, MONTHS, canonical, classify, matches, names_in, resolve_period
 from .geoai_provider import complete, configuration, explain
 from .hazard_routes import hazard_alerts
 from .historical_layers import ROOT, coldwave_indicators, heatwave_exposure, wildfire_fwi_history
 from .weather_products import CONDITIONS, MOROCCO
+from .scientific_archive import ANOMALY_END, ANOMALY_START, records_between
 
 # The assistant can also run standalone. Reuse its normalizer and documented retrieval.
 sys.path.insert(0, str(ROOT))
@@ -23,13 +25,19 @@ from ai_assistant.retrieval import search
 router = APIRouter(prefix="/api/environment", tags=["GeoAI"])
 
 Intent = Literal["weather", "profile", "climate", "heat_history", "cold_history", "fwi_history",
-                 "heat_forecast", "cold_forecast", "fwi_forecast", "fire_archive", "fire_recent", "alerts", "flood"]
+                 "heat_forecast", "cold_forecast", "fwi_forecast", "fire_archive", "fire_recent", "alerts", "flood", "anomalies"]
 Metric = Literal["temperature", "precipitation", "humidity", "wind", "population", "density", "area",
                  "vegetation", "elevation", "slope", "drainage"]
 LAYERS = {
     "rivers": ("MERIT rivers", "river network|merit rivers|merit drainage|rivers"),
     "communes": ("Commune boundaries", "commune boundaries"),
     "population": ("Population", "population"),
+    "historic-rainfall": ("Historical rainfall total", "historical rainfall|historic rainfall|rainfall history"),
+    "historic-temperature": ("Historical mean temperature", "historical temperature|historic temperature|temperature history"),
+    "historic-humidity": ("Historical mean humidity", "historical humidity|humidity history"),
+    "historic-wind": ("Historical mean wind speed", "historical wind|historic wind|wind history"),
+    "weather-anomalies": ("Statistical anomaly day share", "weather anomalies|anomaly days|anomaly map"),
+    "weather-anomaly-score": ("Lowest anomaly score", "anomaly scores?|isolation forest"),
     "population-density": ("Population density", "population density|density"),
     "dem": ("Elevation raster", "elevation raster|terrain|dem"),
     "slope-raster": ("Slope raster", "slope raster|slope"),
@@ -69,12 +77,22 @@ class Viewport(BaseModel):
 
 
 class ConversationContext(BaseModel):
-    intent: Intent
+    intent: Intent | Literal["risk"]
+    risk_hazard: Literal["flood", "wildfire", "heatwave", "coldwave"] | None = None
     metric: Metric | None = None
     commune_codes: list[str] = Field(default_factory=list, max_length=5)
     start: date | None = None
     end: date | None = None
     hours: Literal[24, 72] | None = None
+
+
+class ChartContext(BaseModel):
+    product: Literal["climate", "observations", "anomalies", "indicators", "forecast"]
+    measure: str = Field(max_length=60)
+    commune_codes: list[str] = Field(max_length=5)
+    period: Literal["daily", "monthly", "seasonal", "annual", "24", "72"] | None = None
+    start: date | None = None
+    end: date | None = None
 
 
 class MapQuestion(BaseModel):
@@ -85,6 +103,7 @@ class MapQuestion(BaseModel):
     start_date: date | None = None
     end_date: date | None = None
     context: ConversationContext | None = None
+    chart: ChartContext | None = None
 
 
 def answer(text, status="ok", **metadata):
@@ -100,7 +119,8 @@ def visible_communes(bounds, locations):
 
 
 def map_request(text, codes, start, end, active_layers):
-    if not matches(text, "show|display|enable|turn on|select|open|zoom|focus|set|adjust|change"):
+    hiding = matches(text, "hide|disable|remove|turn off")
+    if not hiding and not matches(text, "show|display|enable|turn on|select|open|zoom|focus|set|adjust|change"):
         return None
     if matches(text, "period|date range|filter dates"):
         if not start or not end:
@@ -109,14 +129,18 @@ def map_request(text, codes, start, end, active_layers):
                       actions=[{"type": "set_period", "start": start, "end": end}])
     if matches(text, "flood forecast|flood predictions|flood susceptibility"):
         return answer("There is no validated flood prediction layer for the monitored communes yet.", status="missing")
-    if matches(text, "layers|overlays|available layers"):
-        return layer_list(active_layers)
     candidate = sorted(((label, key) for key, (label, pattern) in LAYERS.items() if matches(text, pattern)),
                        key=lambda item: len(item[0]), reverse=True)
-    if candidate and (matches(text, "layer|overlay|map|display|enable|turn on") or
+    if candidate and (hiding or matches(text, "layers?|overlays?|map|display|enable|turn on") or
                       re.fullmatch(r"(?:show|open) (?:the )?.{2,46}", text) and not codes):
         label, key = candidate[0]
-        return answer(f"{label} is available in Explore Map.", actions=[{"type": "show_layer", "layer_id": key}])
+        action = "hide_layer" if hiding else "show_layer"
+        actions = [{"type": action, "layer_id": key}]
+        if start and not hiding:
+            actions.append({"type": "set_period", "start": start, "end": end})
+        return answer(f"{'Hide' if hiding else 'Show'} **{label}** in Explore Map.", actions=actions)
+    if matches(text, "layers|overlays|available layers"):
+        return layer_list(active_layers)
     if codes and matches(text, "select|zoom|focus|open|map"):
         return answer("Open the selected commune in Explore Map.", actions=[{"type": "select_commune", "commune_code": codes[0]}])
     return None
@@ -237,6 +261,20 @@ def data_answer(intent, location, metric, start, end, hours, text, now):
     code, name = location["code"], location["name"]
     if intent == "weather":
         return summarize_weather(location, metric, start, end, hours, now)
+    if intent == "anomalies":
+        manifest, groups = published_anomalies()
+        observations = records_between(groups[code], start or ANOMALY_START, end or ANOMALY_END)
+        if not observations:
+            return answer(f"{name} · No verified anomaly results cover the requested period.", status="missing")
+        flagged = sum(row["flagged"] for row in observations)
+        lowest = min(observations, key=lambda row: row["score"])
+        return answer(
+            f"**{name}** · {observations[0]['observation_date']} to {observations[-1]['observation_date']}\n\n"
+            f"- Flagged **{flagged:,} of {len(observations):,}** scored days ({flagged / len(observations):.1%}).\n"
+            f"- Lowest score **{lowest['score']:.4f}** on {lowest['observation_date']}.\n"
+            f"- Isolation Forest {manifest['model_version']} marks a day at or below {manifest['anomaly_threshold']:.4f}.\n\n"
+            "These results describe statistical departures from typical weather. Use issued alerts for hazard warnings."
+        )
     if intent == "profile":
         values = profile_values(code)
         fields = [metric] if metric in values else ["population", "density", "area", "elevation"]
@@ -333,6 +371,88 @@ def semantic_intent(question, context):
     return "unsupported", None
 
 
+def explain_chart(chart, locations, now):
+    codes = list(dict.fromkeys(code for code in chart.commune_codes if code in locations))
+    if not codes:
+        return answer("Choose a monitored commune on the chart.", status="needs_commune")
+    if chart.product == "anomalies":
+        return answer("\n\n".join(data_answer("anomalies", locations[code], None, chart.start, chart.end, None, "", now)["answer"]
+                                  for code in codes))
+    if chart.product == "indicators":
+        fields = {key: (label, unit) for key, (_, label, unit) in (PROFILE_FIELDS | HAZARD_METRICS).items()}
+        if chart.measure in fields:
+            label, unit = fields[chart.measure]
+            rows = indicator_series(",".join(codes))["data"]
+            return answer(f"**{label}**\n\n" + "\n".join(
+                f"- {row['name']}: {render(row[chart.measure], unit) if row[chart.measure] is not None else 'Unavailable'}"
+                for row in rows
+            ))
+
+    measures = {
+        "temperature_c": ("Temperature", "°C"), "temperature_mean_c": ("Mean temperature", "°C"),
+        "temperature_min_c": ("Daily minimum temperature", "°C"), "temperature_max_c": ("Daily maximum temperature", "°C"),
+        "humidity_pct": ("Humidity", "%"), "humidity_mean_pct": ("Humidity", "%"),
+        "relative_humidity_pct": ("Humidity", "%"), "rainfall_mm": ("Daily rainfall", "mm"),
+        "precipitation_mean_monthly_mm": ("Rainfall", "mm"), "precipitation_mm": ("Hourly precipitation", "mm"),
+        "wind_speed_kmh": ("Wind speed", "km/h"), "wind_mean_kmh": ("Wind speed", "km/h"),
+    }
+    if chart.measure not in measures:
+        return answer("Pick a chart measure with a supported explanation.", status="missing")
+    label, unit = measures[chart.measure]
+    if chart.product == "climate":
+        series = climate_series(",".join(codes), "seasonal" if chart.period == "seasonal" else "monthly")["data"]
+    elif chart.product == "observations":
+        if not chart.start or not chart.end:
+            return answer("Choose the history date range on the chart.", status="needs_period")
+        series = historical_series(",".join(codes), chart.start, chart.end, None)["data"]
+        for item in series:
+            item["name"] += f" ({item['source']})"
+        label += " · underlying daily observations"
+    elif chart.product == "forecast":
+        series = [{"name": locations[code]["name"],
+                   "data": live_weather(code)["hourly"][:72 if chart.period == "72" else 24]} for code in codes]
+    else:
+        return answer("This chart has no verified explanation for the selected measure.", status="missing")
+    details = []
+    for item in series:
+        values = [row[chart.measure] for row in item["data"] if row.get(chart.measure) is not None]
+        if values:
+            details.append(f"- **{item['name']}**: {render(min(values), unit)} to {render(max(values), unit)} across {len(values):,} readings.")
+    if not details:
+        return answer("No verified measurements are available in this chart selection.", status="missing")
+    return answer(f"**{label}**\n\n" + "\n".join(details))
+
+
+def compare_risk(text, context, locations, start, end):
+    hazard = next((kind for kind, terms in (
+        ("wildfire", "wildfire|fire weather|fwi"), ("flood", "flood|flooding"),
+        ("heatwave", "heatwave|heat wave"), ("coldwave", "coldwave|cold wave"),
+    ) if matches(text, terms)), None) or (context.risk_hazard if context else None)
+    context = ConversationContext(intent="risk", risk_hazard=hazard, start=start, end=end)
+    if not hazard:
+        return answer("Which hazard would you like to compare: wildfire, flooding, heatwaves, or cold waves?", status="needs_hazard", context=context)
+    if not start:
+        return answer(f"What forecast day or date range should I use for the {hazard} comparison?", status="needs_period", context=context)
+    if hazard != "wildfire":
+        return answer(f"No validated commune ranking is available for {hazard} in that period.", status="missing", context=context)
+    expected = (end - start).days + 1
+    if expected > 3:
+        return answer("Choose up to three forecast days for a provisional FWI comparison.", status="needs_period", context=context)
+    peaks = []
+    for code, location in locations.items():
+        forecast = research_forecasts(code)["wildfire"]
+        rows = [row for row in (forecast or {}).get("data", []) if start <= date.fromisoformat(row["date"]) <= end]
+        if len(rows) != expected:
+            return answer("The provisional FWI outlook does not cover every monitored commune in that period.", status="missing", context=context)
+        peak = max(rows, key=lambda row: row["index"])
+        peaks.append((peak["index"], location["name"], peak))
+    highest = max(peak for peak, _, _ in peaks)
+    names = ", ".join(name for peak, name, _ in peaks if peak == highest)
+    return answer(f"**{names}** has the highest provisional FWI ({highest:g}) among the monitored communes "
+                  f"for {start} through {end}. FWI describes weather conditions conducive to fire. "
+                  "Satellite detections and issued alerts are separate products.", context=context)
+
+
 def ranked_commune(text, locations):
     if not matches(text, "communes?|which|where") or not matches(text, "highest|most|largest|lowest|least|fewest|smallest"):
         return None
@@ -391,6 +511,14 @@ def route_question(request: MapQuestion):
     try:
         locations = communes()
         codes = names_in(text, locations, normalize)
+        if request.chart and matches(text, "chart|graph|plot") and matches(text, "explain|interpret|summarize|what does|what do"):
+            return explain_chart(request.chart, locations, now)
+        risk_context = request.context if request.context and request.context.intent == "risk" else None
+        risk_question = matches(text, "risk|riskiest|most at risk|highest danger") and matches(text, "which|highest|most|compare|riskiest")
+        risk_followup = risk_context and matches(text, "wildfire|fwi|flood|heatwave|coldwave|tomorrow|today|same|risk")
+        if risk_question or risk_followup or risk_context and start:
+            return compare_risk(text, risk_context, locations, start or (risk_context.start if risk_context else None),
+                                end or (risk_context.end if risk_context else None))
         if matches(text, "which communes are visible|what communes are visible"):
             names = visible_communes(request.bounds, locations)
             return answer("Monitored locations in view · " + ", ".join(names) if names else "No monitored locations in the current view.")
@@ -409,8 +537,9 @@ def route_question(request: MapQuestion):
             return layer_list(request.layers)
         if matches(text, "layers|overlays") and not matches(text, "methodology|validated|calculated"):
             return layer_list(request.layers)
-        follow = request.context and (FOLLOW_UP.search(text) or bool(codes) and not matches(text, "compare|versus|vs"))
-        intent, metric = classify(text, request.context if follow or start else None)
+        prior = None if risk_context else request.context
+        follow = prior and (FOLLOW_UP.search(text) or bool(codes) and not matches(text, "compare|versus|vs"))
+        intent, metric = classify(text, prior if follow or start else None)
         if intent == "methodology":
             hits = search(request.question, top_k=2)
             if not hits:

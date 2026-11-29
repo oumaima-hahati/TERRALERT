@@ -48,6 +48,7 @@ class MonitoringTest(unittest.TestCase):
         url = "/api/environment/weather"
         with (patch.object(environment, "weather_cache", cache),
               patch.object(environment, "utc_now", return_value=NOW) as clock,
+              patch.object(environment, "scheduled_weather", return_value=None),
               patch.object(environment, "urlopen") as fetch):
             fetch.return_value.__enter__.return_value = io.StringIO(json.dumps(open_meteo_fixture()))
             first = self.client.get(url, params={"commune_code": COMMUNE})
@@ -107,7 +108,9 @@ class MonitoringTest(unittest.TestCase):
             "question": "What is this layer?", "layers": ["coldwave"], "commune_code": COMMUNE,
         })
         self.assertEqual(response.json()["answer"], "Gueznaia · 2001–2025 · 490 cold-wave days.")
-        with patch.object(environment, "urlopen", side_effect=OSError("Offline")):
+        with (patch.object(environment, "weather_cache", environment.FeedCache(20, 180)),
+              patch.object(environment, "scheduled_weather", return_value=None),
+              patch.object(environment, "urlopen", side_effect=OSError("Offline"))):
             no_data = self.client.post("/api/environment/geoai", json={"question": "weather", "commune_code": COMMUNE})
         self.assertEqual(no_data.json()["status"], "unavailable")
 

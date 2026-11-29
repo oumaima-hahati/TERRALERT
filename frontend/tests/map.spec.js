@@ -390,7 +390,8 @@ test('carries GeoAI follow-up context and applies validated map actions', async 
   });
   await page.getByRole('button', { name: 'Open GeoAI' }).click();
   const panel = page.getByRole('complementary', { name: 'GeoAI' });
-  await panel.getByRole('button', { name: 'How is the weather tmrw?' }).click();
+  await panel.getByRole('textbox', { name: 'Ask GeoAI' }).fill('How is the weather tmrw?');
+  await panel.getByRole('button', { name: 'Send question' }).click();
   await expect(panel.getByText(/Tomorrow · 18 °C/)).toBeVisible();
   await panel.getByRole('textbox', { name: 'Ask GeoAI' }).fill('And humidity?');
   await panel.getByRole('button', { name: 'Send question' }).click();
@@ -411,7 +412,8 @@ test('renders Markdown lists and tables, and rejects legacy GeoAI replies', asyn
   await page.goto('/#/analytics');
   await page.getByRole('button', { name: 'Open GeoAI' }).click();
   const assistant = page.getByRole('complementary', { name: 'GeoAI' });
-  await assistant.getByRole('button', { name: 'How is the weather tmrw?' }).click();
+  await assistant.getByRole('textbox', { name: 'Ask GeoAI' }).fill('How is the weather tmrw?');
+  await assistant.getByRole('button', { name: 'Send question' }).click();
   await expect(assistant.getByText(/older or incompatible FastAPI process/)).toBeVisible();
   await expect(assistant.getByText(/Irrelevant wildfire/)).toHaveCount(0);
   await assistant.getByRole('textbox', { name: 'Ask GeoAI' }).fill('Population comparison');

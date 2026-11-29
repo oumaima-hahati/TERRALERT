@@ -3,7 +3,6 @@
 
 import csv
 import os
-import json
 import math
 import subprocess
 import sys
@@ -12,6 +11,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from backend.app.scientific_publication import artifact, publish
+
 LOG_DIR = ROOT / "logs" / "forecast"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -280,10 +282,17 @@ finally:
         "model_status": "PROVISIONAL_RESEARCH",
     }
 
-    status_path.write_text(
-        json.dumps(report, indent=2),
-        encoding="utf-8",
-    )
+    if status == "SUCCESS":
+        try:
+            report["artifacts"] = {key: artifact(ROOT, path) for key, path in (
+                ("weather", hourly_csv), ("rainfall", rainfall_csv), ("thermal", thermal_json),
+                ("fwi", forecast_csv), ("candidates", signals), ("gis", gis_file),
+            )}
+            publish(LOG_DIR / "published.json", report)
+        except (OSError, ValueError) as exc:
+            status = report["status"] = "FAILED"
+            report["error"] = f"Publication failed: {type(exc).__name__}"
+    publish(status_path, report)
 
     log(f"\nRun status: {status}")
     log(f"Status file: {status_path.relative_to(ROOT)}")

@@ -1,6 +1,7 @@
 import { m, useReducedMotion } from 'motion/react';
 import { MotionReading, rise, stage } from '../components/motion/transitions';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useMapState } from '../context/MapState';
 import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Snowflake, Sun, Thermometer, Wind } from 'lucide-react';
 import { LayerStatus } from '../components/common/LayerStatus';
 import { formatValue } from '../components/map/popups';
@@ -76,18 +77,29 @@ export function OverviewWeather({ code, name }) {
   </m.section>;
 }
 
-function ResearchForecasts({ code }) {
+function ResearchForecasts({ code, name, compareCode, compareName }) {
   const result = useFeed(endpoints.hazardForecasts, { enabled: Boolean(code), query: { commune_code: code }, pollMs: refresh });
+  const comparison = useFeed(endpoints.hazardForecasts, {
+    enabled: Boolean(compareCode), query: { commune_code: compareCode }, pollMs: refresh,
+  });
   const { wildfire, thermal } = result.data ?? {};
+  const compared = comparison.data?.wildfire;
+  const dates = wildfire?.data.map(row => row.date) ?? [];
+  const fwiSeries = wildfire ? [{ name: name ?? 'FWI', data: wildfire.data.map(row => row.index) }] : [];
+  if (wildfire && compared?.retrieved_at === wildfire.retrieved_at) {
+    fwiSeries.push({ name: compareName, data: dates.map(day => compared.data.find(row => row.date === day)?.index ?? null) });
+  }
   const terminal = result.status === 'ready';
   return <>
     <m.section variants={rise} className="monitor-card">
       <div className="monitor-section-heading"><h2>Wildfire weather</h2><span className="data-badge provisional">Provisional</span></div>
       {wildfire ? <>
         <WeatherUpdated data={wildfire} />
-        <MonitorChart label="Forecast FWI evolution" option={seriesOption(
-          wildfire.data.map(row => row.date), [{ name: 'FWI', data: wildfire.data.map(row => row.index) }], 'index',
-        )} />
+        <MonitorChart label="Forecast FWI evolution" option={seriesOption(dates, fwiSeries, 'FWI')}>
+          Fire-weather conditions · satellite detections are shown separately in Explore Map.
+        </MonitorChart>
+        {compareCode && comparison.status !== 'loading' && fwiSeries.length < 2 &&
+          <p className="muted">A matching FWI run is unavailable for {compareName}.</p>}
         <ul className="monitor-list">
           {wildfire.data.map(row => <li key={row.date}>
             <time dateTime={row.date}>{row.date} UTC</time><strong>{row.level} · FWI {formatValue(row.index, 1)}</strong>
@@ -179,6 +191,14 @@ function HourlyOutlook({ data, comparison, name, otherName }) {
   const [metric, setMetric] = useState('temperature_c');
   const [hours, setHours] = useState(24);
   const [details, setDetails] = useState(false);
+  const { setState } = useMapState();
+  const code = data.commune_code;
+  const compareCode = comparison?.commune_code;
+  useEffect(() => {
+    const chart = { product: 'forecast', measure: metric, period: String(hours), commune_codes: [code, compareCode].filter(Boolean) };
+    setState(current => ({ ...current, chart }));
+    return () => setState(current => current.chart === chart ? { ...current, chart: null } : current);
+  }, [code, compareCode, hours, metric, setState]);
   const [label, unit] = outlookMetrics[metric];
   const rows = data.hourly.slice(0, hours);
   const categories = rows.map(row => row.forecast_time_utc);
@@ -282,7 +302,7 @@ export function Forecasts({ entries, code, onChange }) {
       {compared.data && rainfall.length > 0 && rainfall.every(row => row.comparison === null) &&
         <p className="muted">Rainfall totals are comparable when both forecast windows line up.</p>}
     </m.section>
-    <ResearchForecasts code={code} />
+    <ResearchForecasts code={code} name={name} compareCode={compare === code ? '' : compare} compareName={otherName} />
   </m.div>;
 }
 
@@ -291,6 +311,12 @@ export function Alerts() {
   const update = useFeed(endpoints.pipeline, { pollMs: refresh });
   const candidates = useFeed(endpoints.alertCandidates, { read: readRecords, pollMs: refresh });
   const updateText = { completed: 'Completed', failed: 'Failed', stale: 'Delayed update', unavailable: 'Unavailable' };
+  const dataStages = [
+    ['daily_archive_and_anomalies', 'Historical weather and anomalies'],
+    ['weather_rainfall_thermal_fwi', 'Weather, rainfall and hazard outlooks'],
+    ['satellite_detections', 'Satellite detections'],
+  ];
+  const stageLabels = { verified: 'Verified', published: 'Updated', failed: 'Update failed', credentials_required: 'Feed unavailable' };
   return <>
     <m.section variants={rise} className="monitor-card">
       <h2>Active alerts</h2>
@@ -319,6 +345,11 @@ export function Alerts() {
       {update.data && <p className="muted">{updateText[update.data.status] ?? 'Unavailable'}
         {update.data.finished_at && <> · <time dateTime={update.data.finished_at}>{localTime(update.data.finished_at)}</time></>}
       </p>}
+      {update.data?.science && <ul className="monitor-list">
+        {dataStages.filter(([key]) => update.data.science[key]).map(([key, label]) =>
+          <li key={key}><strong>{label}</strong><span className="muted">{stageLabels[update.data.science[key].status]}</span></li>
+        )}
+      </ul>}
     </m.section>
   </>;
 }

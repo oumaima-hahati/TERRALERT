@@ -28,7 +28,8 @@ export function aggregateObservations(rows, period, field) {
     // Only publish a rainfall total when every day in the bucket has a measurement.
     const sum = values.reduce((total, item) => total + item, 0);
     return [key, !values.length || field === 'rainfall_mm' && values.length !== days ? null :
-      number(field === 'rainfall_mm' ? sum : sum / values.length)];
+      number(field === 'rainfall_mm' ? sum : field === 'temperature_min_c' ? Math.min(...values) :
+        field === 'temperature_max_c' ? Math.max(...values) : sum / values.length)];
   }).sort(([a], [b]) => a.localeCompare(b));
 }
 

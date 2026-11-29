@@ -13,8 +13,8 @@ function useLayer(path, read = readFeatures, options = {}) {
   return { ...result, revision, retry };
 }
 
-function useHistoricalLayer(path, communes, entries, read = readCommuneIndicators) {
-  const product = useLayer(path, read);
+function useHistoricalLayer(path, communes, entries, read = readCommuneIndicators, options) {
+  const product = useLayer(path, read, options);
   const map = useMemo(() => {
     if (!product.data || !communes.data) return null;
     const rows = new Map(product.data.data.map(row => [row.commune_code, row]));
@@ -31,7 +31,7 @@ function useHistoricalLayer(path, communes, entries, read = readCommuneIndicator
   if (product.status !== 'ready') return { ...product, data: undefined };
   if (communes.status !== 'ready') return communes;
   if (!map) return { ...product, status: 'empty', data: undefined };
-  return { ...product, data: map, revision: communes.revision + ':' + product.revision };
+  return { ...product, data: map, revision: [communes.revision, product.revision, options?.query?.start, options?.query?.end].join(':') };
 }
 
 export function useStudyAreaData() {
@@ -73,5 +73,15 @@ export function useStudyAreaData() {
   const { state } = useMapState();
   const liveFires = useLayer(endpoints.liveFires, readFeatures, { enabled: Boolean(state.layers.firms), pollMs: 300_000 });
 
-  return { datasets: { communes, rivers, profiles, heatwave, coldwave, fwi, liveFires }, entries };
+  const range = state.dateRange;
+  const weather = useHistoricalLayer(endpoints.mapSummary, communes, entries, readCommuneIndicators, {
+    enabled: ['historic-rainfall', 'historic-temperature', 'historic-humidity', 'historic-wind'].some(key => state.layers[key]),
+    query: { product: 'weather', start: range.start, end: range.end },
+  });
+  const anomalies = useHistoricalLayer(endpoints.mapSummary, communes, entries, readCommuneIndicators, {
+    enabled: Boolean(state.layers['weather-anomalies'] || state.layers['weather-anomaly-score']),
+    query: { product: 'anomalies', start: range.start, end: range.end },
+  });
+
+  return { datasets: { communes, rivers, profiles, heatwave, coldwave, fwi, liveFires, weather, anomalies }, entries };
 }

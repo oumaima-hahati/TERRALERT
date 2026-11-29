@@ -111,12 +111,15 @@ for day in dates:
 
 fields = list(forecast_rows[0])
 
-with forecast_output.open("w", encoding="utf-8", newline="") as f:
+temporary = forecast_output.with_suffix(".tmp")
+with temporary.open("w", encoding="utf-8", newline="") as f:
     writer = csv.DictWriter(f, fieldnames=fields)
     writer.writeheader()
     writer.writerows(
         sorted(forecast_rows, key=lambda r: (r["date"], r["commune"]))
     )
+
+temporary.replace(forecast_output)
 
 print("\n=== TERRALERT PROVISIONAL FWI FORECAST ===")
 print("Forecast run:", run_id)
