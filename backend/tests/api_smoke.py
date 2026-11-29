@@ -61,6 +61,18 @@ class TestTerralertAPI(unittest.TestCase):
                         self.assertIsNotNone(item["linkno"])
                         self.assertIsNotNone(item["stream_order"])
 
+    def test_historical_heatwave_exposure(self):
+        status, body = request("/api/gis/heatwave-exposure")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["metadata"]["status"], "historical_research")
+        self.assertEqual(body["metadata"]["units"]["potential_person_days_2024"], "person-days")
+        rows = body["data"]
+        self.assertEqual(len(rows), 11)
+        self.assertEqual(len({row["commune_code"] for row in rows}), 11)
+        for row in rows:
+            self.assertEqual(row["reference_year"], 2024)
+            self.assertEqual(row["potential_person_days_2024"], row["population_2024"] * row["heatwave_days"])
+
     def test_paginated_endpoints(self):
         paths = [
             "/api/weather/history",

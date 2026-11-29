@@ -46,6 +46,7 @@ export const endpoints = {
   databaseHealth: '/db-health',
   communes: '/communes',
   profiles: '/flood/indicators',
+  heatwaveExposure: '/gis/heatwave-exposure',
   rivers: '/rivers',
   weatherHistory: '/weather/history',
   weatherForecasts: '/weather/forecasts',
@@ -60,6 +61,16 @@ export function readFeatures(data) {
     throw new ApiError('The API returned an invalid map layer.');
   }
   return data;
+}
+
+export function readHeatwaveExposure(payload) {
+  if (!Array.isArray(payload?.data) || payload.data.some(row =>
+    typeof row?.commune_code !== 'string' || !Number.isSafeInteger(row.potential_person_days_2024)
+    || row.potential_person_days_2024 < 0,
+  )) {
+    throw new ApiError('The API returned invalid heatwave exposure data.');
+  }
+  return payload;
 }
 
 export function readHealth(data) {

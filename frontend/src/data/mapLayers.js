@@ -67,7 +67,14 @@ export const layerGroups = [
     layers: [
       pending('fwi-history', 'Wildfire FWI baseline', 'Historical', 'NASA POWER and CHIRPS FWI summary'),
       pending('fwi-forecast', 'Wildfire FWI forecast', 'Provisional', 'Open-Meteo FWI pipeline'),
-      pending('heatwave', 'Heatwave exposure', 'Historical', 'TERRALERT heatwave exposure layer'),
+      {
+        id: 'heatwave', label: 'Heatwave exposure', dataset: 'heatwave',
+        field: 'potential_person_days_2024', unit: 'person-days', decimals: 0, status: 'Historical',
+        source: 'TERRALERT heatwave GIS product · NASA POWER · HCP RGPH 2024',
+        detail: 'Potential area-wide exposure for 2001–2025 using the 2024 population. Internal consistency QA passed. Independent station validation is pending.',
+        legendLabel: 'Potential exposure',
+        href: 'https://github.com/oumaima-hahati/TERRALERT/pull/27',
+      },
       pending('coldwave', 'Cold-wave indicators', 'Historical', 'TERRALERT cold-wave elevation layer'),
     ],
   },

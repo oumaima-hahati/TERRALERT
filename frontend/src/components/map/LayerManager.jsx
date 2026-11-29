@@ -7,7 +7,7 @@ import { LayerStatus } from '../common/LayerStatus';
 import { formatValue, numericValue } from './popups';
 
 export function metricRange(layer, dataset) {
-  const values = dataset?.features.flatMap(feature => {
+  const values = dataset?.features?.flatMap(feature => {
     const value = numericValue(feature.properties?.[layer.field]);
     return value === null ? [] : [value];
   }) ?? [];
@@ -113,7 +113,7 @@ export function LayerManager({ datasets, open, onClose }) {
 
 export function MapLegend({ activeLayers, datasets }) {
   const metric = activeLayers.find(layer => layer.field);
-  const range = metric && metricRange(metric, datasets.profiles.data);
+  const range = metric && metricRange(metric, datasets[metric.dataset]?.data);
   if (!activeLayers.length) return null;
 
   return (
@@ -133,7 +133,7 @@ export function MapLegend({ activeLayers, datasets }) {
                 <span>{formatValue(range.min, metric.decimals, metric.unit)}</span>
                 {range.min < range.max && <span>{formatValue(range.max, metric.decimals, metric.unit)}</span>}
               </div>
-              <small>Observed range · {metric.unit || 'Stream order'}</small>
+              <small>{metric.legendLabel || 'Observed range'} · {metric.unit || 'Stream order'}</small>
               <p><i className="legend-missing" aria-hidden="true" />Indicator unavailable</p>
             </>
           ) : <small>No values available</small>}

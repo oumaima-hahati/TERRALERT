@@ -94,7 +94,7 @@ function bindRiver(feature, layer) {
 
 export function StudyAreaMap({ datasets, entries, visible, basemap, metric, mapRef, onSelect }) {
   const { state } = useMapState();
-  const { communes, profiles, rivers } = datasets;
+  const { communes, rivers } = datasets;
   const selected = entries.find(entry => entry.code === state.selectedCommuneCode);
   const entriesByFeature = useMemo(() => new Map(entries.map(entry => [entry.feature, entry])), [entries]);
   const entriesRef = useRef(entriesByFeature);
@@ -109,7 +109,8 @@ export function StudyAreaMap({ datasets, entries, visible, basemap, metric, mapR
     });
   }, []);
 
-  const range = metric && metricRange(metric, profiles.data);
+  const indicator = metric && datasets[metric.dataset];
+  const range = metric && metricRange(metric, indicator?.data);
   function styleMetric(feature) {
     const number = numericValue(feature.properties?.[metric.field]);
     const fraction = range && range.max !== range.min ? (number - range.min) / (range.max - range.min) : 0.5;
@@ -126,8 +127,8 @@ export function StudyAreaMap({ datasets, entries, visible, basemap, metric, mapR
       <MapViewport visible={visible} boundaries={communes.data} mapRef={mapRef} />
       <Basemap key={basemap.id} basemap={basemap} />
       <Pane name="commune-indicator" className="map-indicator-pane" style={{ zIndex: 395, pointerEvents: 'none' }}>
-        {metric && profiles.status === 'ready' &&
-          <GeoJSON key={metric.id + profiles.revision} data={profiles.data} style={styleMetric} interactive={false} />}
+        {indicator?.status === 'ready' &&
+          <GeoJSON key={metric.id + ':' + indicator.revision} data={indicator.data} style={styleMetric} interactive={false} />}
       </Pane>
       <Pane name="commune-boundaries" className="map-boundary-pane" style={{ zIndex: 400 }}>
         {state.layers.communes && communes.status === 'ready' &&

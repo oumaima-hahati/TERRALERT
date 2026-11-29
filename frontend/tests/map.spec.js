@@ -35,6 +35,14 @@ const rivers = collection([feature({
 const api = {
   '/api/communes': communes,
   '/api/flood/indicators': profiles,
+  '/api/gis/heatwave-exposure': { data: [{
+    commune_code: code,
+    population_2024: 88676,
+    heatwave_events: 103,
+    heatwave_days: 449,
+    potential_person_days_2024: 39815524,
+    reference_year: 2024,
+  }] },
   '/api/rivers': rivers,
   '/api/health': { status: 'ok' },
   '/api/db-health': { status: 'ok', postgis_version: 'contract fixture' },
@@ -132,6 +140,28 @@ test('official boundaries and search remain useful when the indicator feed fails
   await page.unroute('**/api/flood/indicators');
   await inspector.getByRole('button', { name: 'Retry' }).click();
   await expect(inspector.getByText('15.34 km', { exact: true })).toBeVisible();
+});
+
+test('joins historical heatwave attributes to the official commune and shows their units', async ({ page }) => {
+  await page.goto('/#/explore-map');
+  const layers = page.getByRole('complementary', { name: 'Layers' });
+  if (!(await layers.isVisible())) await page.getByRole('button', { name: 'Show layers' }).click();
+
+  await layers.getByRole('button', { name: 'Catalog' }).click();
+  await layers.getByRole('checkbox', { name: 'Show Heatwave exposure' }).check();
+  await expect(layers.getByText(/Independent station validation is pending/)).toBeVisible();
+  await layers.getByRole('button', { name: 'Close layers' }).click();
+  const legend = page.getByRole('complementary', { name: 'Map legend' });
+  await expect(legend.getByText('39,815,524 person-days', { exact: true })).toBeVisible();
+  await expect(page.locator('.map-indicator-pane path')).toHaveCount(1);
+
+  const search = page.getByRole('combobox', { name: 'Find a commune in Tangier' });
+  await search.fill(code);
+  await search.press('Enter');
+  const inspector = page.getByRole('complementary', { name: 'Gueznaia' });
+  await expect(inspector.getByText('39,815,524 person-days', { exact: true })).toBeVisible();
+  await expect(inspector.getByText('449 days', { exact: true })).toBeVisible();
+  await expect(inspector.getByText('88,676 people', { exact: true })).toBeVisible();
 });
 
 test('shows MERIT reach identifier, stream order, length and source in the river popup', async ({ page }) => {

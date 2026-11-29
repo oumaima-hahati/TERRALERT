@@ -23,7 +23,7 @@ const sections = [
   ]],
 ];
 
-export function CommuneInspector({ entry, result, onClose }) {
+export function CommuneInspector({ entry, result, heatwaveExposure, onClose }) {
   const profile = entry.profile;
 
   return (
@@ -40,6 +40,17 @@ export function CommuneInspector({ entry, result, onClose }) {
         result.status === 'ready'
           ? <p className="muted">No indicators were returned for this commune.</p>
           : <LayerStatus label="commune indicators" result={result} onRetry={result.retry} />
+      )}
+      {heatwaveExposure?.potential_person_days_2024 != null && (
+        <section className="inspector-section" aria-label="Historical heatwave exposure">
+          <h3>Heatwave exposure · 2001–2025</h3>
+          <dl className="data-list">
+            <div><dt>Potential exposure</dt><dd>{formatValue(heatwaveExposure.potential_person_days_2024, 0, 'person-days')}</dd></div>
+            <div><dt>Heatwave days</dt><dd>{formatValue(heatwaveExposure.heatwave_days, 0, 'days')}</dd></div>
+            <div><dt>Population reference · 2024</dt><dd>{formatValue(heatwaveExposure.population_2024, 0, 'people')}</dd></div>
+          </dl>
+          <p className="source-note">Historical research · NASA POWER and HCP RGPH 2024</p>
+        </section>
       )}
       {profile && (
         <>

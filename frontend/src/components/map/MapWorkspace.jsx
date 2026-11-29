@@ -34,6 +34,9 @@ export function MapWorkspace({ visible, expanded, data, assistantOpen, setAssist
   const activeLayers = mapLayers.filter(layer => state.layers[layer.id]);
   const selected = entries.find(entry => entry.code === state.selectedCommuneCode);
   const metric = activeLayers.find(layer => layer.field);
+  const heatwaveExposure = metric?.id === 'heatwave' && selected
+    ? datasets.heatwave.data?.features?.find(feature => feature.properties?.commune_code === selected.code)?.properties
+    : null;
   const basemap = basemaps.find(item => item.id === state.basemap) ?? basemaps[0];
 
   function restoreFocus(id) {
@@ -120,7 +123,7 @@ export function MapWorkspace({ visible, expanded, data, assistantOpen, setAssist
             restoreFocus('layers-button');
           }} />
           {showInspector &&
-            <CommuneInspector entry={selected} result={datasets.profiles} onClose={() => {
+            <CommuneInspector entry={selected} result={datasets.profiles} heatwaveExposure={heatwaveExposure} onClose={() => {
               setInspectorOpen(false);
               restoreFocus('commune-profile-button');
             }} />}
