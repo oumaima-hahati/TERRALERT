@@ -11,7 +11,15 @@ export function metricRange(layer, dataset) {
     const value = numericValue(feature.properties?.[layer.field]);
     return value === null ? [] : [value];
   }) ?? [];
-  return values.length ? { min: Math.min(...values), max: Math.max(...values) } : null;
+  return values.length ? {
+    min: Math.min(...values), max: Math.max(...values),
+    categories: layer.discrete ? [...new Set(values)].sort((a, b) => a - b) : null,
+  } : null;
+}
+
+export function metricOpacity(value, range) {
+  const fraction = range && range.min !== range.max ? (value - range.min) / (range.max - range.min) : 0.5;
+  return 0.24 + 0.7 * fraction;
 }
 
 function displayState(layer, result) {
@@ -128,12 +136,24 @@ export function MapLegend({ activeLayers, datasets }) {
           <p>{metric.label}</p>
           {range ? (
             <>
-              {range.min < range.max && <div className="legend-scale" aria-hidden="true" />}
-              <div className="legend-labels">
-                <span>{formatValue(range.min, metric.decimals, metric.unit)}</span>
-                {range.min < range.max && <span>{formatValue(range.max, metric.decimals, metric.unit)}</span>}
-              </div>
-              <small>{metric.legendLabel || 'Observed range'} · {metric.unit || 'Stream order'}</small>
+              {range.categories ? (
+                <div className="legend-categories" aria-label="Strahler orders present">
+                  {range.categories.map(value => <span key={value}>
+                    <i className="legend-chip" style={{ opacity: metricOpacity(value, range) }} aria-hidden="true" />
+                    {formatValue(value, metric.decimals)}
+                  </span>)}
+                </div>
+              ) : (
+                <>
+                  {range.min < range.max && <div className="legend-scale" aria-hidden="true" />}
+                  <div className="legend-labels">
+                    <span>{formatValue(range.min, metric.decimals, metric.unit)}</span>
+                    {range.min < range.max && <span>{formatValue(range.max, metric.decimals, metric.unit)}</span>}
+                  </div>
+                </>
+              )}
+              <small>{range.categories ? 'Strahler order' : metric.legendLabel || 'Commune range'}
+                {metric.unit && ' · ' + metric.unit}</small>
               <p><i className="legend-missing" aria-hidden="true" />Indicator unavailable</p>
             </>
           ) : <small>No values available</small>}

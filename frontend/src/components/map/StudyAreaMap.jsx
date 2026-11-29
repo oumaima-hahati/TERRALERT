@@ -5,7 +5,7 @@ import { useMapState } from '../../context/MapState';
 import { IconButton } from '../common/IconButton';
 import { RotateCcw } from 'lucide-react';
 import { numericValue, riverPopup } from './popups';
-import { metricRange } from './LayerManager';
+import { metricOpacity, metricRange } from './LayerManager';
 import 'leaflet/dist/leaflet.css';
 
 const center = [35.73, -5.83];
@@ -113,11 +113,10 @@ export function StudyAreaMap({ datasets, entries, visible, basemap, metric, mapR
   const range = metric && metricRange(metric, indicator?.data);
   function styleMetric(feature) {
     const number = numericValue(feature.properties?.[metric.field]);
-    const fraction = range && range.max !== range.min ? (number - range.min) / (range.max - range.min) : 0.5;
     return {
       color: 'var(--map-boundary)', weight: 1,
       fillColor: number === null ? 'var(--color-muted)' : 'var(--map-selected)',
-      fillOpacity: number === null ? 0.15 : 0.24 + 0.7 * fraction,
+      fillOpacity: number === null ? 0.15 : metricOpacity(number, range),
     };
   }
 

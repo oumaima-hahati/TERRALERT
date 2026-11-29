@@ -17,9 +17,21 @@ const profiles = collection([feature(area, {
   commune_code: code,
   commune_name: 'Gueznaia',
   population: 88673,
+  population_density: 1314.806677785036,
+  avg_elevation: 37.20907513679434,
+  avg_slope: 5.011243742883372,
+  urban_coverage: 12.82,
+  tree_coverage: 18.29,
+  vegetation_coverage: 72.11,
   river_length: 15.344931212040816,
   drainage_density: 0.22752831220037362,
+  distance_to_river_mean: 1118.5486164043396,
   stream_order_max: 6,
+  mfd_mean_km2: 2.294010305905556,
+  mfd_median_km2: 0.0018404225120320916,
+  mfd_p95_km2: 0.20144210904836596,
+  mfd_p99_km2: 9.371523532867272,
+  mfd_max_km2: 651.6553344726562,
   mfd_valid_pct: 99.50487121313226,
 })]);
 const rivers = collection([feature({
@@ -42,6 +54,14 @@ const api = {
     heatwave_days: 449,
     potential_person_days_2024: 39815524,
     reference_year: 2024,
+  }] },
+  '/api/gis/coldwave-indicators': { data: [{
+    commune_code: code, coldwave_days: 490, coldwave_events: 108, coldwave_pct: 5.37,
+    elevation_mean_m: 37.27, dem_coverage_pct: 99.9,
+  }] },
+  '/api/gis/wildfire-fwi-history': { data: [{
+    commune_code: code, fwi_mean: 11.113, fwi_max: 74.449, fwi_days: 9101,
+    high_days: 1941, extreme_days: 36, high_pct: 21.33,
   }] },
   '/api/rivers': rivers,
   '/api/health': { status: 'ok' },
@@ -179,3 +199,70 @@ test('shows MERIT reach identifier, stream order, length and source in the river
   expect(details.width).toBeGreaterThanOrEqual(220);
   expect(details.height).toBeLessThan(180);
 });
+
+test('offers individual thematic layers and commune values from the operational profiles', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('/#/explore-map');
+  const layers = page.getByRole('complementary', { name: 'Layers' });
+  if (!(await layers.isVisible())) await page.getByRole('button', { name: 'Show layers' }).click();
+  await layers.getByRole('button', { name: 'Catalog' }).click();
+
+  const metrics = [
+    ['Population', '88,673 people'], ['Population density', '1,315 people/km²'],
+    ['Mean elevation', '37.21 m'], ['Mean slope', '5.01 °'], ['Urban land cover', '12.82 %'],
+    ['Tree cover', '18.29 %'], ['Vegetation cover', '72.11 %'], ['Drainage density', '0.228 km/km²'],
+    ['Mean distance to rivers', '1,119 m'], ['Maximum stream order', '6'],
+    ['Mean MFD contributing area', '2.294 km²'], ['Median MFD contributing area', '0.00184 km²'],
+    ['95th-percentile MFD contributing area', '0.2014 km²'], ['99th-percentile MFD contributing area', '9.3715 km²'],
+    ['MFD valid pixel coverage', '99.5 %'], ['Maximum MFD contributing area', '651.66 km²'],
+  ];
+  const legend = page.locator('.map-legend');
+  for (const [label, value] of metrics) {
+    await layers.getByRole('checkbox', { name: 'Show ' + label, exact: true }).check();
+    await expect(legend.getByText(value, { exact: true })).toBeAttached();
+  }
+  await expect(layers.getByRole('button', { name: 'Maximum MFD contributing area Provisional' })).toBeVisible();
+  await expect(layers.getByText(/localized artifacts/)).toBeVisible();
+  await layers.getByRole('button', { name: 'Close layers' }).click();
+  await expect(legend.getByText('651.66 km²', { exact: true })).toBeVisible();
+
+  const search = page.getByRole('combobox', { name: 'Find a commune in Tangier' });
+  await search.fill(code);
+  await search.press('Enter');
+  const inspector = page.getByRole('complementary', { name: 'Gueznaia' });
+  for (const [, value] of metrics) await expect(inspector.getByText(value, { exact: true })).toBeVisible();
+});
+
+for (const { fields, section, provenance } of [
+  {
+    fields: [['Historical cold-wave days', '490 days'], ['Historical cold-wave events', '108 events'],
+      ['Historical cold-wave day share', '5.37 %']],
+    section: 'Cold-wave indicators · 2001–2025', provenance: /Independent station validation is pending/,
+  },
+  {
+    fields: [['Historical mean FWI', '11.113'], ['Historical maximum FWI', '74.449'],
+      ['Historical high-or-higher FWI days', '1,941 days'], ['Historical high-or-higher FWI day share', '21.33 %'],
+      ['Historical extreme FWI days', '36 days']],
+    section: 'Wildfire FWI baseline · 2001–2025', provenance: /previous-day rainfall approximation/,
+  },
+]) {
+  test(`maps and inspects ${section}`, async ({ page }) => {
+    await page.goto('/#/explore-map');
+    const layers = page.getByRole('complementary', { name: 'Layers' });
+    if (!(await layers.isVisible())) await page.getByRole('button', { name: 'Show layers' }).click();
+    await layers.getByRole('button', { name: 'Catalog' }).click();
+    for (const [label, value] of fields) {
+      await layers.getByRole('checkbox', { name: 'Show ' + label, exact: true }).check();
+      await expect(page.locator('.map-legend').getByText(value, { exact: true })).toBeAttached();
+    }
+    await expect(layers.getByText(provenance)).toBeVisible();
+    await layers.getByRole('button', { name: 'Close layers' }).click();
+    await expect(page.locator('.map-indicator-pane path')).toHaveCount(1);
+
+    const search = page.getByRole('combobox', { name: 'Find a commune in Tangier' });
+    await search.fill(code);
+    await search.press('Enter');
+    const inspector = page.getByRole('region', { name: section });
+    for (const [, value] of fields) await expect(inspector.getByText(value, { exact: true })).toBeVisible();
+  });
+}

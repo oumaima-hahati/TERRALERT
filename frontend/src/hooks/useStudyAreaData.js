@@ -1,5 +1,5 @@
 import { useMemo, useReducer } from 'react';
-import { endpoints, readFeatures, readHeatwaveExposure } from '../services/api';
+import { endpoints, readCommuneIndicators, readFeatures, readHeatwaveExposure } from '../services/api';
 import { useApiQuery } from './useApiQuery';
 
 function normalizeName(value) {
@@ -12,11 +12,31 @@ function useLayer(path, read = readFeatures) {
   return { ...result, revision, retry };
 }
 
+function useHistoricalLayer(path, communes, entries, read = readCommuneIndicators) {
+  const product = useLayer(path, read);
+  const map = useMemo(() => {
+    if (!product.data || !communes.data) return null;
+    const rows = new Map(product.data.data.map(row => [row.commune_code, row]));
+    const codes = new Map(entries.map(entry => [entry.feature, entry.code]));
+    const features = communes.data.features.map(feature => {
+      const code = codes.get(feature);
+      return { ...feature, properties: rows.get(code) ?? { commune_code: code } };
+    });
+    return features.some(feature => feature.geometry && rows.has(feature.properties.commune_code))
+      ? { type: 'FeatureCollection', features }
+      : null;
+  }, [communes.data, entries, product.data]);
+
+  if (product.status !== 'ready') return { ...product, data: undefined };
+  if (communes.status !== 'ready') return communes;
+  if (!map) return { ...product, status: 'empty', data: undefined };
+  return { ...product, data: map, revision: communes.revision + ':' + product.revision };
+}
+
 export function useStudyAreaData() {
   const communes = useLayer(endpoints.communes);
   const profiles = useLayer(endpoints.profiles);
   const rivers = useLayer(endpoints.rivers);
-  const exposure = useLayer(endpoints.heatwaveExposure, readHeatwaveExposure);
   const entries = useMemo(() => {
     const profileFeatures = profiles.data?.features ?? [];
     const byCode = new Map(profileFeatures.map(feature => [feature.properties?.commune_code, feature.properties]));
@@ -42,33 +62,9 @@ export function useStudyAreaData() {
     });
   }, [communes.data, profiles.data]);
 
-  const exposureMap = useMemo(() => {
-    if (!exposure.data || !communes.data) return null;
-    const rows = new Map(exposure.data.data.map(row => [row.commune_code, row]));
-    const codes = new Map(entries.map(entry => [entry.feature, entry.code]));
-    return {
-      type: 'FeatureCollection',
-      features: communes.data.features.map(feature => {
-        const code = codes.get(feature);
-        return { ...feature, properties: { ...feature.properties, ...rows.get(code) } };
-      }),
-    };
-  }, [communes.data, entries, exposure.data]);
+  const heatwave = useHistoricalLayer(endpoints.heatwaveExposure, communes, entries, readHeatwaveExposure);
+  const coldwave = useHistoricalLayer(endpoints.coldwaveIndicators, communes, entries);
+  const fwi = useHistoricalLayer(endpoints.wildfireFwiHistory, communes, entries);
 
-  let heatwave = { ...exposure, data: undefined };
-  if (exposure.status === 'ready') {
-    if (communes.status !== 'ready') heatwave = communes;
-    else {
-      const matches = exposureMap?.features.some(feature =>
-        feature.geometry && feature.properties.potential_person_days_2024 != null,
-      );
-      heatwave = matches ? {
-        ...exposure,
-        data: exposureMap,
-        revision: communes.revision + ':' + exposure.revision,
-      } : { ...heatwave, status: 'empty' };
-    }
-  }
-
-  return { datasets: { communes, rivers, profiles, heatwave }, entries };
+  return { datasets: { communes, rivers, profiles, heatwave, coldwave, fwi }, entries };
 }

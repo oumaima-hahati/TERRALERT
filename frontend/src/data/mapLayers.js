@@ -5,13 +5,86 @@ const notPublished = 'A map layer for this product has yet to be published.';
 const rasterPending = 'The source raster is available to the project team. A published map layer is pending.';
 const archivePending = 'The historical archive needs a published map layer.';
 
-const metric = (id, label, field, unit, decimals = 2) => ({
+const floodDocs = 'https://github.com/oumaima-hahati/TERRALERT/blob/667592c/database/postgis/';
+const scientificDocs = 'https://github.com/oumaima-hahati/TERRALERT/blob/667592c/docs/';
+
+const metric = (id, label, field, unit, decimals = 2, options = {}) => ({
   id, label, field, unit, decimals, dataset: 'profiles', status: 'Operational',
-  source: profileSource, detail: 'Commune-level summary for the monitored communes of Tangier.',
+  source: profileSource, href: floodDocs + 'README.md', ...options,
 });
 const pending = (id, label, status, source, detail = notPublished) => ({
   id, label, status, source, detail,
 });
+const landCover = {
+  detail: 'Published commune land-cover percentage. The source class mapping is pending independent verification.',
+};
+const merit = { source: profileSource + ' · ' + meritSource, href: floodDocs + 'MERIT_MFD_UPDATE.md' };
+const mfd = {
+  ...merit, status: 'Provisional', source: profileSource + ' · GRASS r.watershed MFD',
+  detail: 'Upstream contributing area summarized over pixels in each commune. The product has localized artifacts and uncertain upstream coverage.',
+  legendLabel: 'Contributing area range',
+};
+const coldwave = {
+  dataset: 'coldwave', status: 'Historical', source: 'TERRALERT cold-wave GIS product · NASA POWER',
+  detail: '2001–2025 commune summaries. Internal consistency QA passed. Independent station validation is pending.',
+  href: scientificDocs + 'WEATHER_EXTREMES_QA.md',
+};
+const fwi = {
+  dataset: 'fwi', status: 'Provisional', source: 'Historical FWI · NASA POWER and CHIRPS v3',
+  detail: '2001–2025 retrospective baseline with a previous-day rainfall approximation. Independent station calibration is pending.',
+  href: scientificDocs + 'WILDFIRE_FWI_FINAL_VALIDATION.md',
+};
+
+export const territoryLayers = [
+  metric('population', 'Population', 'population', 'people', 0,
+    { detail: 'Population in the authoritative combined indicator snapshot. Reference year is unconfirmed.' }),
+  metric('population-density', 'Population density', 'population_density', 'people/km²', 0,
+    { detail: 'Population per square kilometre of commune area in the authoritative combined snapshot.' }),
+  metric('elevation', 'Mean elevation', 'avg_elevation', 'm', 2,
+    { detail: 'Commune mean elevation from the project DEM.' }),
+  metric('slope', 'Mean slope', 'avg_slope', '°', 2,
+    { detail: 'Commune mean slope from the project DEM.' }),
+  metric('land-cover', 'Urban land cover', 'urban_coverage', '%', 2, landCover),
+  metric('tree-cover', 'Tree cover', 'tree_coverage', '%', 2, landCover),
+  metric('vegetation', 'Vegetation cover', 'vegetation_coverage', '%', 2, landCover),
+];
+
+export const drainageLayers = [
+  metric('drainage-density', 'Drainage density', 'drainage_density', 'km/km²', 3,
+    { ...merit, detail: 'Clipped MERIT reach length per square kilometre of commune area.' }),
+  metric('distance-to-rivers', 'Mean distance to rivers', 'distance_to_river_mean', 'm', 0,
+    { ...merit, detail: 'Mean distance from commune pixels to the MERIT Hydro–Vector network.' }),
+  metric('stream-order', 'Maximum stream order', 'stream_order_max', '', 0,
+    { ...merit, discrete: true, detail: 'Maximum Strahler order of reaches intersecting the commune. Souani has no mapped reach and its order is unavailable.' }),
+];
+
+export const mfdLayers = [
+  metric('mfd', 'Mean MFD contributing area', 'mfd_mean_km2', 'km²', 4, mfd),
+  metric('mfd-median', 'Median MFD contributing area', 'mfd_median_km2', 'km²', 6, mfd),
+  metric('mfd-p95', '95th-percentile MFD contributing area', 'mfd_p95_km2', 'km²', 4, mfd),
+  metric('mfd-p99', '99th-percentile MFD contributing area', 'mfd_p99_km2', 'km²', 4, mfd),
+  metric('mfd-max', 'Maximum MFD contributing area', 'mfd_max_km2', 'km²', 2, mfd),
+  metric('mfd-coverage', 'MFD valid pixel coverage', 'mfd_valid_pct', '%', 2, {
+    ...mfd, detail: 'Share of commune pixels with valid MFD values. Measures data completeness.',
+    legendLabel: 'Coverage range',
+  }),
+];
+
+const coldwaveLayers = [
+  metric('coldwave', 'Historical cold-wave days', 'coldwave_days', 'days', 0, coldwave),
+  metric('coldwave-events', 'Historical cold-wave events', 'coldwave_events', 'events', 0, coldwave),
+  metric('coldwave-share', 'Historical cold-wave day share', 'coldwave_pct', '%', 2, coldwave),
+];
+
+const fwiLayers = [
+  metric('fwi-history', 'Historical mean FWI', 'fwi_mean', '', 3,
+    { ...fwi, legendLabel: 'Unitless FWI index' }),
+  metric('fwi-max', 'Historical maximum FWI', 'fwi_max', '', 3,
+    { ...fwi, legendLabel: 'Unitless FWI index' }),
+  metric('fwi-high-days', 'Historical high-or-higher FWI days', 'high_days', 'days', 0, fwi),
+  metric('fwi-high-share', 'Historical high-or-higher FWI day share', 'high_pct', '%', 2, fwi),
+  metric('fwi-extreme-days', 'Historical extreme FWI days', 'extreme_days', 'days', 0, fwi),
+];
 
 export const layerGroups = [
   {
@@ -29,12 +102,7 @@ export const layerGroups = [
   {
     label: 'People and terrain',
     layers: [
-      metric('population', 'Population', 'population', 'people', 0),
-      metric('population-density', 'Population density', 'population_density', 'people/km²', 0),
-      metric('elevation', 'Mean elevation', 'avg_elevation', 'm'),
-      metric('slope', 'Mean slope', 'avg_slope', '°'),
-      metric('land-cover', 'Urban land cover', 'urban_coverage', '%'),
-      metric('vegetation', 'Vegetation cover', 'vegetation_coverage', '%'),
+      ...territoryLayers,
       pending('dem', 'DEM, elevation and slope rasters', 'Unavailable', 'Shared terrain rasters', rasterPending),
       pending('land-cover-raster', 'Land cover and vegetation rasters', 'Unavailable', 'Shared land-cover rasters', rasterPending),
     ],
@@ -48,11 +116,8 @@ export const layerGroups = [
         detail: 'Clipped to the 11 monitored communes of Tangier. Select a reach for its identifier, order and length.',
         href: 'https://doi.org/10.6084/m9.figshare.13256744.v1',
       },
-      metric('drainage-density', 'Drainage density', 'drainage_density', 'km/km²', 3),
-      metric('distance-to-rivers', 'Mean distance to rivers', 'distance_to_river_mean', 'm', 0),
-      metric('stream-order', 'Maximum stream order', 'stream_order_max', '', 0),
-      pending('mfd', 'MFD flow accumulation', 'Provisional', profileSource,
-        'Provisional upstream-area statistics appear in commune profiles. The raster is pending publication.'),
+      ...drainageLayers,
+      ...mfdLayers,
     ],
   },
   {
@@ -65,7 +130,7 @@ export const layerGroups = [
   {
     label: 'Hazard products',
     layers: [
-      pending('fwi-history', 'Wildfire FWI baseline', 'Historical', 'NASA POWER and CHIRPS FWI summary'),
+      ...fwiLayers,
       pending('fwi-forecast', 'Wildfire FWI forecast', 'Provisional', 'Open-Meteo FWI pipeline'),
       {
         id: 'heatwave', label: 'Heatwave exposure', dataset: 'heatwave',
@@ -75,7 +140,7 @@ export const layerGroups = [
         legendLabel: 'Potential exposure',
         href: 'https://github.com/oumaima-hahati/TERRALERT/pull/27',
       },
-      pending('coldwave', 'Cold-wave indicators', 'Historical', 'TERRALERT cold-wave elevation layer'),
+      ...coldwaveLayers,
     ],
   },
   {
@@ -87,6 +152,35 @@ export const layerGroups = [
     ],
   },
 ];
+
+export const historicalProfiles = {
+  heatwave: {
+    title: 'Heatwave exposure · 2001–2025',
+    source: 'Historical research · NASA POWER and HCP RGPH 2024',
+    fields: [
+      { label: 'Potential exposure', field: 'potential_person_days_2024', decimals: 0, unit: 'person-days' },
+      { label: 'Heatwave days', field: 'heatwave_days', decimals: 0, unit: 'days' },
+      { label: 'Population reference · 2024', field: 'population_2024', decimals: 0, unit: 'people' },
+    ],
+  },
+  coldwave: {
+    title: 'Cold-wave indicators · 2001–2025',
+    source: coldwave.source,
+    fields: [
+      ...coldwaveLayers,
+      { label: 'Mean elevation in cold-wave product', field: 'elevation_mean_m', decimals: 2, unit: 'm' },
+      { label: 'DEM coverage', field: 'dem_coverage_pct', decimals: 2, unit: '%' },
+    ],
+  },
+  fwi: {
+    title: 'Wildfire FWI baseline · 2001–2025',
+    source: 'Provisional historical research · NASA POWER and CHIRPS v3',
+    fields: [
+      ...fwiLayers,
+      { label: 'FWI days with records', field: 'fwi_days', decimals: 0, unit: 'days' },
+    ],
+  },
+};
 
 export const mapLayers = layerGroups.flatMap(({ layers }) => layers);
 export const layerById = Object.fromEntries(mapLayers.map(layer => [layer.id, layer]));

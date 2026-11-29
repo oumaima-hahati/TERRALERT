@@ -73,6 +73,27 @@ class TestTerralertAPI(unittest.TestCase):
             self.assertEqual(row["reference_year"], 2024)
             self.assertEqual(row["potential_person_days_2024"], row["population_2024"] * row["heatwave_days"])
 
+    def test_coldwave_indicators_and_historical_fwi(self):
+        products = (
+            ("coldwave-indicators", "historical_research", "coldwave_days", "days"),
+            ("wildfire-fwi-history", "historical_provisional", "fwi_mean", "index"),
+        )
+        heatwave_status, heatwave = request("/api/gis/heatwave-exposure")
+        self.assertEqual(heatwave_status, 200)
+        expected_codes = {row["commune_code"] for row in heatwave["data"]}
+        self.assertEqual(len(expected_codes), 11)
+        for endpoint, validation_status, field, unit in products:
+            with self.subTest(endpoint=endpoint):
+                status, body = request("/api/gis/" + endpoint)
+                self.assertEqual(status, 200)
+                self.assertEqual(body["metadata"]["status"], validation_status)
+                self.assertEqual(body["metadata"]["units"][field], unit)
+                self.assertEqual(body["metadata"]["weather_period"], {"start_year": 2001, "end_year": 2025})
+                rows = body["data"]
+                self.assertEqual(len(rows), 11)
+                self.assertEqual({row["commune_code"] for row in rows}, expected_codes)
+                self.assertTrue(all(isinstance(row[field], (int, float)) for row in rows))
+
     def test_paginated_endpoints(self):
         paths = [
             "/api/weather/history",

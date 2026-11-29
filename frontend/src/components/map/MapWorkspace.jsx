@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Layers, LocateFixed, Map, Minus, Plus, Sparkles } from 'lucide-react';
 import { useMapState } from '../../context/MapState';
-import { basemaps, mapLayers } from '../../data/mapLayers';
+import { basemaps, historicalProfiles, mapLayers } from '../../data/mapLayers';
 import { studyArea } from '../../data/studyArea';
 import { IconButton } from '../common/IconButton';
 import { LayerStatus } from '../common/LayerStatus';
@@ -34,9 +34,11 @@ export function MapWorkspace({ visible, expanded, data, assistantOpen, setAssist
   const activeLayers = mapLayers.filter(layer => state.layers[layer.id]);
   const selected = entries.find(entry => entry.code === state.selectedCommuneCode);
   const metric = activeLayers.find(layer => layer.field);
-  const heatwaveExposure = metric?.id === 'heatwave' && selected
-    ? datasets.heatwave.data?.features?.find(feature => feature.properties?.commune_code === selected.code)?.properties
+  const product = historicalProfiles[metric?.dataset];
+  const historicalValues = product && selected
+    ? datasets[metric.dataset].data?.features?.find(feature => feature.properties?.commune_code === selected.code)?.properties
     : null;
+  const historical = historicalValues && { ...product, values: historicalValues };
   const basemap = basemaps.find(item => item.id === state.basemap) ?? basemaps[0];
 
   function restoreFocus(id) {
@@ -123,7 +125,7 @@ export function MapWorkspace({ visible, expanded, data, assistantOpen, setAssist
             restoreFocus('layers-button');
           }} />
           {showInspector &&
-            <CommuneInspector entry={selected} result={datasets.profiles} heatwaveExposure={heatwaveExposure} onClose={() => {
+            <CommuneInspector entry={selected} result={datasets.profiles} historical={historical} onClose={() => {
               setInspectorOpen(false);
               restoreFocus('commune-profile-button');
             }} />}

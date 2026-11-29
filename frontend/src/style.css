@@ -317,6 +317,9 @@ h3 { font-size: 15px; }
 .legend-scale { height: 5px; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb,var(--map-selected) 24%,var(--map-water)), var(--map-selected)); }
 .legend-missing { width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--color-strong); }
 .legend-labels { display: flex; justify-content: space-between; gap: var(--space-2); font: 500 10px/1.4 var(--font-data); }
+.legend-categories { display: flex; flex-wrap: wrap; gap: var(--space-2); font: 500 10px/1.4 var(--font-data); }
+.legend-categories span { display: inline-flex; align-items: center; gap: var(--space-1); }
+.legend-chip { width: 10px; height: 10px; border-radius: 2px; background: var(--map-selected); }
 .metric-legend { display: grid; gap: var(--space-1); margin-top: var(--space-1); }
 .metric-legend small { color: var(--color-muted); }
 .basemap-error {

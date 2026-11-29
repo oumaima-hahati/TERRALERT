@@ -1,29 +1,29 @@
 import { X } from 'lucide-react';
+import { drainageLayers, mfdLayers, territoryLayers } from '../../data/mapLayers';
 import { studyArea } from '../../data/studyArea';
 import { IconButton } from '../common/IconButton';
 import { LayerStatus } from '../common/LayerStatus';
 import { formatValue } from './popups';
 
 const sections = [
-  ['Territory', [
-    ['Population', 'population', 0],
-    ['Area', 'area', 2, 'km²'],
-    ['Population density', 'population_density', 0, 'people/km²'],
-    ['Mean elevation', 'avg_elevation', 2, 'm'],
-    ['Mean slope', 'avg_slope', 2, '°'],
-    ['Urban land cover', 'urban_coverage', 2, '%'],
-    ['Tree cover', 'tree_coverage', 2, '%'],
-    ['Vegetation cover', 'vegetation_coverage', 2, '%'],
-  ]],
+  ['Territory', [...territoryLayers, { label: 'Area', field: 'area', decimals: 2, unit: 'km²' }]],
   ['MERIT drainage', [
-    ['Clipped network', 'river_length', 2, 'km'],
-    ['Drainage density', 'drainage_density', 3, 'km/km²'],
-    ['Mean distance to rivers', 'distance_to_river_mean', 0, 'm'],
-    ['Maximum stream order', 'stream_order_max', 0],
+    { label: 'Clipped network', field: 'river_length', decimals: 2, unit: 'km' },
+    ...drainageLayers,
   ]],
 ];
 
-export function CommuneInspector({ entry, result, heatwaveExposure, onClose }) {
+function IndicatorValues({ values, fields }) {
+  return (
+    <dl className="data-list">
+      {fields.map(({ label, field, decimals, unit }) => (
+        <div key={field}><dt>{label}</dt><dd>{formatValue(values[field], decimals, unit)}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
+export function CommuneInspector({ entry, result, historical, onClose }) {
   const profile = entry.profile;
 
   return (
@@ -41,15 +41,11 @@ export function CommuneInspector({ entry, result, heatwaveExposure, onClose }) {
           ? <p className="muted">No indicators were returned for this commune.</p>
           : <LayerStatus label="commune indicators" result={result} onRetry={result.retry} />
       )}
-      {heatwaveExposure?.potential_person_days_2024 != null && (
-        <section className="inspector-section" aria-label="Historical heatwave exposure">
-          <h3>Heatwave exposure · 2001–2025</h3>
-          <dl className="data-list">
-            <div><dt>Potential exposure</dt><dd>{formatValue(heatwaveExposure.potential_person_days_2024, 0, 'person-days')}</dd></div>
-            <div><dt>Heatwave days</dt><dd>{formatValue(heatwaveExposure.heatwave_days, 0, 'days')}</dd></div>
-            <div><dt>Population reference · 2024</dt><dd>{formatValue(heatwaveExposure.population_2024, 0, 'people')}</dd></div>
-          </dl>
-          <p className="source-note">Historical research · NASA POWER and HCP RGPH 2024</p>
+      {historical && (
+        <section className="inspector-section" aria-label={historical.title}>
+          <h3>{historical.title}</h3>
+          <IndicatorValues values={historical.values} fields={historical.fields} />
+          <p className="source-note">{historical.source}</p>
         </section>
       )}
       {profile && (
@@ -58,20 +54,13 @@ export function CommuneInspector({ entry, result, heatwaveExposure, onClose }) {
           {sections.map(([title, fields]) => (
             <section className="inspector-section" key={title}>
               <h3>{title}</h3>
-              <dl className="data-list">
-                {fields.map(([label, field, decimals, unit]) => (
-                  <div key={field}>
-                    <dt>{label}</dt><dd>{formatValue(profile[field], decimals, unit)}</dd>
-                  </div>
-                ))}
-              </dl>
+              <IndicatorValues values={profile} fields={fields} />
             </section>
           ))}
-          <section className="inspector-section">
+          <section className="inspector-section" aria-label="MFD contributing area">
+            <h3>MFD contributing area</h3>
             <span className="data-badge provisional">Provisional</span>
-            <dl className="data-list">
-              <div><dt>MFD valid pixel coverage</dt><dd>{formatValue(profile.mfd_valid_pct, 2, '%')}</dd></div>
-            </dl>
+            <IndicatorValues values={profile} fields={mfdLayers} />
           </section>
           <p className="source-note">
             Final commune indicators

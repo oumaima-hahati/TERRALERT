@@ -47,6 +47,8 @@ export const endpoints = {
   communes: '/communes',
   profiles: '/flood/indicators',
   heatwaveExposure: '/gis/heatwave-exposure',
+  coldwaveIndicators: '/gis/coldwave-indicators',
+  wildfireFwiHistory: '/gis/wildfire-fwi-history',
   rivers: '/rivers',
   weatherHistory: '/weather/history',
   weatherForecasts: '/weather/forecasts',
@@ -63,10 +65,19 @@ export function readFeatures(data) {
   return data;
 }
 
-export function readHeatwaveExposure(payload) {
+export function readCommuneIndicators(payload) {
   if (!Array.isArray(payload?.data) || payload.data.some(row =>
-    typeof row?.commune_code !== 'string' || !Number.isSafeInteger(row.potential_person_days_2024)
-    || row.potential_person_days_2024 < 0,
+    typeof row?.commune_code !== 'string' || row.commune_code.trim() === '',
+  ) || new Set(payload.data.map(row => row.commune_code)).size !== payload.data.length) {
+    throw new ApiError('The API returned invalid commune indicator data.');
+  }
+  return payload;
+}
+
+export function readHeatwaveExposure(payload) {
+  readCommuneIndicators(payload);
+  if (payload.data.some(row =>
+    !Number.isSafeInteger(row.potential_person_days_2024) || row.potential_person_days_2024 < 0,
   )) {
     throw new ApiError('The API returned invalid heatwave exposure data.');
   }
