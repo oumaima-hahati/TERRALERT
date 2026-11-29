@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "model_version": "1.0.0",
+  "created_utc": "2026-11-26T10:45:29.107075+00:00",
+  "algorithm": "IsolationForest",
+  "features": [
+    "temperature_max_anomaly",
+    "temperature_min_anomaly",
+    "humidity_anomaly",
+    "wind_anomaly",
+    "log_rainfall",
+    "log_rainfall_3d"
+  ],
+  "anomaly_threshold": -0.5639542402422217,
+  "score_method": "score_samples",
+  "training_period": [
+    2001,
+    2020
+  ],
+  "mlflow_run_id": "d86948740cd544f681c199b004bae4eb",
+  "model_file": "isolation_forest.joblib",
+  "metadata_file": "model_metadata.json",
+  "model_sha256": "680c04989b0ea6b5c30a48a7812805736731c9f11d8bc0a0d68eee4d2ef8445b",
+  "metadata_sha256": "a72316a2b7da0e4170e1aef8743e1aecde7c21fb4f982fc855a6d37fe86ee349"
+}
