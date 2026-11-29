@@ -1,0 +1,88 @@
+{
+  "project": "TERRALERT",
+  "module": "weather_anomaly",
+  "export_type": "sanitized_mlflow_summary",
+  "experiments": [
+    {
+      "experiment_id": 0,
+      "name": "Default"
+    },
+    {
+      "experiment_id": 1,
+      "name": "TERRALERT_Weather_Anomaly"
+    }
+  ],
+  "runs": [
+    {
+      "run_id": "261767f0b450445ab2cc4e0308854060",
+      "experiment_id": 1,
+      "status": "FINISHED",
+      "parameters": {
+        "algorithm": "IsolationForest",
+        "n_estimators": "100",
+        "max_samples": "256",
+        "contamination": "auto",
+        "random_state": "42",
+        "n_features": "6",
+        "train_start": "2001",
+        "train_end": "2020",
+        "validation_start": "2021",
+        "validation_end": "2023",
+        "test_start": "2024",
+        "test_end": "2025",
+        "threshold_quantile": "0.05"
+      },
+      "metrics": {
+        "anomaly_threshold": -0.5639542402422217,
+        "train_records": 60877.0,
+        "train_mean_score": -0.45834760360470345,
+        "train_anomaly_count": 3044.0,
+        "train_anomaly_pct": 5.000246398475615,
+        "validation_records": 9034.0,
+        "validation_mean_score": -0.45760277341428207,
+        "validation_anomaly_count": 433.0,
+        "validation_anomaly_pct": 4.793004206331636,
+        "test_records": 5999.0,
+        "test_mean_score": -0.459217004261647,
+        "test_anomaly_count": 277.0,
+        "test_anomaly_pct": 4.6174362393732284
+      }
+    },
+    {
+      "run_id": "d86948740cd544f681c199b004bae4eb",
+      "experiment_id": 1,
+      "status": "FINISHED",
+      "parameters": {
+        "algorithm": "IsolationForest",
+        "model_version": "1.0.0",
+        "n_estimators": "100",
+        "max_samples": "256",
+        "contamination": "auto",
+        "random_state": "42",
+        "n_features": "6",
+        "train_start": "2001",
+        "train_end": "2020",
+        "validation_start": "2021",
+        "validation_end": "2023",
+        "test_start": "2024",
+        "test_end": "2025",
+        "threshold_quantile": "0.05"
+      },
+      "metrics": {
+        "anomaly_threshold": -0.5639542402422217,
+        "train_records": 60877.0,
+        "train_mean_score": -0.45834760360470345,
+        "train_anomaly_count": 3044.0,
+        "train_anomaly_pct": 5.000246398475615,
+        "validation_records": 9034.0,
+        "validation_mean_score": -0.45760277341428207,
+        "validation_anomaly_count": 433.0,
+        "validation_anomaly_pct": 4.793004206331636,
+        "test_records": 5999.0,
+        "test_mean_score": -0.459217004261647,
+        "test_anomaly_count": 277.0,
+        "test_anomaly_pct": 4.6174362393732284
+      }
+    }
+  ]
+}
