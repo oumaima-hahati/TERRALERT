@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { geoJSON } from 'leaflet';
-import { GeoJSON, MapContainer, Pane, TileLayer, useMap } from 'react-leaflet';
+import { circleMarker, geoJSON } from 'leaflet';
+import { GeoJSON, ImageOverlay, MapContainer, Pane, TileLayer, useMap } from 'react-leaflet';
 import { useMapState } from '../../context/MapState';
 import { IconButton } from '../common/IconButton';
 import { RotateCcw } from 'lucide-react';
-import { numericValue, riverPopup } from './popups';
+import { numericValue, overlayPopup, riverPopup } from './popups';
+import { rasters, vectors } from '../../data/mapOverlays';
 import { metricOpacity, metricRange } from './LayerManager';
 import 'leaflet/dist/leaflet.css';
 
@@ -92,7 +93,27 @@ function bindRiver(feature, layer) {
   });
 }
 
-export function StudyAreaMap({ datasets, entries, visible, basemap, metric, mapRef, onSelect }) {
+function ObservationOverlay({ layer, feed, opacity }) {
+  const { load, color, attribution, symbol } = vectors[layer.vector];
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    if (!load) return;
+    let active = true;
+    load().then(data => { if (active) setResult({ data }); })
+      .catch(() => { if (active) setResult({ error: true }); });
+    return () => { active = false; };
+  }, [load]);
+  const data = result?.data ?? feed;
+  if (result?.error) return <div className="basemap-error" role="status">Could not load {layer.label.toLowerCase()}.</div>;
+  if (!data) return null;
+  const line = symbol === 'line';
+  return <GeoJSON key={data.retrieved_at} data={data} attribution={attribution}
+    pointToLayer={(_, latlng) => circleMarker(latlng, { pane: 'observations', radius: 4, fillColor: color })}
+    style={{ color, weight: line ? 2 : 1, opacity, fillOpacity: line ? 0 : opacity * .8, dashArray: line ? '5 4' : undefined }}
+    onEachFeature={(feature, path) => path.bindPopup(() => overlayPopup(layer.vector, feature.properties))} />;
+}
+
+export function StudyAreaMap({ datasets, entries, visible, basemap, metric, activeLayers, mapRef, onSelect }) {
   const { state } = useMapState();
   const { communes, rivers } = datasets;
   const selected = entries.find(entry => entry.code === state.selectedCommuneCode);
@@ -125,6 +146,12 @@ export function StudyAreaMap({ datasets, entries, visible, basemap, metric, mapR
       zoomSnap={0.5} zoomControl={false} scrollWheelZoom={false} aria-label="Map of the 11 monitored communes of Tangier">
       <MapViewport visible={visible} boundaries={communes.data} mapRef={mapRef} />
       <Basemap key={basemap.id} basemap={basemap} />
+      <Pane name="terrain-overlays" style={{ zIndex: 390, pointerEvents: 'none' }}>
+        {activeLayers.filter(layer => layer.raster).map(layer => (
+          <ImageOverlay key={layer.id} url={rasters[layer.raster].url} bounds={rasters[layer.raster].bounds}
+            opacity={(state.opacity[layer.id] ?? 74) / 100} alt={layer.label} />
+        ))}
+      </Pane>
       <Pane name="commune-indicator" className="map-indicator-pane" style={{ zIndex: 395, pointerEvents: 'none' }}>
         {indicator?.status === 'ready' &&
           <GeoJSON key={metric.id + ':' + indicator.revision} data={indicator.data} style={styleMetric} interactive={false} />}
@@ -139,6 +166,12 @@ export function StudyAreaMap({ datasets, entries, visible, basemap, metric, mapR
       <Pane name="merit-drainage" className="map-river-pane" style={{ zIndex: 410 }}>
         {state.layers.rivers && rivers.status === 'ready' &&
           <GeoJSON key={rivers.revision} data={rivers.data} style={riverStyle} onEachFeature={bindRiver} />}
+      </Pane>
+      <Pane name="observations" className="map-observations-pane" style={{ zIndex: 415 }}>
+        {activeLayers.filter(layer => layer.vector).map(layer => (
+          <ObservationOverlay key={layer.id} layer={layer} feed={datasets[layer.dataset]?.data}
+            opacity={(state.opacity[layer.id] ?? 100) / 100} />
+        ))}
       </Pane>
     </MapContainer>
   );

@@ -4,13 +4,15 @@ import { request } from '../services/api';
 const loading = { status: 'loading' };
 const identity = (value) => value;
 
-export function useApiQuery(path, { query, read = identity, revision = 0 } = {}) {
+export function useApiQuery(path, { query, read = identity, revision = 0, enabled = true, pollMs = 0 } = {}) {
   const serializedQuery = JSON.stringify(query ?? {});
   const key = JSON.stringify([path, serializedQuery, revision]);
   const [result, setResult] = useState(loading);
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
+    let timer;
     async function load() {
       try {
         const data = read(await request(path, {
@@ -24,11 +26,16 @@ export function useApiQuery(path, { query, read = identity, revision = 0 } = {})
         }
       } catch (error) {
         if (!controller.signal.aborted) setResult({ key, read, status: 'error', error });
+      } finally {
+        if (pollMs && !controller.signal.aborted) timer = window.setTimeout(load, pollMs);
       }
     }
     load();
-    return () => controller.abort();
-  }, [path, key, read, serializedQuery]);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [path, key, read, serializedQuery, enabled, pollMs]);
 
-  return result.key === key && result.read === read ? result : loading;
+  return enabled && result.key === key && result.read === read ? result : loading;
 }

@@ -64,12 +64,39 @@ const api = {
     high_days: 1941, extreme_days: 36, high_pct: 21.33,
   }] },
   '/api/rivers': rivers,
+  '/api/environment/communes': { data: [{ code, name: 'Gueznaia' }, { code: 'MA-01-511-0106', name: 'Souani' }] },
+  '/api/environment/weather': {
+    retrieved_at: '2026-11-29T12:12:00Z', freshness: 'fresh',
+    hourly: [{ forecast_time_utc: '2026-11-29T13:00:00Z', temperature_c: 17.8, relative_humidity_pct: 73, wind_speed_kmh: 13, precipitation_mm: 0 }],
+    rainfall: [24, 72].map(horizon_hours => ({
+      horizon_hours, window_start_utc: '2026-11-29T13:00:00Z',
+      window_end_utc: horizon_hours === 24 ? '2026-11-30T13:00:00Z' : '2026-12-02T13:00:00Z',
+      rainfall_total_mm: horizon_hours === 24 ? 1.2 : 7.8,
+    })),
+  },
+  '/api/environment/climatology': {
+    start_year: 2001, end_year: 2025,
+    data: [{ month: 1, precipitation_mean_monthly_mm: 109.1, temperature_mean_c: 13.2 },
+      { month: 2, precipitation_mean_monthly_mm: 89.2, temperature_mean_c: 15.7 }],
+  },
+  '/api/environment/hazard-forecasts': { thermal: null, wildfire: null },
+  '/api/environment/pipeline': { status: 'stale', finished_at: '2026-11-27T06:00:00Z' },
+  '/api/alerts': { data: [] },
+  '/api/environment/fires': {
+    ...collection([feature({ type: 'Point', coordinates: [-5.9, 35.7] }, {
+      detected_at: '2026-11-29T11:11:00Z', satellite: 'N20', confidence_label: 'Nominal', frp_mw: 4.2,
+    })]), retrieved_at: '2026-11-29T12:12:00Z', freshness: 'fresh',
+  },
+
   '/api/health': { status: 'ok' },
   '/api/db-health': { status: 'ok', postgis_version: 'contract fixture' },
 };
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/**', route => route.fulfill({ json: api[new URL(route.request().url()).pathname] }));
+  await page.route('**/api/**', route => {
+    const payload = api[new URL(route.request().url()).pathname];
+    return route.fulfill(payload ? { json: payload } : { status: 503, json: {} });
+  });
   // Network availability and provider artwork should not determine interaction test results.
   await page.route(/^https:\/\/(server\.arcgisonline\.com|tile\.openstreetmap\.org)\//, route => route.fulfill({
     contentType: 'image/png',
@@ -91,7 +118,6 @@ test('uses the Tangier scope and preserves map selection and theme across routes
   const inspector = page.getByRole('complementary', { name: 'Gueznaia' });
   await expect(inspector).toBeVisible();
   await expect(inspector.getByText('15.34 km', { exact: true })).toBeVisible();
-  await expect(inspector.getByText(code, { exact: true })).toBeVisible();
 
   await page.getByRole('link', { name: 'Overview', exact: true }).click();
   await page.getByRole('link', { name: 'Gueznaia profile' }).click();
@@ -104,7 +130,7 @@ test('uses the Tangier scope and preserves map selection and theme across routes
   await expect(geoAi.getByText('Tangier — 11 monitored communes', { exact: true })).toBeVisible();
   await geoAi.getByRole('button', { name: 'MERIT drainage' }).click();
   await expect(geoAi.getByText('15.34 km', { exact: true })).toBeVisible();
-  await expect(geoAi.getByText('Source · Final commune indicators · Gueznaia')).toBeVisible();
+  await expect(geoAi.getByText('Source · Final commune indicators · Gueznaia')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(geoAi).toBeHidden();
   await expect(page.locator('#open-geoai-header')).toBeFocused();
@@ -131,8 +157,7 @@ test('changes layer opacity, opens the catalog, and switches the basemap', async
   await expect(riverPane).toHaveCSS('opacity', '1');
 
   await layers.getByRole('button', { name: 'Catalog' }).click();
-  await layers.getByRole('button', { name: /Flood predictions Unavailable/ }).click();
-  await expect(layers.getByText('A map layer for this product has yet to be published.')).toBeVisible();
+  await expect(layers.getByRole('heading', { name: 'Layer source' })).toHaveCount(0);
   await layers.getByRole('checkbox', { name: 'Show Drainage density' }).check();
   await expect(page.locator('.map-indicator-pane path')).toHaveCount(1);
   await layers.getByRole('checkbox', { name: 'Show Maximum stream order' }).check();
@@ -169,7 +194,7 @@ test('joins historical heatwave attributes to the official commune and shows the
 
   await layers.getByRole('button', { name: 'Catalog' }).click();
   await layers.getByRole('checkbox', { name: 'Show Heatwave exposure' }).check();
-  await expect(layers.getByText(/Independent station validation is pending/)).toBeVisible();
+  await expect(layers.getByRole('button', { name: 'Heatwave exposure Historical' })).toBeVisible();
   await layers.getByRole('button', { name: 'Close layers' }).click();
   const legend = page.getByRole('complementary', { name: 'Map legend' });
   await expect(legend.getByText('39,815,524 person-days', { exact: true })).toBeVisible();
@@ -184,7 +209,7 @@ test('joins historical heatwave attributes to the official commune and shows the
   await expect(inspector.getByText('88,676 people', { exact: true })).toBeVisible();
 });
 
-test('shows MERIT reach identifier, stream order, length and source in the river popup', async ({ page }) => {
+test('shows MERIT reach identifier, stream order and length in the river popup', async ({ page }) => {
   await page.goto('/#/explore-map');
   const reach = page.locator('.map-river-pane path');
   await expect(reach).toHaveCount(1);
@@ -194,7 +219,7 @@ test('shows MERIT reach identifier, stream order, length and source in the river
   await expect(popup.getByText('123', { exact: true })).toBeVisible();
   await expect(popup.getByText('Stream order')).toBeVisible();
   await expect(popup.getByText('4.25 km')).toBeVisible();
-  await expect(popup.getByText('MERIT Hydro-Vector F6')).toBeVisible();
+  await expect(popup.getByText('Source')).toHaveCount(0);
   const details = await popup.locator('.map-popup').boundingBox();
   expect(details.width).toBeGreaterThanOrEqual(220);
   expect(details.height).toBeLessThan(180);
@@ -222,7 +247,6 @@ test('offers individual thematic layers and commune values from the operational 
     await expect(legend.getByText(value, { exact: true })).toBeAttached();
   }
   await expect(layers.getByRole('button', { name: 'Maximum MFD contributing area Provisional' })).toBeVisible();
-  await expect(layers.getByText(/localized artifacts/)).toBeVisible();
   await layers.getByRole('button', { name: 'Close layers' }).click();
   await expect(legend.getByText('651.66 km²', { exact: true })).toBeVisible();
 
@@ -233,17 +257,17 @@ test('offers individual thematic layers and commune values from the operational 
   for (const [, value] of metrics) await expect(inspector.getByText(value, { exact: true })).toBeVisible();
 });
 
-for (const { fields, section, provenance } of [
+for (const { fields, section, status } of [
   {
     fields: [['Historical cold-wave days', '490 days'], ['Historical cold-wave events', '108 events'],
       ['Historical cold-wave day share', '5.37 %']],
-    section: 'Cold-wave indicators · 2001–2025', provenance: /Independent station validation is pending/,
+    section: 'Cold-wave indicators · 2001–2025', status: 'Historical',
   },
   {
     fields: [['Historical mean FWI', '11.113'], ['Historical maximum FWI', '74.449'],
       ['Historical high-or-higher FWI days', '1,941 days'], ['Historical high-or-higher FWI day share', '21.33 %'],
       ['Historical extreme FWI days', '36 days']],
-    section: 'Wildfire FWI baseline · 2001–2025', provenance: /previous-day rainfall approximation/,
+    section: 'Wildfire FWI baseline · 2001–2025', status: 'Provisional',
   },
 ]) {
   test(`maps and inspects ${section}`, async ({ page }) => {
@@ -255,7 +279,7 @@ for (const { fields, section, provenance } of [
       await layers.getByRole('checkbox', { name: 'Show ' + label, exact: true }).check();
       await expect(page.locator('.map-legend').getByText(value, { exact: true })).toBeAttached();
     }
-    await expect(layers.getByText(provenance)).toBeVisible();
+    await expect(layers.getByRole('button', { name: fields.at(-1)[0] + ' ' + status, exact: true })).toBeVisible();
     await layers.getByRole('button', { name: 'Close layers' }).click();
     await expect(page.locator('.map-indicator-pane path')).toHaveCount(1);
 
@@ -266,3 +290,69 @@ for (const { fields, section, provenance } of [
     for (const [, value] of fields) await expect(inspector.getByText(value, { exact: true })).toBeVisible();
   });
 }
+
+test('renders the published raster and vector overlays with map controls and attribution', async ({ page }) => {
+  await page.goto('/#/explore-map');
+  const layers = page.getByRole('complementary', { name: 'Layers' });
+  if (!(await layers.isVisible())) await page.getByRole('button', { name: 'Show layers' }).click();
+  await layers.getByRole('button', { name: 'Catalog' }).click();
+  const raster = layers.getByRole('checkbox', { name: 'Show River distance raster' });
+  await raster.check();
+  const image = page.getByAltText('River distance raster');
+  await expect(image).toBeAttached();
+  await expect.poll(() => image.evaluate(node => node.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator('.map-legend').getByText('0–250 m', { exact: true })).toBeAttached();
+  await layers.getByRole('slider', { name: 'Opacity for River distance raster' }).press('Home');
+  await expect(image).toHaveCSS('opacity', '0');
+
+  await layers.getByRole('checkbox', { name: 'Show Elevation raster' }).check();
+  await expect(raster).not.toBeChecked();
+  await layers.getByRole('checkbox', { name: 'Show Watershed boundaries' }).check();
+  await expect(page.locator('.map-observations-pane path')).toHaveCount(5);
+  await layers.getByRole('checkbox', { name: 'Show Historical thermal detections' }).check();
+  await expect(page.locator('.map-observations-pane path')).toHaveCount(225);
+  await layers.getByRole('checkbox', { name: 'Show Recent thermal detections' }).check();
+  await expect(page.locator('.map-observations-pane path')).toHaveCount(226);
+  await layers.getByRole('button', { name: 'Close layers' }).click();
+  await expect(page.locator('.map-legend').getByText(/Updated/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'NASA FIRMS' }).first()).toBeAttached();
+});
+
+test('uses the five monitoring views and keeps GeoAI on the current page', async ({ page }) => {
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Tangier dashboard navigation' });
+  await expect(nav.getByRole('link')).toHaveCount(5);
+  await expect(nav.getByRole('link', { name: 'Methodology' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Local weather forecast' }).getByText('17.8 °C')).toBeVisible();
+  await expect(page.getByText('PostGIS')).toHaveCount(0);
+
+  await nav.getByRole('link', { name: 'Analytics' }).click();
+  const chart = page.getByRole('figure', { name: 'Monthly rainfall' });
+  await expect(chart.getByRole('button', { name: 'Feb, Gueznaia 89.2 mm' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Compare with' }).selectOption('MA-01-511-0106');
+  await expect(chart.getByRole('button', { name: 'Feb, Gueznaia 89.2 mm, Souani 89.2 mm' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Measure' }).selectOption('temperature_mean_c');
+  await expect(page.getByRole('figure', { name: 'Monthly temperature' })).toBeVisible();
+
+  await nav.getByRole('link', { name: 'Forecasts' }).click();
+  await expect(page.getByRole('heading', { name: 'Next 72 hours' })).toBeVisible();
+  await expect(page.getByText('7.8 mm')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Heatwaves and cold waves' })).toBeVisible();
+
+  await page.route('**/api/environment/geoai', route => {
+    expect(route.request().postDataJSON()).toMatchObject({ question: 'Historical cold waves', commune_code: code });
+    return route.fulfill({ json: { status: 'ok', answer: 'Gueznaia · 2001–2025 · 490 cold-wave days.' } });
+  });
+  await page.getByRole('button', { name: 'Open GeoAI' }).click();
+  const assistant = page.getByRole('complementary', { name: 'GeoAI' });
+  await assistant.getByRole('textbox', { name: 'Ask GeoAI' }).fill('Historical cold waves');
+  await assistant.getByRole('button', { name: 'Send question' }).click();
+  await expect(assistant.getByText(/490 cold-wave days/)).toBeVisible();
+  await expect(page).toHaveURL(/#\/forecasts$/);
+  await page.keyboard.press('Escape');
+
+  await nav.getByRole('link', { name: 'Alerts' }).click();
+  await expect(page.getByText('No active alerts were reported.')).toBeVisible();
+  await expect(page.getByText(/Delayed update/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+});

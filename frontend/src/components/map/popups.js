@@ -35,8 +35,21 @@ export function riverPopup(props) {
     ['Reach ID', props.linkno == null ? 'Not available' : String(props.linkno)],
     ['Stream order', formatValue(props.stream_order, 0)],
     ['Length', formatValue(props.length_km, 3, 'km')],
-    ['Source', props.source || 'Not available'],
   ];
 
   return popupContent('MERIT reach', rows);
+}
+
+const facilityNames = { school: 'School', hospital: 'Hospital', clinic: 'Clinic', fire_station: 'Fire station' };
+
+export function overlayPopup(layer, props) {
+  if (layer === 'watersheds') return popupContent('Watershed boundary', [['Status', 'Provisional']]);
+  if (layer === 'facilities') return popupContent(props.name || facilityNames[props.kind], [['Facility', facilityNames[props.kind]]]);
+  const observed = new Date(props.detected_at);
+  return popupContent('Satellite thermal detection', [
+    ['Detected', observed.toLocaleString('en-GB', { timeZone: 'UTC' }) + ' UTC'],
+    ['Satellite', props.satellite || 'Not available'],
+    ['Fire radiative power', formatValue(props.frp_mw, 1, 'MW')],
+    ['Confidence', props.confidence_label || formatValue(props.confidence_pct, 0, '%')],
+  ]);
 }

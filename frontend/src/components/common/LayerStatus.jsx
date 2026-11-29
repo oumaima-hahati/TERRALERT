@@ -7,7 +7,7 @@ export function LayerStatus({ label, result, onRetry }) {
       {result.status === 'empty' && `No ${label} were returned.`}
       {result.status === 'error' && (
         <>
-          <span>Could not load {label}. {result.error.message}</span>
+          <span>Could not load {label}.</span>
           <button className="text-button" type="button" onClick={onRetry}>Retry</button>
         </>
       )}

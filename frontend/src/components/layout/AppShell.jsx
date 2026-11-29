@@ -1,18 +1,23 @@
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { Moon, Sparkles, Sun } from 'lucide-react';
 import { studyArea } from '../../data/studyArea';
 import { useStudyAreaData } from '../../hooks/useStudyAreaData';
-import { Overview, OverviewCoverage } from '../../pages/Overview';
+import { Overview } from '../../pages/Overview';
+import { useMapState } from '../../context/MapState';
+import { mapLayers } from '../../data/mapLayers';
 import { IconButton } from '../common/IconButton';
 import { MapWorkspace } from '../map/MapWorkspace';
+import { GeoAiPanel } from '../map/GeoAiPanel';
+import { Alerts, Analytics, Forecasts, OverviewWeather } from '../../pages/Monitoring';
+import { useApiQuery } from '../../hooks/useApiQuery';
+import { endpoints, readRecords } from '../../services/api';
 
 const pages = [
   { id: 'overview', label: 'Overview' },
   { id: 'explore-map', label: 'Explore Map' },
-  { id: 'analytics', label: 'Analytics', summary: 'Historical comparisons for the monitored communes of Tangier are planned for this view.' },
-  { id: 'forecasts', label: 'Forecasts', summary: 'Weather and hazard forecast timelines for the monitored communes of Tangier are planned for this view.' },
-  { id: 'alerts', label: 'Alerts', summary: 'Pipeline status and research alert candidates for Tangier are planned for this view.' },
-  { id: 'methodology', label: 'Methodology', summary: 'Data sources, model documentation, and validation status for the Tangier monitoring project are planned for this view.' },
+  { id: 'analytics', label: 'Analytics' },
+  { id: 'forecasts', label: 'Forecasts' },
+  { id: 'alerts', label: 'Alerts' },
 ];
 
 function readRoute() {
@@ -54,6 +59,31 @@ export function AppShell() {
   const [theme, setTheme] = useState(initialTheme);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const data = useStudyAreaData();
+  const { state, setState } = useMapState();
+  const selected = data.entries.find(entry => entry.code === state.selectedCommuneCode);
+  const official = useApiQuery(endpoints.monitoringCommunes, { read: readRecords });
+  const locations = official.data?.data ?? data.entries;
+  const location = locations.find(entry => entry.code === state.selectedCommuneCode)
+    ?? locations.find(entry => entry.name === 'Médina') ?? locations[0];
+  const locationProps = { entries: locations, code: location?.code ?? '', onChange: selectLocation };
+
+  function selectLocation(code) {
+    setState(current => ({ ...current, selectedCommuneCode: code }));
+  }
+
+  function closeAssistant() {
+    setAssistantOpen(false);
+    document.getElementById('open-geoai-header')?.focus();
+  }
+
+  useEffect(() => {
+    if (isExplore || !assistantOpen) return;
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') closeAssistant();
+    }
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [isExplore, assistantOpen]);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -79,29 +109,31 @@ export function AppShell() {
             <IconButton icon={theme === 'dark' ? Sun : Moon} label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')} />
             <IconButton icon={Sparkles} id="open-geoai-header" label="Open GeoAI" aria-controls="geoai-panel"
-              aria-expanded={isExplore && assistantOpen} onClick={() => {
-                setAssistantOpen(!isExplore || !assistantOpen);
-                if (!isExplore) window.location.hash = '/explore-map';
-              }} />
+              aria-expanded={assistantOpen} onClick={() => setAssistantOpen(current => !current)} />
           </div>
         </div>
       </header>
-      <main className={isOverview ? 'overview-layout' : isExplore ? 'explore-layout' : 'placeholder-layout'}
+      <main className={isOverview ? 'overview-layout' : isExplore ? 'explore-layout' : 'monitor-layout'}
         id="main-content" tabIndex={-1}>
         {isOverview && <Overview />}
-        {page.summary && (
+        {!isOverview && !isExplore && (
           <section aria-labelledby="page-title">
-            <p className="eyebrow">{studyArea.label}</p>
-            <h1 id="page-title">{page.label}</h1><p className="muted">{page.summary}</p>
+            <h1 id="page-title">{page.label}</h1>
+            {page.id === 'analytics' && <Analytics {...locationProps} />}
+            {page.id === 'forecasts' && <Forecasts {...locationProps} />}
+            {page.id === 'alerts' && <Alerts />}
           </section>
         )}
         <MapWorkspace visible={isOverview || isExplore} expanded={isExplore} data={data}
           assistantOpen={assistantOpen} setAssistantOpen={setAssistantOpen} />
-        {isOverview && <OverviewCoverage datasets={data.datasets} />}
+        {isOverview && <OverviewWeather code={location?.code} name={location?.name} />}
       </main>
+      {!isExplore && assistantOpen && <div className="global-geoai">
+        <GeoAiPanel entry={selected ?? location} activeLayers={mapLayers.filter(layer => state.layers[layer.id])} onClose={closeAssistant} />
+      </div>}
       {!isExplore && <footer className="app-footer">
         <span>{studyArea.label}</span>
-        <span>Research platform · Use official channels for emergency warnings.</span>
+        <span>For emergency warnings, follow official channels.</span>
       </footer>}
     </>
   );

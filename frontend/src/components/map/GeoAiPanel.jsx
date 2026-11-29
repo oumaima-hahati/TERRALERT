@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, MapPin, Sparkles, X } from 'lucide-react';
 import { studyArea } from '../../data/studyArea';
 import { IconButton } from '../common/IconButton';
 import { formatValue } from './popups';
+import { useMapState } from '../../context/MapState';
+import { endpoints, request } from '../../services/api';
 
 const lookups = [
   {
@@ -27,7 +29,6 @@ const lookups = [
     label: 'MFD coverage',
     question: 'What is the MFD valid pixel coverage?',
     fields: [['MFD valid pixel coverage', 'mfd_valid_pct', 2, '%']],
-    note: 'Coverage is a quality measure for the provisional upstream-area raster.',
   },
 ];
 
@@ -36,13 +37,34 @@ const normalize = question => question.trim().toLowerCase().replace(/[?.!]$/, ''
 export function GeoAiPanel({ entry, activeLayers, onClose }) {
   const [question, setQuestion] = useState('');
   const [result, setResult] = useState(null);
+  const controller = useRef(null);
+  const { state } = useMapState();
 
-  function lookup(prompt) {
+  useEffect(() => () => controller.current?.abort(), [entry?.code]);
+
+  async function lookup(prompt) {
     const match = lookups.find(item =>
       [item.label, item.question].some(value => normalize(value) === normalize(prompt)),
     );
-    setResult({ prompt, match, code: entry?.code });
+    controller.current?.abort();
     setQuestion('');
+    const context = { prompt, code: entry?.code };
+    if (match && entry?.profile) {
+      setResult({ ...context, match });
+      return;
+    }
+    const pending = new AbortController();
+    controller.current = pending;
+    setResult({ ...context, loading: true });
+    try {
+      const data = await request(endpoints.geoAi, { signal: pending.signal, body: {
+        question: prompt, commune_code: entry?.code, layers: activeLayers.map(layer => layer.id),
+        bounds: state.bounds, start_date: state.dateRange.start, end_date: state.dateRange.end,
+      } });
+      if (!pending.signal.aborted) setResult({ ...context, data });
+    } catch {
+      if (!pending.signal.aborted) setResult({ ...context, error: true });
+    }
   }
 
   const visibleResult = result?.code === entry?.code ? result : null;
@@ -59,7 +81,6 @@ export function GeoAiPanel({ entry, activeLayers, onClose }) {
         <span><MapPin size={14} aria-hidden="true" />{entry?.name ?? 'Select a commune'}</span>
         {activeLayers.map(layer => <span key={layer.id}>{layer.label}</span>)}
       </div>
-      <p className="muted">Look up published indicators for the selected commune.</p>
       <div className="question-suggestions" aria-label="Suggested questions">
         {lookups.map(({ label, question: prompt }) => (
           <button type="button" className="text-button" key={label} disabled={!profile} onClick={() => lookup(prompt)}>
@@ -68,31 +89,42 @@ export function GeoAiPanel({ entry, activeLayers, onClose }) {
         ))}
       </div>
       <div aria-live="polite">
-        {!profile && <p className="muted">Select a commune with published indicators to start.</p>}
-        {visibleResult && profile && (
+        {visibleResult && (
           <div className="lookup-result">
             <p className="question">{visibleResult.prompt}</p>
-            {visibleResult.match ? (
+            {visibleResult.match && profile && (
               <>
                 <dl className="data-list">
                   {visibleResult.match.fields.map(([label, field, decimals, unit]) => (
                     <div key={field}><dt>{label}</dt><dd>{formatValue(profile[field], decimals, unit)}</dd></div>
                   ))}
                 </dl>
-                {visibleResult.match.note && <p className="muted">{visibleResult.match.note}</p>}
-                <p className="source-note">Source · Final commune indicators · {entry.name}</p>
               </>
-            ) : <p className="muted">This panel supports the three published indicator lookups above.</p>}
+            )}
+            {visibleResult.loading && <p className="muted">Checking…</p>}
+            {visibleResult.error && <p className="muted">GeoAI is unavailable right now.</p>}
+            {visibleResult.data && <>
+              <p className="geoai-answer">{visibleResult.data.answer}</p>
+              {visibleResult.data.retrieved_at && <p className="muted freshness">
+                {visibleResult.data.freshness === 'stale' ? 'Delayed update' : 'Updated'} · <time dateTime={visibleResult.data.retrieved_at}>
+                  {new Date(visibleResult.data.retrieved_at).toLocaleString('en-GB', { timeZone: 'Africa/Casablanca' })}
+                </time>
+              </p>}
+              {visibleResult.data.valid_from && <p className="muted freshness">
+                Valid {new Date(visibleResult.data.valid_from).toLocaleString('en-GB', { timeZone: 'Africa/Casablanca' })}
+                {visibleResult.data.valid_until && ' – ' + new Date(visibleResult.data.valid_until).toLocaleString('en-GB', { timeZone: 'Africa/Casablanca' })}
+              </p>}
+            </>}
           </div>
         )}
       </div>
       <form className="question-form" onSubmit={event => {
         event.preventDefault();
-        if (question.trim() && profile) lookup(question.trim());
+        if (question.trim()) lookup(question.trim());
       }}>
-        <input value={question} onChange={event => setQuestion(event.target.value)} maxLength={140}
-          aria-label="Ask about the selected commune" placeholder="Ask about this commune…" disabled={!profile} />
-        <IconButton icon={ArrowUp} label="Look up indicator" type="submit" disabled={!profile || !question.trim()} />
+        <input value={question} onChange={event => setQuestion(event.target.value)} maxLength={500}
+          aria-label="Ask GeoAI" placeholder="Ask about weather or a commune…" />
+        <IconButton icon={ArrowUp} label="Send question" type="submit" disabled={!question.trim()} />
       </form>
     </aside>
   );

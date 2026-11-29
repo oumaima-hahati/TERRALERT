@@ -8,7 +8,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function request(path, { query = {}, signal } = {}) {
+export async function request(path, { query = {}, signal, body } = {}) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value != null && value !== '') params.set(key, String(value));
@@ -19,7 +19,8 @@ export async function request(path, { query = {}, signal } = {}) {
   try {
     response = await fetch(`${API_BASE}${path}${search}`, {
       signal,
-      headers: { Accept: 'application/json' },
+      ...(body !== undefined && { method: 'POST', body: JSON.stringify(body) }),
+      headers: { Accept: 'application/json', ...(body !== undefined && { 'Content-Type': 'application/json' }) },
     });
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -56,7 +57,26 @@ export const endpoints = {
   assessments: '/hazards',
   latestAssessments: '/hazards/latest',
   alerts: '/alerts',
+  monitoringCommunes: '/environment/communes',
+  climatology: '/environment/climatology',
+  liveWeather: '/environment/weather',
+  liveFires: '/environment/fires',
+  hazardForecasts: '/environment/hazard-forecasts',
+  pipeline: '/environment/pipeline',
+  geoAi: '/environment/geoai',
 };
+
+export function readRecords(payload) {
+  if (!Array.isArray(payload?.data)) throw new ApiError('The service returned an invalid response.');
+  return payload;
+}
+
+export function readWeather(payload) {
+  if (!Array.isArray(payload?.hourly) || !Array.isArray(payload.rainfall) || !payload.retrieved_at) {
+    throw new ApiError('The weather service returned an invalid response.');
+  }
+  return payload;
+}
 
 export function readFeatures(data) {
   if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features)) {

@@ -1,14 +1,15 @@
 import { useMemo, useReducer } from 'react';
 import { endpoints, readCommuneIndicators, readFeatures, readHeatwaveExposure } from '../services/api';
 import { useApiQuery } from './useApiQuery';
+import { useMapState } from '../context/MapState';
 
 function normalizeName(value) {
   return typeof value === 'string' ? value.normalize('NFC').trim().toLowerCase() : '';
 }
 
-function useLayer(path, read = readFeatures) {
+function useLayer(path, read = readFeatures, options = {}) {
   const [revision, retry] = useReducer(version => version + 1, 0);
-  const result = useApiQuery(path, { read, revision });
+  const result = useApiQuery(path, { ...options, read, revision });
   return { ...result, revision, retry };
 }
 
@@ -65,6 +66,8 @@ export function useStudyAreaData() {
   const heatwave = useHistoricalLayer(endpoints.heatwaveExposure, communes, entries, readHeatwaveExposure);
   const coldwave = useHistoricalLayer(endpoints.coldwaveIndicators, communes, entries);
   const fwi = useHistoricalLayer(endpoints.wildfireFwiHistory, communes, entries);
+  const { state } = useMapState();
+  const liveFires = useLayer(endpoints.liveFires, readFeatures, { enabled: Boolean(state.layers.firms), pollMs: 300_000 });
 
-  return { datasets: { communes, rivers, profiles, heatwave, coldwave, fwi }, entries };
+  return { datasets: { communes, rivers, profiles, heatwave, coldwave, fwi, liveFires }, entries };
 }

@@ -90,7 +90,7 @@ export function MapWorkspace({ visible, expanded, data, assistantOpen, setAssist
       }}
       hidden={!visible} aria-labelledby="map-title">
       <StudyAreaMap datasets={datasets} entries={entries} visible={visible} basemap={basemap}
-        metric={metric} mapRef={map} onSelect={selectCommune} />
+        metric={metric} activeLayers={activeLayers} mapRef={map} onSelect={selectCommune} />
       {expanded ? (
         <>
           <div className="map-toolbar">

@@ -52,6 +52,12 @@ steps = [
         "data/weather/forecasts/aggregated",
         "rainfall_weather_24h_72h_*.csv",
     ),
+    (
+        "Evaluate provisional heatwaves and cold waves",
+        "scripts/forecast_thermal_extremes.py",
+        "data/weather/forecasts/thermal_extremes",
+        "thermal_extremes_*.json",
+    ),
 ]
 
 completed = []
@@ -66,7 +72,7 @@ def log(message):
         f.write(message + "\n")
 
 
-def run_step(number, name, script, folder, pattern, env_overrides=None):
+def run_step(number, name, script, folder, pattern, env_overrides=None, arguments=()):
     directory = ROOT / folder
     before = set(directory.glob(pattern)) if directory.exists() else set()
 
@@ -76,7 +82,7 @@ def run_step(number, name, script, folder, pattern, env_overrides=None):
     environment.update(env_overrides or {})
 
     result = subprocess.run(
-        [sys.executable, str(ROOT / script)],
+        [sys.executable, str(ROOT / script), *arguments],
         env=environment,
         cwd=ROOT,
         capture_output=True,
@@ -125,6 +131,7 @@ try:
 
     for index, step in enumerate(steps, 1):
         environment = {}
+        arguments = ()
 
         if index == 3:
             environment["TERRALERT_FWI_WEATHER_FILE"] = str(
@@ -139,9 +146,14 @@ try:
             environment["TERRALERT_HOURLY_FORECAST_FILE"] = str(
                 paths[0].resolve()
             )
+        elif index == 6:
+            daily = paths[0].with_name(f"daily_{paths[0].name}")
+            if not daily.is_file():
+                raise RuntimeError("Daily extrema missing from the current weather run")
+            arguments = ("--daily", str(daily.resolve()))
 
         paths.append(run_step(
-            index, *step, env_overrides=environment
+            index, *step, env_overrides=environment, arguments=arguments
         ))
 
         # Prevent the FWI calculator and GIS builder
@@ -176,6 +188,10 @@ try:
         raise RuntimeError(
             "Rainfall output does not match current forecast"
         )
+
+    weather_run = paths[0].stem.removeprefix("forecast_")
+    if paths[5].name != f"thermal_extremes_{weather_run}.json":
+        raise RuntimeError("Thermal output does not match the current weather run")
 
     with rainfall_csv.open(
         encoding="utf-8", newline=""

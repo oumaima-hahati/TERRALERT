@@ -35,7 +35,7 @@ export function CommuneInspector({ entry, result, historical, onClose }) {
         </div>
         <IconButton icon={X} label="Close commune inspector" onClick={onClose} />
       </div>
-      <p className="inspector-identity"><code>{entry.code}</code><span>{studyArea.name}</span></p>
+      <p className="inspector-identity">{studyArea.name}</p>
       {!profile && (
         result.status === 'ready'
           ? <p className="muted">No indicators were returned for this commune.</p>
@@ -45,12 +45,11 @@ export function CommuneInspector({ entry, result, historical, onClose }) {
         <section className="inspector-section" aria-label={historical.title}>
           <h3>{historical.title}</h3>
           <IndicatorValues values={historical.values} fields={historical.fields} />
-          <p className="source-note">{historical.source}</p>
+          {historical.provisional && <span className="data-badge provisional">Provisional</span>}
         </section>
       )}
       {profile && (
         <>
-          <span className="data-badge operational">Operational</span>
           {sections.map(([title, fields]) => (
             <section className="inspector-section" key={title}>
               <h3>{title}</h3>
@@ -62,10 +61,6 @@ export function CommuneInspector({ entry, result, historical, onClose }) {
             <span className="data-badge provisional">Provisional</span>
             <IndicatorValues values={profile} fields={mfdLayers} />
           </section>
-          <p className="source-note">
-            Final commune indicators
-            {profile.hydrology_source && <><br />{profile.hydrology_source} {profile.hydrology_version}</>}
-          </p>
         </>
       )}
     </aside>

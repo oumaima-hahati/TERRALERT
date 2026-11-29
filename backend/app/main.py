@@ -7,6 +7,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from .environment_routes import router as environment_router
+from .geoai_routes import router as geoai_router
 from .historical_layers import router as historical_layers_router
 
 app = FastAPI(title="TERRALERT API", version="0.1.0")
@@ -165,3 +167,6 @@ def flood_indicators():
 from .hazard_routes import router as hazard_router
 app.include_router(hazard_router)
 app.include_router(historical_layers_router)
+
+app.include_router(environment_router)
+app.include_router(geoai_router)

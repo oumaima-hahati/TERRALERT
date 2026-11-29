@@ -1,0 +1,314 @@
+"""Read-only monitoring views over team products and public upstream feeds."""
+import csv
+import json
+import os
+import sqlite3
+from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
+from math import isfinite
+from threading import Lock
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+from fastapi import APIRouter, HTTPException
+
+from .firms_provider import FIRMS_SOURCE, fetch_firms_csv
+from .historical_layers import COMMUNES_PATH, ROOT, read_rows
+from .weather_products import OPEN_METEO_PARAMS, OPEN_METEO_URL, hourly_records, rainfall_windows
+
+router = APIRouter(prefix="/api/environment", tags=["Monitoring"])
+DATA_ERRORS = (OSError, ValueError, KeyError, TypeError, sqlite3.Error)
+
+
+def utc_now():
+    return datetime.now(timezone.utc)
+
+
+def iso_time(value):
+    stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if stamp.tzinfo is None:
+        raise ValueError("Expected a timestamp with timezone")
+    return stamp.astimezone(timezone.utc)
+
+
+def csv_rows(path):
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+@lru_cache(maxsize=1)
+def communes():
+    rows = read_rows(COMMUNES_PATH, """
+        SELECT ISO AS code, nom_fr AS name FROM communes_26191 ORDER BY nom_fr
+    """)
+    locations = {row["commune"]: row for row in csv_rows(ROOT / "data/weather/locations/commune_coordinates.csv")}
+    if len(rows) != 11 or len({row["code"] for row in rows}) != 11 or set(locations) != {row["name"] for row in rows}:
+        raise ValueError("Unexpected commune coverage")
+    return {row["code"]: {**row, **locations[row["name"]]} for row in rows}
+
+
+def commune(code):
+    try:
+        match = communes().get(code)
+    except DATA_ERRORS:
+        raise HTTPException(503, detail="Commune list unavailable") from None
+    if not match:
+        raise HTTPException(404, detail="Commune unavailable")
+    return match
+
+
+@router.get("/communes")
+def monitoring_communes():
+    try:
+        return {"data": [{"code": row["code"], "name": row["name"]} for row in communes().values()]}
+    except DATA_ERRORS:
+        raise HTTPException(503, detail="Commune list unavailable") from None
+
+
+class FeedCache:
+    """Retry unavailable providers with backoff and retain bounded stale data."""
+    def __init__(self, refresh_for, keep_for):
+        self.refresh_for = timedelta(minutes=refresh_for)
+        self.keep_for = timedelta(minutes=keep_for)
+        self.lock = Lock()
+        self.key_locks = {}
+        self.success = {}
+        self.failed = {}
+
+    def read(self, key, fetch, label):
+        with self.lock:
+            key_lock = self.key_locks.setdefault(key, Lock())
+        with key_lock:
+            now = utc_now()
+            last = self.success.get(key)
+            failed_at = self.failed.get(key)
+            if last and now - last[0] < self.refresh_for:
+                return {**last[1], "freshness": "fresh"}
+            if not failed_at or now - failed_at >= timedelta(minutes=1):
+                try:
+                    data = fetch(now)
+                except DATA_ERRORS:
+                    self.failed[key] = utc_now()
+                else:
+                    self.success[key] = (now, data)
+                    self.failed.pop(key, None)
+                    return {**data, "freshness": "fresh"}
+            if last and now - last[0] < self.keep_for:
+                return {**last[1], "freshness": "stale"}
+            raise HTTPException(503, detail=f"{label} unavailable")
+
+
+weather_cache = FeedCache(refresh_for=20, keep_for=180)
+fires_cache = FeedCache(refresh_for=15, keep_for=90)
+
+
+def open_meteo(location, now):
+    query = urlencode({**OPEN_METEO_PARAMS, "latitude": location["latitude"], "longitude": location["longitude"]})
+    with urlopen(f"{OPEN_METEO_URL}?{query}", timeout=8) as response:
+        values = json.load(response)
+    rows = hourly_records(values, location["name"], now)
+    by_time = [(iso_time(row["forecast_time_utc"]), row) for row in rows]
+    rainfall = rainfall_windows(location["name"], by_time, now, now.strftime("%Y%m%dT%H%M%SZ"))
+    current_hour = now.replace(minute=0, second=0, microsecond=0)
+    forecast = [{k: v for k, v in row.items() if k not in {"commune", "source", "retrieved_at_utc"}}
+                for stamp, row in by_time if stamp >= current_hour]
+    return {
+        "commune_code": location["code"],
+        "retrieved_at": now.isoformat(),
+        "source": "Open-Meteo",
+        "hourly": forecast,
+        "rainfall": rainfall,
+    }
+
+
+@router.get("/weather")
+def live_weather(commune_code: str):
+    location = commune(commune_code)
+    return weather_cache.read(commune_code, lambda now: open_meteo(location, now), "Weather forecasts")
+
+
+@lru_cache(maxsize=1)
+def monitoring_boundaries():
+    source = json.loads((ROOT / "backend/data/monitored-communes.geojson").read_text())
+    polys = []
+    for feature in source["features"]:
+        code = feature["properties"]["ISO"]
+        polygons = polygon_parts(feature["geometry"])
+        if not polygons:
+            raise ValueError("Expected official commune polygons")
+        polys.append((code, polygons))
+    if len(polys) != 11 or {code for code, _ in polys} != set(communes()):
+        raise ValueError("Unexpected boundary coverage")
+    return sorted(polys)
+
+
+def polygon_parts(geometry):
+    if geometry["type"] == "Polygon":
+        return [geometry["coordinates"]]
+    if geometry["type"] == "MultiPolygon":
+        return geometry["coordinates"]
+    if geometry["type"] == "GeometryCollection":
+        return [polygon for part in geometry["geometries"] for polygon in polygon_parts(part)]
+    return []
+
+
+def inside_ring(lon, lat, ring):
+    inside = False
+    for start, end in zip(ring, ring[1:]):
+        x0, y0 = start[:2]
+        x1, y1 = end[:2]
+        if (y0 > lat) != (y1 > lat):
+            if lon < x0 + (lat - y0) * (x1 - x0) / (y1 - y0):
+                inside = not inside
+    return inside
+
+
+def commune_at(lon, lat, boundaries):
+    for code, polygons in boundaries:
+        for shell, *holes in polygons:
+            if inside_ring(lon, lat, shell) and not any(inside_ring(lon, lat, ring) for ring in holes):
+                return code
+    return None
+
+
+def firms_detections(rows, now, boundaries):
+    features = {}
+    for row in rows:
+        lon, lat = float(row["longitude"]), float(row["latitude"])
+        if not -180 <= lon <= 180 or not -90 <= lat <= 90:
+            raise ValueError("Invalid detection coordinates")
+        acquisition = (row["acq_time"] or "").zfill(4)
+        if not row["acq_time"]:
+            raise ValueError("Missing detection time")
+        stamp = datetime.strptime(f'{row["acq_date"]} {acquisition}', "%Y-%m-%d %H%M").replace(tzinfo=timezone.utc)
+        if not now - timedelta(hours=24) <= stamp <= now:
+            continue
+        code = commune_at(lon, lat, boundaries)
+        if code is None:
+            continue
+        satellite = (row.get("satellite") or "").strip()
+        frp = float(row["frp"]) if row.get("frp") else None
+        if frp is not None and (not isfinite(frp) or frp < 0):
+            raise ValueError("Invalid fire radiative power")
+        confidence = {"l": "Low", "n": "Nominal", "h": "High"}.get((row.get("confidence") or "").lower())
+        key = (stamp.isoformat(), satellite, lon, lat)
+        features[key] = {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [lon, lat]},
+            "properties": {
+                "detected_at": stamp.isoformat(), "commune_code": code, "source": FIRMS_SOURCE,
+                "satellite": satellite, "confidence_label": confidence, "frp_mw": frp,
+            },
+        }
+    return [features[key] for key in sorted(features, reverse=True)]
+
+
+@router.get("/fires")
+def near_real_time_fires():
+    key = os.getenv("FIRMS_MAP_KEY", "").strip()
+    if not key:
+        raise HTTPException(503, detail="Satellite detections unavailable")
+
+    def fetch(now):
+        _, rows = fetch_firms_csv(key)
+        return {"type": "FeatureCollection", "retrieved_at": now.isoformat(),
+                "features": firms_detections(rows, now, monitoring_boundaries())}
+
+    return fires_cache.read("noaa20", fetch, "Satellite detections")
+
+
+@router.get("/climatology")
+def climatology(commune_code: str):
+    selected = commune(commune_code)
+    try:
+        rows = csv_rows(ROOT / "data/weather/processed/weather_monthly_climatology_2001_2025.csv")
+        fields = ("temperature_mean_c", "humidity_mean_pct", "wind_mean_kmh", "precipitation_mean_monthly_mm")
+        data = [{"month": int(row["month"]), **{field: float(row[field]) for field in fields}}
+                for row in rows if row["commune"] == selected["name"]]
+        if sorted(row["month"] for row in data) != list(range(1, 13)):
+            raise ValueError("Incomplete climatology")
+        if any(not isfinite(row[field]) for row in data for field in fields):
+            raise ValueError("Invalid climatology")
+    except DATA_ERRORS:
+        raise HTTPException(503, detail="Historical averages unavailable") from None
+    return {"start_year": 2001, "end_year": 2025, "commune_code": commune_code,
+            "data": sorted(data, key=lambda row: row["month"])}
+
+
+def newest_json(pattern):
+    path = max(ROOT.glob(pattern), default=None)
+    return json.loads(path.read_text(encoding="utf-8")) if path else None
+
+
+def wildfire_forecast(name, now):
+    paths = sorted((ROOT / "data/wildfires/forecasts").glob("fwi_forecast_*.csv"))
+    if not paths:
+        return None
+    rows = csv_rows(paths[-1])
+    dates = sorted({date.fromisoformat(row["date"]) for row in rows})
+    official_names = {item["name"] for item in communes().values()}
+    if (len(rows) != 33 or len(dates) != 3
+        or any({row["commune"] for row in rows if row["date"] == day.isoformat()} != official_names for day in dates)
+        or any(row["model_status"] != "PROVISIONAL_RESEARCH" for row in rows)):
+        return None
+    runs = {row["forecast_run"] for row in rows}
+    if len(runs) != 1:
+        return None
+    run_at = datetime.strptime(runs.pop(), "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+    if not now - timedelta(days=2) <= run_at <= now or dates[-1] < now.date():
+        return None
+    selected = [{"date": row["date"], "index": float(row["fwi"]), "level": row["danger_level"]}
+                for row in rows if row["commune"] == name and date.fromisoformat(row["date"]) >= now.date()]
+    if not selected or any(not isfinite(row["index"]) or row["index"] < 0 for row in selected):
+        return None
+    return {"retrieved_at": run_at.isoformat(), "data": sorted(selected, key=lambda row: row["date"])}
+
+
+def thermal_forecast(name, now):
+    product = newest_json("data/weather/forecasts/thermal_extremes/thermal_extremes_*.json")
+    if not product:
+        return None
+    metadata = product["metadata"]
+    retrieved = iso_time(metadata["retrieved_at_utc"])
+    if metadata.get("date_convention") != "UTC" or not now - timedelta(days=2) <= retrieved <= now:
+        return None
+    days = [row for row in product["daily"] if row["commune"] == name
+            and date.fromisoformat(row["forecast_date_utc"]) >= now.date()
+            and type(row["above_heat_threshold"]) is bool and type(row["below_cold_threshold"]) is bool]
+    if not days:
+        return None
+    events = [{field: row[field] for field in ("hazard", "start_date_utc", "end_date_utc", "prospective_assessment")}
+              for row in product["events"] if row["commune"] == name and row["hazard"] in {"heatwave", "coldwave"}
+              and date.fromisoformat(row["end_date_utc"]) >= now.date() and "prospective_assessment" in row]
+    return {"retrieved_at": retrieved.isoformat(), "events": events, "data": [
+        {field: day[field] for field in ("forecast_date_utc", "above_heat_threshold", "below_cold_threshold")}
+        for day in sorted(days, key=lambda row: row["forecast_date_utc"])
+    ]}
+
+
+@router.get("/hazard-forecasts")
+def research_forecasts(commune_code: str):
+    selected = commune(commune_code)
+    now = utc_now()
+    results = {}
+    for key, read in (("wildfire", wildfire_forecast), ("thermal", thermal_forecast)):
+        try:
+            results[key] = read(selected["name"], now)
+        except DATA_ERRORS:
+            results[key] = None
+    return results
+
+
+@router.get("/pipeline")
+def pipeline_health():
+    try:
+        report = newest_json("logs/forecast/forecast_run_*.json")
+        if not report:
+            return {"status": "unavailable"}
+        finish = iso_time(report["finished_at_utc"])
+        status = {"SUCCESS": "completed", "FAILED": "failed", "FAILURE": "failed"}.get(report["status"], "unavailable")
+        if status == "completed" and utc_now() - finish > timedelta(hours=36):
+            status = "stale"
+        return {"status": status, "finished_at": finish.isoformat()}
+    except DATA_ERRORS:
+        raise HTTPException(503, detail="Forecast update status unavailable") from None

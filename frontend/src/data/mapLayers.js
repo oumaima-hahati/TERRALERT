@@ -12,6 +12,7 @@ const metric = (id, label, field, unit, decimals = 2, options = {}) => ({
   id, label, field, unit, decimals, dataset: 'profiles', status: 'Operational',
   source: profileSource, href: floodDocs + 'README.md', ...options,
 });
+const overlay = (id, label, type, key, status = 'Operational') => ({ id, label, [type]: key, status });
 const pending = (id, label, status, source, detail = notPublished) => ({
   id, label, status, source, detail,
 });
@@ -95,15 +96,16 @@ export const layerGroups = [
         status: 'Operational', source: communeSource,
         detail: 'Official boundaries for the 11 monitored communes of Tangier.',
       },
-      pending('watersheds', 'Watershed boundaries', 'Unavailable', 'Shared GIS inventory'),
-      pending('infrastructure', 'Critical infrastructure', 'Unavailable', 'Shared GIS inventory'),
+      overlay('watersheds', 'Watershed boundaries', 'vector', 'watersheds', 'Provisional'),
+      overlay('infrastructure', 'Mapped critical facilities', 'vector', 'facilities'),
     ],
   },
   {
     label: 'People and terrain',
     layers: [
       ...territoryLayers,
-      pending('dem', 'DEM, elevation and slope rasters', 'Unavailable', 'Shared terrain rasters', rasterPending),
+      overlay('dem', 'Elevation raster', 'raster', 'elevation', 'Provisional'),
+      overlay('slope-raster', 'Slope raster', 'raster', 'slope', 'Provisional'),
       pending('land-cover-raster', 'Land cover and vegetation rasters', 'Unavailable', 'Shared land-cover rasters', rasterPending),
     ],
   },
@@ -117,14 +119,17 @@ export const layerGroups = [
         href: 'https://doi.org/10.6084/m9.figshare.13256744.v1',
       },
       ...drainageLayers,
+      overlay('river-distance-raster', 'River distance raster', 'raster', 'river-distance'),
       ...mfdLayers,
+      overlay('mfd-raster', 'Upstream contributing area raster', 'raster', 'mfd', 'Provisional'),
     ],
   },
   {
     label: 'Observations',
     layers: [
       pending('flood-observations', 'Historical flood observations', 'Unavailable', 'Shared flood event inventory', archivePending),
-      pending('wildfire-observations', 'Historical wildfire observations', 'Unavailable', 'Shared wildfire event inventory', archivePending),
+      overlay('wildfire-observations', 'Historical thermal detections', 'vector', 'fire-archive', 'Historical'),
+      { ...overlay('firms', 'Recent thermal detections', 'vector', 'firms'), dataset: 'liveFires' },
     ],
   },
   {
@@ -174,6 +179,7 @@ export const historicalProfiles = {
   },
   fwi: {
     title: 'Wildfire FWI baseline · 2001–2025',
+    provisional: true,
     source: 'Provisional historical research · NASA POWER and CHIRPS v3',
     fields: [
       ...fwiLayers,

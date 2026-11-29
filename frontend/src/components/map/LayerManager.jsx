@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ChevronDown, ExternalLink, Info, X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { useMapState } from '../../context/MapState';
 import { layerById, layerGroups, mapLayers } from '../../data/mapLayers';
+import { rasters, vectors } from '../../data/mapOverlays';
 import { IconButton } from '../common/IconButton';
 import { LayerStatus } from '../common/LayerStatus';
 import { formatValue, numericValue } from './popups';
@@ -23,23 +24,18 @@ export function metricOpacity(value, range) {
 }
 
 function displayState(layer, result) {
-  if (!layer.dataset) return layer.status === 'Unavailable' ? 'Unavailable' : layer.status + ' · Unpublished';
-  if (result.status === 'ready') {
-    const unit = layer.id === 'rivers' ? 'reaches' : layer.id === 'communes' ? 'features' : null;
-    return unit ? layer.status + ' · ' + result.data.features.length + ' ' + unit : layer.status;
-  }
+  if (!result || result.status === 'ready') return layer.status === 'Operational' ? null : layer.status;
   return { loading: 'Loading', error: 'Unavailable', empty: 'No records' }[result.status];
 }
 
 function LayerRow({ layer, result, checked, selected, onToggle, onSelect }) {
+  const status = displayState(layer, result);
   return (
     <div className={'layer-row' + (checked ? ' layer-on' : '')}>
-      {layer.dataset && (
-        <input type="checkbox" checked={checked} aria-label={'Show ' + layer.label} onChange={onToggle} />
-      )}
-      <button type="button" aria-expanded={selected} onClick={onSelect}>
+      <input type="checkbox" checked={checked} aria-label={'Show ' + layer.label} onChange={onToggle} />
+      <button type="button" aria-pressed={selected} onClick={onSelect}>
         <span>{layer.label}</span>
-        <small className={'layer-state ' + layer.status.toLowerCase()}>{displayState(layer, result)}</small>
+        {status && <small className={'layer-state ' + layer.status.toLowerCase()}>{status}</small>}
       </button>
     </div>
   );
@@ -51,8 +47,11 @@ export function LayerManager({ datasets, open, onClose }) {
   const [detailId, setDetailId] = useState('rivers');
   const selected = layerById[detailId];
   const result = datasets[selected.dataset];
-  const groups = catalog ? layerGroups : layerGroups
-    .map(group => ({ ...group, layers: group.layers.filter(layer => state.layers[layer.id]) }))
+  const opacity = state.opacity[detailId] ?? (selected.raster ? 74 : 100);
+  const groups = layerGroups
+    .map(group => ({ ...group, layers: group.layers.filter(layer =>
+      (layer.dataset || layer.raster || layer.vector) && (catalog || state.layers[layer.id]),
+    ) }))
     .filter(group => group.layers.length);
 
   function toggleLayer(layer) {
@@ -60,10 +59,10 @@ export function LayerManager({ datasets, open, onClose }) {
     setState(current => {
       const enabled = !current.layers[layer.id];
       const layers = { ...current.layers, [layer.id]: enabled };
-      // Display one commune indicator fill at a time so colors and legends remain interpretable.
-      if (enabled && layer.field) {
+      // Display one thematic surface at a time so colors and legends remain interpretable.
+      if (enabled && (layer.field || layer.raster)) {
         for (const other of mapLayers) {
-          if (other.field && other.id !== layer.id) delete layers[other.id];
+          if ((other.field || other.raster) && other.id !== layer.id) delete layers[other.id];
         }
       }
       return { ...current, layers };
@@ -88,33 +87,26 @@ export function LayerManager({ datasets, open, onClose }) {
       </div>
       <div className="layer-list">
         {groups.length === 0 && <p className="muted">No active layers. Open the catalog to add one.</p>}
-        {catalog && <p className="muted catalog-note">Choose one commune indicator fill at a time.</p>}
         {groups.map(group => (
           <details className="layer-group" key={group.label} open>
             <summary>{group.label}<ChevronDown size={14} aria-hidden="true" /></summary>
             {group.layers.map(layer => (
-              <LayerRow key={layer.id} layer={layer} result={datasets[layer.dataset]} checked={Boolean(state.layers[layer.id])}
+              <LayerRow key={layer.id} layer={layer} result={layer.vector === 'firms' && !state.layers.firms ? null : datasets[layer.dataset]} checked={Boolean(state.layers[layer.id])}
                 selected={detailId === layer.id} onToggle={() => toggleLayer(layer)} onSelect={() => setDetailId(layer.id)} />
             ))}
           </details>
         ))}
       </div>
-      <section className="layer-detail" aria-labelledby="layer-detail-heading">
-        {state.layers[detailId] && selected.dataset && (
+      {(state.layers[detailId] || (result && result.status !== 'ready')) && <div className="layer-detail">
+        {state.layers[detailId] && (
           <label className="opacity-control">
-            <span>Layer opacity <output>{state.opacity[detailId] ?? 100}%</output></span>
-            <input type="range" min="0" max="100" value={state.opacity[detailId] ?? 100}
+            <span>Layer opacity <output>{opacity}%</output></span>
+            <input type="range" min="0" max="100" value={opacity}
               aria-label={'Opacity for ' + selected.label} onChange={adjustOpacity} />
           </label>
         )}
-        <div className="layer-source">
-          <h3 id="layer-detail-heading"><Info size={14} aria-hidden="true" /> Layer source</h3>
-          <p className="source-title">{selected.source}</p>
-          <p className="muted">{selected.detail}</p>
-          {selected.href && <a className="source-link" href={selected.href}>Source details <ExternalLink size={13} aria-hidden="true" /></a>}
-          {result && <LayerStatus label={selected.label.toLowerCase()} result={result} onRetry={result.retry} />}
-        </div>
-      </section>
+        {result && (selected.vector !== 'firms' || state.layers.firms) && <LayerStatus label={selected.label.toLowerCase()} result={result} onRetry={result.retry} />}
+      </div>}
     </aside>
   );
 }
@@ -131,9 +123,34 @@ export function MapLegend({ activeLayers, datasets }) {
         <p><i className="legend-line boundary" aria-hidden="true" />Commune boundaries</p>}
       {activeLayers.some(layer => layer.id === 'rivers') &&
         <p><i className="legend-line drainage" aria-hidden="true" />MERIT drainage</p>}
+      {activeLayers.filter(layer => layer.vector).map(layer => (
+        <p key={layer.id}><i className={'legend-symbol ' + (vectors[layer.vector].symbol ?? 'dot')}
+          style={{ background: vectors[layer.vector].color }} aria-hidden="true" />{layer.label}
+          {layer.status === 'Provisional' && <span className="data-badge provisional">Provisional</span>}</p>
+      ))}
+      {activeLayers.some(layer => layer.id === 'firms') && (datasets.liveFires.data ? <>
+        <small>{datasets.liveFires.data.freshness === 'stale' ? 'Delayed' : 'Updated'} · <time dateTime={datasets.liveFires.data.retrieved_at}>
+          {new Date(datasets.liveFires.data.retrieved_at).toLocaleString('en-GB', { timeZone: 'Africa/Casablanca' })}
+        </time></small>
+        {datasets.liveFires.status === 'empty' && <small>No detections in this update.</small>}
+      </> : <small>{datasets.liveFires.status === 'error' ? 'Recent detections unavailable.' : 'Checking recent detections…'}</small>)}
+      {activeLayers.filter(layer => layer.raster).map(layer => {
+        const { breaks, colors, unit } = rasters[layer.raster];
+        return <div className="metric-legend" key={layer.id}>
+          <p>{layer.label}</p>
+          {layer.status === 'Provisional' && <span className="data-badge provisional">Provisional</span>}
+          <div className="legend-categories">
+            {breaks.map((from, index) => <span key={from}>
+              <i className="legend-chip" style={{ background: colors[index] }} aria-hidden="true" />
+              {index + 1 < breaks.length ? `${from}–${breaks[index + 1]}` : `≥${from}`} {unit}
+            </span>)}
+          </div>
+        </div>;
+      })}
       {metric && (
         <div className="metric-legend">
           <p>{metric.label}</p>
+          {metric.status === 'Provisional' && <span className="data-badge provisional">Provisional</span>}
           {range ? (
             <>
               {range.categories ? (
