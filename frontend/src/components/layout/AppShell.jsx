@@ -3,12 +3,13 @@ import { Moon, Sparkles, Sun } from 'lucide-react';
 import { studyArea } from '../../data/studyArea';
 import { useStudyAreaData } from '../../hooks/useStudyAreaData';
 import { Overview } from '../../pages/Overview';
+import { Analytics } from '../../pages/Analytics';
 import { useMapState } from '../../context/MapState';
 import { mapLayers } from '../../data/mapLayers';
 import { IconButton } from '../common/IconButton';
 import { MapWorkspace } from '../map/MapWorkspace';
 import { GeoAiPanel } from '../map/GeoAiPanel';
-import { Alerts, Analytics, Forecasts, OverviewWeather } from '../../pages/Monitoring';
+import { Alerts, Forecasts, OverviewWeather } from '../../pages/Monitoring';
 import { useApiQuery } from '../../hooks/useApiQuery';
 import { endpoints, readRecords } from '../../services/api';
 

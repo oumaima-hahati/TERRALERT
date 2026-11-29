@@ -1,21 +1,63 @@
-"""Map-aware adapter for the team's text retrieval and published products."""
+"""Map-aware GeoAI with validated, allowlisted product queries."""
 import re
 import sys
-from datetime import date
+from datetime import date, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from .environment_routes import climatology, communes, live_weather, research_forecasts
+from .analytics_routes import PROFILE_FIELDS, archived_fires, observation_rows, profile_values
+from .environment_routes import climatology, communes, iso_time, live_weather, near_real_time_fires, research_forecasts, utc_now
+from .geoai_intent import FOLLOW_UP, MONTHS, canonical, classify, matches, names_in, resolve_period
+from .hazard_routes import hazard_alerts
 from .historical_layers import ROOT, coldwave_indicators, heatwave_exposure, wildfire_fwi_history
+from .weather_products import CONDITIONS, MOROCCO
 
-# The original assistant also runs as a standalone app from the repository root.
+# The assistant can also run standalone. Reuse its normalizer and documented retrieval.
 sys.path.insert(0, str(ROOT))
-from ai_assistant.chatbot import is_methodology_question
 from ai_assistant.data_queries import normalize
 from ai_assistant.retrieval import search
 
 router = APIRouter(prefix="/api/environment", tags=["GeoAI"])
+
+Intent = Literal["weather", "profile", "climate", "heat_history", "cold_history", "fwi_history",
+                 "heat_forecast", "cold_forecast", "fwi_forecast", "fire_archive", "fire_recent", "alerts", "flood"]
+Metric = Literal["temperature", "precipitation", "humidity", "wind", "population", "density", "area",
+                 "vegetation", "elevation", "slope", "drainage"]
+LAYERS = {
+    "rivers": ("MERIT rivers", "river network|merit rivers|merit drainage|rivers"),
+    "communes": ("Commune boundaries", "commune boundaries"),
+    "population": ("Population", "population"),
+    "population-density": ("Population density", "population density|density"),
+    "dem": ("Elevation raster", "elevation raster|terrain|dem"),
+    "slope-raster": ("Slope raster", "slope raster|slope"),
+    "tree-cover": ("Tree cover", "tree cover|forest cover"),
+    "vegetation": ("Vegetation cover", "vegetation|vegetation cover"),
+    "land-cover": ("Urban land cover", "land cover|urban land cover"),
+    "drainage-density": ("Drainage density", "drainage density"),
+    "river-distance-raster": ("River distance raster", "river distance|distance to rivers"),
+    "stream-order": ("Maximum stream order", "stream order"),
+    "mfd-raster": ("Upstream contributing area", "mfd|flow accumulation|upstream contributing area"),
+    "watersheds": ("Watershed boundaries", "watershed|watersheds"),
+    "infrastructure": ("Critical facilities", "facilities|critical infrastructure|infrastructure|hospitals"),
+    "wildfire-observations": ("Historical thermal detections", "historical fires|historical wildfire|fire archive|archived detections"),
+    "firms": ("Recent thermal detections", "live fires|recent fires|firms|recent detections|thermal detections"),
+    "fwi-history": ("Historical mean FWI", "historical fwi|fwi history|wildfire baseline"),
+    "heatwave": ("Heatwave exposure", "heatwave|heat wave|heatwave exposure"),
+    "coldwave": ("Historical cold-wave days", "cold wave|coldwave|cold wave days"),
+}
+HISTORY_PRODUCTS = {
+    "heat_history": (heatwave_exposure, "heatwave_days", "heatwave days"),
+    "cold_history": (coldwave_indicators, "coldwave_days", "cold-wave days"),
+    "fwi_history": (wildfire_fwi_history, "fwi_mean", "mean FWI"),
+}
+CLIMATE_FIELDS = {
+    "temperature": ("temperature_mean_c", "temperature", "°C"),
+    "precipitation": ("precipitation_mean_monthly_mm", "rainfall", "mm"),
+    "humidity": ("humidity_mean_pct", "humidity", "%"),
+    "wind": ("wind_mean_kmh", "wind speed", "km/h"),
+}
 
 
 class Viewport(BaseModel):
@@ -25,6 +67,15 @@ class Viewport(BaseModel):
     north: float = Field(ge=-90, le=90)
 
 
+class ConversationContext(BaseModel):
+    intent: Intent
+    metric: Metric | None = None
+    commune_codes: list[str] = Field(default_factory=list, max_length=5)
+    start: date | None = None
+    end: date | None = None
+    hours: Literal[24, 72] | None = None
+
+
 class MapQuestion(BaseModel):
     question: str = Field(min_length=1, max_length=500)
     commune_code: str | None = Field(default=None, max_length=24)
@@ -32,109 +83,287 @@ class MapQuestion(BaseModel):
     bounds: Viewport | None = None
     start_date: date | None = None
     end_date: date | None = None
+    context: ConversationContext | None = None
 
 
 def answer(text, status="ok", **metadata):
     return {"status": status, "answer": text, **metadata}
 
 
-def historical_answer(kind, code, name):
-    choices = {
-        "heatwave": (heatwave_exposure, "heatwave_days", "heatwave days"),
-        "coldwave": (coldwave_indicators, "coldwave_days", "cold-wave days"),
-        "fwi": (wildfire_fwi_history, "fwi_mean", "mean FWI"),
-    }
-    endpoint, field, label = choices[kind]
-    product = endpoint()
-    row = next(item for item in product["data"] if item["commune_code"] == code)
-    description = f"{row[field]:,} {label}" if kind != "fwi" else f"{label} {row[field]:g} (provisional)"
-    return answer(f"{name} · 2001–2025 · {description}.", product=product["metadata"])
-
-
 def visible_communes(bounds, locations):
-    west, east = bounds.west, bounds.east
+    if not bounds:
+        return []
     return [row["name"] for row in locations.values()
-            if west <= float(row["longitude"]) <= east and bounds.south <= float(row["latitude"]) <= bounds.north]
+            if bounds.west <= float(row["longitude"]) <= bounds.east
+            and bounds.south <= float(row["latitude"]) <= bounds.north]
+
+
+def map_request(text, codes, start, end, active_layers):
+    if not matches(text, "show|display|enable|turn on|select|open|zoom|focus|set|adjust|change"):
+        return None
+    if matches(text, "period|date range|filter dates"):
+        if not start or not end:
+            return answer("Which period should I display?", status="needs_period")
+        return answer(f"Set the selected period to {start:%d %b %Y}–{end:%d %b %Y}.",
+                      actions=[{"type": "set_period", "start": start, "end": end}])
+    if matches(text, "flood forecast|flood predictions|flood susceptibility"):
+        return answer("There is no validated flood prediction layer for the monitored communes yet.", status="missing")
+    if matches(text, "layers|overlays|available layers"):
+        return layer_list(active_layers)
+    candidate = sorted(((label, key) for key, (label, pattern) in LAYERS.items() if matches(text, pattern)),
+                       key=lambda item: len(item[0]), reverse=True)
+    if candidate and (matches(text, "layer|overlay|map|display|enable|turn on") or
+                      re.fullmatch(r"(?:show|open) (?:the )?.{2,46}", text) and not codes):
+        label, key = candidate[0]
+        return answer(f"{label} is available in Explore Map.", actions=[{"type": "show_layer", "layer_id": key}])
+    if codes and matches(text, "select|zoom|focus|open|map"):
+        return answer("Open the selected commune in Explore Map.", actions=[{"type": "select_commune", "commune_code": codes[0]}])
+    return None
+
+
+def layer_list(active):
+    labels = [label for key, (label, _) in LAYERS.items() if key in active]
+    shown = "Currently active · " + ", ".join(labels) + ".\n" if labels else ""
+    return answer(shown + "Available layers include commune boundaries, terrain, land cover, population, watersheds, rivers, thermal detections and historical hazard indicators. You can ask me to show one.")
+
+
+def values_text(values):
+    return " · ".join(f"{label} {render(value, unit)}" for label, value, unit in values if value is not None)
+
+
+def render(value, unit):
+    return f"{value:,.2f}".rstrip("0").rstrip(".") + (f" {unit}" if unit else "")
+
+
+def summarize_weather(location, metric, start, end, hours, now):
+    name = location["name"]
+    code = location["code"]
+    if start and start < now.astimezone(MOROCCO).date():
+        if end >= now.astimezone(MOROCCO).date():
+            return answer(f"{name} · Choose a past period or a forecast period.", status="needs_period")
+        output = observation_rows(code, start, end)
+        groups = {}
+        for row in output:
+            groups.setdefault((row.get("source"), row.get("source_version")), []).append(row)
+        if not groups:
+            return answer(f"{name} · No daily weather observations for that period.", status="missing")
+        field, unit = {"temperature": ("temperature_mean_c", "°C"), "precipitation": ("rainfall_mm", "mm"),
+                       "humidity": ("humidity_pct", "%"), "wind": ("wind_speed_kmh", "km/h")}[metric or "temperature"]
+        labels = []
+        for (source, version), rows in sorted(groups.items(), key=str):
+            values = {row["observation_date"]: row[field] for row in rows if row.get(field) is not None}
+            if values:
+                value = sum(values.values()) if metric == "precipitation" else sum(values.values()) / len(values)
+                label = "Recorded rainfall" if metric == "precipitation" else f"Mean {metric or 'temperature'}"
+                labels.append(f"{label} {render(value, unit)} across {len(values)} of {(end-start).days+1} days ({source}, {version})")
+        if not labels:
+            return answer(f"{name} · No measurements for that variable and period.", status="missing")
+        return answer(f"{name} · {start:%d %b}–{end:%d %b %Y}\n" + "\n".join(labels))
+
+    data = live_weather(code)
+    metadata = {"retrieved_at": data["retrieved_at"], "freshness": data["freshness"]}
+    if hours and metric == "precipitation" and not start:
+        row = next((item for item in data["rainfall"] if item["horizon_hours"] == hours), None)
+        if not row:
+            return answer(f"{name} · No {hours}-hour rainfall forecast.", status="missing", **metadata)
+        if iso_time(row["window_end_utc"]) <= now:
+            return answer(f"{name} · The {hours}-hour rainfall forecast has expired.", status="expired", **metadata)
+        return answer(f"{name} · {render(row['rainfall_total_mm'], 'mm')} forecast over {hours} hours.",
+                      valid_from=row["window_start_utc"], valid_until=row["window_end_utc"], **metadata)
+    if start:
+        days = {row["date"]: row for row in data.get("daily", [])}
+        wanted = [start + timedelta(days=step) for step in range((end - start).days + 1)]
+        if any(day.isoformat() not in days for day in wanted):
+            return answer(f"{name} · A complete forecast for {start:%d %b}–{end:%d %b %Y} is not available.",
+                          status="missing", **metadata)
+        lines = []
+        for day in wanted:
+            row = days[day.isoformat()]
+            temp = f"{render(row['temperature_min_c'], '°C')} to {render(row['temperature_max_c'], '°C')}"
+            fields = {
+                "precipitation": ("Rainfall", row["precipitation_mm"], "mm"),
+                "humidity": ("Mean humidity", row["humidity_pct"], "%"),
+                "wind": ("Peak hourly wind", row["wind_speed_kmh"], "km/h"),
+            }
+            selected = [fields[metric]] if metric in fields else list(fields.values()) if not metric else []
+            parts = [CONDITIONS.get(row.get("weather_code")), temp] if metric in (None, "temperature") else []
+            parts.append(values_text(selected))
+            if metric == "precipitation" and row["precipitation_mm"] is None:
+                parts.append("Complete rainfall total unavailable")
+            lines.append(f"{day:%A %d %b} · " + " · ".join(part for part in parts if part))
+        return answer(f"{name} · Morocco time\n" + "\n".join(lines),
+                      valid_from=days[start.isoformat()]["start"], valid_until=days[end.isoformat()]["end"], **metadata)
+
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    row = next((item for item in data["hourly"] if iso_time(item["forecast_time_utc"]) >= hour), None)
+    if not row:
+        return answer(f"{name} · The hourly forecast has expired.", status="expired", **metadata)
+    fields = {
+        "temperature": ("Temperature", row["temperature_c"], "°C"),
+        "precipitation": ("Hourly precipitation", row["precipitation_mm"], "mm"),
+        "humidity": ("Humidity", row["relative_humidity_pct"], "%"),
+        "wind": ("Wind", row["wind_speed_kmh"], "km/h"),
+    }
+    selected = [fields[metric]] if metric in fields else list(fields.values())
+    if metric in {None, "wind"} and row.get("wind_direction_deg") is not None:
+        selected.append(("from", row["wind_direction_deg"], "°"))
+    return answer(f"{name} · Forecast for the current hour · {values_text(selected)}",
+                  valid_from=row["forecast_time_utc"], **metadata)
+
+
+def data_answer(intent, location, metric, start, end, hours, text, now):
+    code, name = location["code"], location["name"]
+    if intent == "weather":
+        return summarize_weather(location, metric, start, end, hours, now)
+    if intent == "profile":
+        values = profile_values(code)
+        fields = [metric] if metric in values else ["population", "density", "area", "elevation"]
+        return answer(f"{name} · " + values_text([(PROFILE_FIELDS[k][1], values[k], PROFILE_FIELDS[k][2]) for k in fields]))
+    if intent == "climate":
+        if start:
+            return summarize_weather(location, metric or "temperature", start, end, hours, now)
+        field, label, unit = CLIMATE_FIELDS[metric or "temperature"]
+        product = climatology(code)
+        month = next((month for month in MONTHS if matches(text, month)), None)
+        if month:
+            row = next(item for item in product["data"] if item["month"] == MONTHS[month])
+        else:
+            row = max(product["data"], key=lambda item: item[field])
+            month = next(name for name, index in MONTHS.items() if index == row["month"])
+        return answer(f"{name} · {product['start_year']}–{product['end_year']} · {month.title()} "
+                      f"{'mean' if matches(text, month) else 'was the highest month for mean'} {label} {render(row[field], unit)}.")
+    if intent in HISTORY_PRODUCTS:
+        if start:
+            return answer(f"{name} · This published indicator covers 2001–2025 as a whole.", status="missing")
+        endpoint, default, label = HISTORY_PRODUCTS[intent]
+        product = endpoint()
+        row = next(item for item in product["data"] if item["commune_code"] == code)
+        field = default
+        if intent in {"heat_history", "cold_history"} and matches(text, "events|frequency|how many times"):
+            field, label = default.replace("_days", "_events"), label.replace("days", "events")
+        if intent == "heat_history" and matches(text, "exposure"):
+            return answer(f"{name} · 2001–2025 · {row['potential_person_days_2024']:,.0f} potential person-days of heatwave exposure.")
+        return answer(f"{name} · 2001–2025 · {label + ' ' + render(row[field], '') + ' (provisional)' if intent == 'fwi_history' else render(row[field], label)}.")
+    if intent == "fire_archive":
+        rows = archived_fires(code, start, end)
+        return answer(f"{name} · {len(rows)} archived satellite thermal detections in "
+                      f"{str(start) + ' through ' + str(end) if start else 'the published MODIS archive'}.")
+    if intent == "fire_recent":
+        data = near_real_time_fires()
+        rows = [item for item in data["features"] if item["properties"]["commune_code"] == code]
+        if data.get("freshness") == "stale":
+            return answer(f"{name} · {len(rows)} satellite thermal detections in the last available update.",
+                          retrieved_at=data["retrieved_at"], freshness="stale")
+        return answer(f"{name} · {len(rows)} recent satellite thermal detections.", retrieved_at=data["retrieved_at"], freshness="fresh")
+    if intent == "alerts":
+        rows = hazard_alerts(commune_code=code, status="active", limit=10)["data"]
+        return answer(f"{name} · " + ("\n".join(f"{row['title']} ({row['severity']})" for row in rows) if rows else "No active alerts were reported."))
+    if intent == "flood":
+        return answer(f"{name} · A validated flood prediction has not been published.", status="missing")
+    # Read provisional, versioned research forecasts; the adapters exclude expired artifacts.
+    products = research_forecasts(code)
+    if intent == "fwi_forecast" and products["wildfire"]:
+        product = products["wildfire"]
+        rows = [row for row in product["data"] if not start or start <= date.fromisoformat(row["date"]) <= end]
+        if rows:
+            return answer(f"{name} · Provisional FWI\n" + "\n".join(
+                f"{row['date']} UTC · {row['index']:g} ({row['level']})" for row in rows), retrieved_at=product["retrieved_at"])
+    elif intent in {"heat_forecast", "cold_forecast"} and products["thermal"]:
+        product = products["thermal"]
+        hazard = "heatwave" if intent == "heat_forecast" else "coldwave"
+        available = {date.fromisoformat(row["forecast_date_utc"]) for row in product["data"]}
+        if not start or any(start <= day <= end for day in available):
+            events = [row for row in product["events"] if row["hazard"] == hazard and
+                      (not start or date.fromisoformat(row["start_date_utc"]) <= end and date.fromisoformat(row["end_date_utc"]) >= start)]
+            label = "heatwave" if hazard == "heatwave" else "cold-wave"
+            copy = ", ".join(f"{row['start_date_utc']}–{row['end_date_utc']} UTC" for row in events)
+            return answer(f"{name} · Provisional {label} outlook · " +
+                          (copy if events else "No potential period in the available forecast."), retrieved_at=product["retrieved_at"])
+    status = "expired" if end and end < now.astimezone(MOROCCO).date() else "missing"
+    return answer(f"{name} · " + ("That hazard forecast period has expired." if status == "expired" else
+                                  "No current published forecast covers that hazard and period."), status=status)
 
 
 @router.post("/geoai")
 def map_question(request: MapQuestion):
-    text = normalize(request.question)
+    text = canonical(request.question, normalize)
     if not text:
         return answer("Enter a question about Tangier.", status="needs_question")
-    if is_methodology_question(request.question):
-        matches = search(request.question, top_k=2)
-        if not matches:
-            return answer("No matching explanation was found.", status="unavailable")
-        top = matches[0]
-        return answer(top["text"], references=[{"file": row["source"], "section": row["section"]} for row in matches])
+    now = utc_now()
+    today = now.astimezone(MOROCCO).date()
+    start, end, error = resolve_period(request.question, text, today)
+    if not start and matches(text, "selected period|this period|selected dates"):
+        start, end = request.start_date, request.end_date
+    if error or start and (not end or end < start or (end - start).days > 366 * 30):
+        return answer(error or "Choose a valid period of up to 30 years.", status="needs_period")
     try:
         locations = communes()
-        if request.bounds and text in {"which communes are visible", "what communes are visible"}:
+        codes = names_in(text, locations, normalize)
+        if matches(text, "which communes are visible|what communes are visible"):
             names = visible_communes(request.bounds, locations)
-            return answer("Commune monitoring locations in this view · " + ", ".join(names) if names
-                          else "No commune monitoring locations are in this view.")
-        explicit = [row for row in locations.values() if f" {normalize(row['name'])} " in f" {text} "]
-        if len(explicit) > 1:
-            return answer("Choose one commune for this question.", status="needs_commune")
-        selected = explicit[0] if explicit else locations.get(request.commune_code)
-        if not selected:
-            return answer("Choose a monitored commune or include its name in the question.", status="needs_commune")
-        code, name = selected["code"], selected["name"]
-        heat = bool(re.search(r"\b(heatwave|heat wave|canicule)s?\b", text))
-        cold = bool(re.search(r"\b(coldwave|cold wave)s?\b", text))
-        fire = bool(re.search(r"\b(fwi|wildfire|fire weather)\b", text))
-        historical = any(word in text for word in ("historical", "history", "baseline", "2001"))
-        rainfall = bool(re.search(r"\b(rain|rainfall|precipitation|pluie)\b", text))
-        if text in {"what is this layer", "tell me about this layer"}:
-            if any(layer.startswith("coldwave") for layer in request.layers):
-                return historical_answer("coldwave", code, name)
-            if "heatwave" in request.layers:
-                return historical_answer("heatwave", code, name)
-            if any(layer.startswith("fwi-") for layer in request.layers):
-                return historical_answer("fwi", code, name)
-        if (heat or cold or fire) and historical:
-            return historical_answer("heatwave" if heat else "coldwave" if cold else "fwi", code, name)
-        if rainfall and historical:
-            product = climatology(code)
-            wettest = max(product["data"], key=lambda row: row["precipitation_mean_monthly_mm"])
-            month = date(2000, wettest["month"], 1).strftime("%B")
-            total = wettest["precipitation_mean_monthly_mm"]
-            return answer(f"{name} · {product['start_year']}–{product['end_year']}. "
-                          f"{month} had the highest mean monthly rainfall at {total:.1f} mm.",
-                          product="Monthly climatology")
-        if heat or cold or fire:
-            forecasts = research_forecasts(code)
-            if fire and forecasts["wildfire"]:
-                first = forecasts["wildfire"]["data"][0]
-                return answer(f"{name} · {first['date']} UTC · Provisional FWI {first['index']:g} ({first['level']}).",
-                              retrieved_at=forecasts["wildfire"]["retrieved_at"])
-            if (heat or cold) and forecasts["thermal"]:
-                hazard = "heatwave" if heat else "coldwave"
-                label = "heatwave" if heat else "cold-wave"
-                events = [row for row in forecasts["thermal"]["events"] if row["hazard"] == hazard]
-                if not events:
-                    return answer(f"{name} · No potential {label} period in the current provisional forecast.",
-                                  retrieved_at=forecasts["thermal"]["retrieved_at"])
-                windows = ", ".join(f"{row['start_date_utc']}–{row['end_date_utc']} UTC" for row in events)
-                return answer(f"{name} · Provisional potential {label} periods · {windows}.",
-                              retrieved_at=forecasts["thermal"]["retrieved_at"])
-            return answer(f"No current forecast for that hazard is available for {name}.", status="unavailable")
-        if rainfall or re.search(r"\b(weather|temperature|wind|humidity|forecast)\b", text):
-            if request.start_date or request.end_date:
-                return answer("Ask for the next 24 or 72 hours, or ask about historical averages.", status="needs_period")
-            data = live_weather(code)
-            if rainfall:
-                hours = 72 if re.search(r"\b72\b", text) or "72h" in text else 24
-                row = next(item for item in data["rainfall"] if item["horizon_hours"] == hours)
-                return answer(f"{name} · {row['rainfall_total_mm']:g} mm forecast over {hours} hours.",
-                              valid_from=row["window_start_utc"], valid_until=row["window_end_utc"],
-                              retrieved_at=data["retrieved_at"], freshness=data["freshness"])
-            row = data["hourly"][0]
-            return answer(f"{name} · Forecast temperature {row['temperature_c']:g} °C, humidity "
-                          f"{row['relative_humidity_pct']:g}%, wind {row['wind_speed_kmh']:g} km/h.",
-                          valid_from=row["forecast_time_utc"], retrieved_at=data["retrieved_at"], freshness=data["freshness"])
-    except (HTTPException, OSError, ValueError, KeyError, StopIteration):
-        return answer("The data for that question is unavailable right now.", status="unavailable")
-    return answer("Try asking about weather, 24-hour or 72-hour rainfall, heatwaves, cold waves, or wildfire weather.",
-                  status="unsupported")
+            return answer("Monitored locations in view · " + ", ".join(names) if names else "No monitored locations in the current view.")
+        action = map_request(text, codes, start, end, request.layers)
+        if action:
+            return action
+        if matches(text, "what is this layer|tell me about this layer"):
+            code = request.commune_code
+            if code in locations:
+                for prefix, kind in (("coldwave", "cold_history"), ("heatwave", "heat_history"), ("fwi-", "fwi_history")):
+                    if any(layer.startswith(prefix) for layer in request.layers):
+                        return data_answer(kind, locations[code], None, None, None, None, text, now)
+            return layer_list(request.layers)
+        if matches(text, "layers|overlays") and not matches(text, "methodology|validated|calculated"):
+            return layer_list(request.layers)
+        follow = request.context and (FOLLOW_UP.search(text) or bool(codes) and not matches(text, "compare|versus|vs"))
+        intent, metric = classify(text, request.context if follow or start else None)
+        if intent == "methodology":
+            hits = search(request.question, top_k=2)
+            if not hits:
+                return answer("No matching scientific explanation was found.", status="missing")
+            return answer(hits[0]["text"], references=[{"file": row["source"], "section": row["section"]} for row in hits])
+        compare = matches(text, "compare|comparison|versus|vs|than|difference")
+        if intent == "unsupported" and codes and follow:
+            intent, metric = request.context.intent, request.context.metric
+        if intent in {"unsupported", "communes"} and codes:
+            intent = "profile"
+        if intent == "unsupported" and compare:
+            intent = "profile"
+        if intent == "communes":
+            return answer("Monitored communes · " + ", ".join(item["name"] for item in locations.values()))
+        if intent == "unsupported":
+            return answer("I can help with weather, commune statistics, climate, GIS layers, hazard forecasts and alerts.", status="unsupported")
+        if not codes and (follow or start) and request.context:
+            codes = [code for code in request.context.commune_codes if code in locations]
+        if compare and len(codes) == 1 and request.commune_code in locations and request.commune_code not in codes:
+            codes.insert(0, request.commune_code)
+        if not codes and request.commune_code in locations:
+            codes = [request.commune_code]
+        if not codes or (compare and len(codes) < 2):
+            return answer("Which monitored communes would you like to compare?" if compare else
+                          "Choose a monitored commune or include its name in the question.", status="needs_commune")
+        if len(codes) > 5:
+            return answer("Compare up to five monitored communes at a time.", status="needs_commune")
+        hours = next((h for h in (24, 72) if re.search(rf"\b{h}\s*(?:h\b|hours?\b)", text)), None)
+        if follow and intent == request.context.intent:
+            if not start and not hours:
+                start, end = request.context.start, request.context.end
+            if not hours and not start:
+                hours = request.context.hours
+            if not metric:
+                metric = request.context.metric
+        context = ConversationContext(intent=intent, metric=metric, commune_codes=codes, start=start, end=end, hours=hours)
+        replies = []
+        for code in codes:
+            try:
+                replies.append(data_answer(intent, locations[code], metric, start, end, hours, text, now))
+            except (HTTPException, OSError, ValueError, KeyError, StopIteration):
+                replies.append(answer(f"{locations[code]['name']} · The requested data is temporarily unavailable.", status="unavailable"))
+        if len(replies) == 1:
+            return {**replies[0], "context": context}
+        statuses = {reply["status"] for reply in replies}
+        return answer("\n\n".join(reply["answer"] for reply in replies),
+                      status=next(iter(statuses)) if len(statuses) == 1 else "partial",
+                      freshness="stale" if any(reply.get("freshness") == "stale" for reply in replies) else None,
+                      context=context)
+    except (HTTPException, OSError, ValueError, KeyError):
+        return answer("The data for that question is temporarily unavailable.", status="unavailable")

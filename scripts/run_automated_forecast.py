@@ -21,44 +21,50 @@ execution_id = started.strftime("%Y%m%dT%H%M%S%fZ")
 log_path = LOG_DIR / f"forecast_run_{execution_id}.log"
 status_path = LOG_DIR / f"forecast_run_{execution_id}.json"
 
-steps = [
-    (
+steps = {
+    "weather": (
         "Download hourly forecasts",
         "scripts/download_wildfire_forecasts.py",
         "data/weather/forecasts/open_meteo",
         "forecast_*.csv",
     ),
-    (
-        "Prepare operational FWI inputs",
-        "scripts/prepare_operational_fwi_weather.py",
-        "data/weather/forecasts/fwi_inputs",
-        "fwi_weather_*.csv",
-    ),
-    (
-        "Calculate provisional FWI",
-        "scripts/calculate_operational_wildfire_fwi.py",
-        "data/wildfires/forecasts",
-        "fwi_forecast_*.csv",
-    ),
-    (
-        "Generate forecast GIS",
-        "scripts/create_wildfire_forecast_gis.py",
-        "data/wildfires/gis",
-        "wildfire_forecast_*.gpkg",
-    ),
-    (
+    "rainfall": (
         "Calculate 24h/72h rainfall forecasts",
         "scripts/calculate_rainfall_forecasts.py",
         "data/weather/forecasts/aggregated",
         "rainfall_weather_24h_72h_*.csv",
     ),
-    (
+    "thermal": (
         "Evaluate provisional heatwaves and cold waves",
         "scripts/forecast_thermal_extremes.py",
         "data/weather/forecasts/thermal_extremes",
         "thermal_extremes_*.json",
     ),
-]
+    "fwi_weather": (
+        "Prepare operational FWI inputs",
+        "scripts/prepare_operational_fwi_weather.py",
+        "data/weather/forecasts/fwi_inputs",
+        "fwi_weather_*.csv",
+    ),
+    "fwi": (
+        "Calculate provisional FWI",
+        "scripts/calculate_operational_wildfire_fwi.py",
+        "data/wildfires/forecasts",
+        "fwi_forecast_*.csv",
+    ),
+    "candidates": (
+        "Record provisional fire-weather signals",
+        "scripts/generate_wildfire_alert_candidates.py",
+        "data/wildfires/alerts",
+        "wildfire_alert_candidates_*.json",
+    ),
+    "gis": (
+        "Generate forecast GIS",
+        "scripts/create_wildfire_forecast_gis.py",
+        "data/wildfires/gis",
+        "wildfire_forecast_*.gpkg",
+    ),
+}
 
 completed = []
 outputs = {}
@@ -127,70 +133,19 @@ try:
     log("Public alerts: DISABLED")
     log("Status: PROVISIONAL_RESEARCH")
 
-    paths = []
+    hourly_csv = run_step(1, *steps["weather"])
+    weather_run = hourly_csv.stem.removeprefix("forecast_")
+    rainfall_csv = run_step(2, *steps["rainfall"], env_overrides={
+        "TERRALERT_HOURLY_FORECAST_FILE": str(hourly_csv.resolve()),
+    })
+    if rainfall_csv.name != f"rainfall_weather_24h_72h_{weather_run}.csv":
+        raise RuntimeError("Rainfall output does not match current forecast")
 
-    for index, step in enumerate(steps, 1):
-        environment = {}
-        arguments = ()
-
-        if index == 3:
-            environment["TERRALERT_FWI_WEATHER_FILE"] = str(
-                paths[1].resolve()
-            )
-        elif index == 4:
-            environment["TERRALERT_FWI_FORECAST_FILE"] = str(
-                paths[2].resolve()
-            )
-
-        elif index == 5:
-            environment["TERRALERT_HOURLY_FORECAST_FILE"] = str(
-                paths[0].resolve()
-            )
-        elif index == 6:
-            daily = paths[0].with_name(f"daily_{paths[0].name}")
-            if not daily.is_file():
-                raise RuntimeError("Daily extrema missing from the current weather run")
-            arguments = ("--daily", str(daily.resolve()))
-
-        paths.append(run_step(
-            index, *step, env_overrides=environment, arguments=arguments
-        ))
-
-        # Prevent the FWI calculator and GIS builder
-        # from silently using an earlier run.
-        if index == 2:
-            fwi_input = paths[1]
-            run_id = fwi_input.stem.removeprefix("fwi_weather_")
-
-        if index == 3:
-            expected = f"fwi_forecast_{run_id}.csv"
-            if paths[2].name != expected:
-                raise RuntimeError(
-                    "FWI output does not match current input run"
-                )
-
-        if index == 4:
-            expected = f"wildfire_forecast_{run_id}.gpkg"
-            if paths[3].name != expected:
-                raise RuntimeError(
-                    "GIS output does not match current FWI run"
-                )
-
-    rainfall_csv = paths[4]
-
-    expected_rainfall_name = (
-        "rainfall_weather_24h_72h_"
-        + paths[0].stem.removeprefix("forecast_")
-        + ".csv"
-    )
-
-    if rainfall_csv.name != expected_rainfall_name:
-        raise RuntimeError(
-            "Rainfall output does not match current forecast"
-        )
-
-    weather_run = paths[0].stem.removeprefix("forecast_")
-    if paths[5].name != f"thermal_extremes_{weather_run}.json":
+    daily = hourly_csv.with_name(f"daily_{hourly_csv.name}")
+    if not daily.is_file():
+        raise RuntimeError("Daily extrema missing from the current weather run")
+    thermal_json = run_step(3, *steps["thermal"], arguments=("--daily", str(daily.resolve())))
+    if thermal_json.name != f"thermal_extremes_{weather_run}.json":
         raise RuntimeError("Thermal output does not match the current weather run")
 
     with rainfall_csv.open(
@@ -220,7 +175,23 @@ try:
             "Rainfall forecast validation failed"
         )
 
-    forecast_csv = paths[2]
+    fwi_input = run_step(4, *steps["fwi_weather"])
+    run_id = fwi_input.stem.removeprefix("fwi_weather_")
+    forecast_csv = run_step(5, *steps["fwi"], env_overrides={
+        "TERRALERT_FWI_WEATHER_FILE": str(fwi_input.resolve()),
+    })
+    if forecast_csv.name != f"fwi_forecast_{run_id}.csv":
+        raise RuntimeError("FWI output does not match current input run")
+
+    signals = run_step(6, *steps["candidates"], arguments=("--input", str(forecast_csv.resolve())))
+    if signals.name != f"wildfire_alert_candidates_{run_id}.json":
+        raise RuntimeError("Fire-weather signals do not match the current FWI run")
+
+    gis_file = run_step(7, *steps["gis"], env_overrides={
+        "TERRALERT_FWI_FORECAST_FILE": str(forecast_csv.resolve()),
+    })
+    if gis_file.name != f"wildfire_forecast_{run_id}.gpkg":
+        raise RuntimeError("GIS output does not match current FWI run")
 
     with forecast_csv.open(
         encoding="utf-8", newline=""
@@ -255,7 +226,7 @@ try:
     # Validate the GeoPackage's feature count.
     import sqlite3
 
-    with sqlite3.connect(paths[3]) as conn:
+    with sqlite3.connect(gis_file) as conn:
         table_row = conn.execute("""
             SELECT table_name
             FROM gpkg_contents

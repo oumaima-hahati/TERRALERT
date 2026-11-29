@@ -53,6 +53,15 @@ export function MapWorkspace({ visible, expanded, data, assistantOpen, setAssist
     if (zoom) fitMap(map.current, entry.feature, true);
   }, [setAssistantOpen, setState]);
 
+  useEffect(() => {
+    if (!expanded || !selected || !state.focusCommune) return;
+    const frame = window.requestAnimationFrame(() => {
+      fitMap(map.current, selected.feature, true);
+      setInspectorOpen(true);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [expanded, selected?.feature, state.focusCommune]);
+
   const closeAssistant = useCallback(() => {
     setAssistantOpen(false);
     restoreFocus(assistantTrigger.current);
@@ -117,6 +126,12 @@ export function MapWorkspace({ visible, expanded, data, assistantOpen, setAssist
                 </select>
               </label>
             </div>
+            {state.dateRange.start && <div className="active-map-period">
+              <span>{state.dateRange.start} – {state.dateRange.end}</span>
+              <button className="text-button" type="button" onClick={() => setState(current => ({
+                ...current, dateRange: { start: null, end: null },
+              }))}>Clear dates</button>
+            </div>}
             <LayerStatus label="commune boundaries" result={communes} onRetry={communes.retry} />
             {state.layers.rivers && <LayerStatus label="MERIT reaches" result={rivers} onRetry={rivers.retry} />}
           </div>

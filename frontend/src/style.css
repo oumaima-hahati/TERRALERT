@@ -418,11 +418,12 @@ h3 { font-size: 15px; }
   :root { --header-height: 112px; --gutter: 16px; }
   .header-content { grid-template-columns: 1fr auto; grid-template-rows: 55px 1fr; gap: 0 var(--space-2); }
   .top-nav {
-    grid-column: 1 / -1; grid-row: 2; justify-content: flex-start;
-    overflow: auto; max-width: 100%; padding: 3px 3px var(--space-2);
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-column: 1 / -1; grid-row: 2; gap: 2px;
+    max-width: 100%; padding: 3px 0 var(--space-2);
     border-top: 1px solid var(--color-line);
   }
-  .top-nav a { padding-inline: var(--space-3); flex: none; }
+  .top-nav a { justify-items: center; padding-inline: 2px; text-align: center; line-height: 1.15; white-space: normal; }
 }
 
 @media (max-width: 759px) {
@@ -531,4 +532,90 @@ h3 { font-size: 15px; }
   .monitor-controls { gap: var(--space-3); }
   .monitor-card { padding-block: var(--space-4); }
   .global-geoai .geoai { width: 100%; }
+}
+
+/* Monitoring workspaces */
+.monitor-layout { padding-top: clamp(24px, 4vw, 52px); }
+.monitor-layout h1 { letter-spacing: -.055em; }
+.monitor-layout .monitor-card h2 { font-size: clamp(20px, 2vw, 25px); letter-spacing: -.035em; }
+.monitor-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0 0 var(--space-4); }
+.monitor-tabs button {
+  min-height: 42px; border: 1px solid transparent; border-radius: var(--radius-sm);
+  padding: 0 var(--space-3); background: transparent; color: var(--color-muted); font-weight: 500;
+}
+.monitor-tabs button:hover { color: var(--color-ink); background: var(--color-subtle); }
+.monitor-tabs button[aria-pressed='true'] { background: var(--color-accent-soft); color: var(--color-accent); }
+.monitor-control input {
+  min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-ink); font-size: 14px;
+}
+.comparison-chips, .chart-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.comparison-chips { margin: 0 0 var(--space-4); }
+.comparison-chips .text-button { min-height: 38px; }
+.date-controls { margin-top: var(--space-4); }
+.analytics-chart {
+  min-width: 0; border-radius: var(--radius-lg); padding: clamp(14px, 3vw, 28px);
+  border: 1px solid var(--color-line); background: var(--color-surface);
+}
+.monitor-figure { margin: var(--space-5) 0 var(--space-3); min-width: 0; }
+.echart { width: 100%; height: clamp(255px, 34vw, 420px); }
+.monitor-figure figcaption, .monitor-empty { margin-top: var(--space-3); color: var(--color-muted); font-size: 13px; }
+.chart-skeleton {
+  height: clamp(220px, 32vw, 360px); margin-top: var(--space-4); border-radius: var(--radius);
+  background: linear-gradient(110deg, var(--color-subtle) 25%, var(--color-surface) 50%, var(--color-subtle) 75%);
+  background-size: 240% 100%; animation: pulse-slide 1.35s ease-in-out infinite;
+}
+@keyframes pulse-slide { to { background-position: -155% 0; } }
+.forecast-hero {
+  display: grid; grid-template-columns: 1fr minmax(175px, .6fr); gap: var(--space-5);
+  padding: clamp(16px, 3vw, 34px); margin-bottom: var(--space-6);
+  background: linear-gradient(128deg, var(--color-accent-soft), var(--color-surface) 75%);
+  border: 1px solid var(--color-line); border-radius: var(--radius-lg);
+}
+.forecast-hero h2 { margin-top: var(--space-1); font-size: clamp(26px, 3vw, 44px); line-height: 1.1; }
+.hero-temperature { font: 500 clamp(58px, 8vw, 88px)/1.1 var(--font-display); letter-spacing: -.06em; }
+.forecast-hero-details { align-self: end; color: var(--color-muted); }
+.forecast-hero-details > p:not(.freshness), .weather-condition { display: flex; align-items: center; gap: var(--space-2); }
+.forecast-hero-details svg, .weather-condition svg { width: 18px; height: 18px; flex: none; color: var(--color-accent); }
+.forecast-hero-details > p + p { margin-top: var(--space-2); }
+.daily-outlook {
+  grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
+  gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--color-line);
+}
+.daily-outlook-item { padding: var(--space-2); }
+.daily-outlook-item time, .daily-outlook-item small { color: var(--color-muted); font-size: 12px; }
+.daily-outlook-item .weather-condition { font-size: 12px; margin: var(--space-1) 0; }
+.daily-outlook-item p { display: flex; gap: var(--space-2); font-size: 17px; }
+.compare-freshness { margin-bottom: var(--space-4); }
+.forecast-view .monitor-tabs { margin-top: var(--space-3); }
+.forecast-view .monitor-card .monitor-figure { margin-top: var(--space-2); }
+
+.geoai { display: flex; flex-direction: column; width: min(400px, calc(100% - 2 * var(--map-inset))); }
+.geoai-conversation {
+  overflow-y: auto; overscroll-behavior: contain; min-height: 60px; max-height: min(48dvh, 480px);
+  padding: var(--space-1) var(--space-1) var(--space-2);
+}
+.geoai-turn + .geoai-turn { margin-top: var(--space-4); }
+.geoai-prompt {
+  background: var(--color-accent-soft); color: var(--color-ink); border-radius: 12px 12px 4px 12px;
+  padding: var(--space-2) var(--space-3); margin: 0 0 var(--space-2) auto; width: fit-content; max-width: 93%;
+}
+.geoai-reply { padding: var(--space-1) var(--space-2); overflow-wrap: anywhere; }
+.geoai-answer { margin: 0; }
+.geoai-action { margin: var(--space-2) var(--space-2) 0 0; }
+.active-map-period { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 12px; }
+
+@media (max-width: 759px) {
+  .monitor-tabs { gap: 1px; }
+  .monitor-tabs button { min-height: 38px; padding: 0 var(--space-2); font-size: 12px; }
+  .forecast-hero { gap: var(--space-2); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .daily-outlook { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .echart { height: 278px; }
+  .geoai-conversation { max-height: 40dvh; }
+}
+@media (min-width: 1200px) {
+  .map-workspace-full:has(.geoai) .map-zoom { right: calc(2 * var(--map-inset) + 400px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chart-skeleton { animation: none; background: var(--color-subtle); }
 }

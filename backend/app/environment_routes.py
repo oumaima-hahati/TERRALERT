@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException
 
 from .firms_provider import FIRMS_SOURCE, fetch_firms_csv
 from .historical_layers import COMMUNES_PATH, ROOT, read_rows
-from .weather_products import OPEN_METEO_PARAMS, OPEN_METEO_URL, hourly_records, rainfall_windows
+from .weather_products import OPEN_METEO_PARAMS, OPEN_METEO_URL, hourly_records, morocco_days, rainfall_windows
 
 router = APIRouter(prefix="/api/environment", tags=["Monitoring"])
 DATA_ERRORS = (OSError, ValueError, KeyError, TypeError, sqlite3.Error)
@@ -103,10 +103,23 @@ fires_cache = FeedCache(refresh_for=15, keep_for=90)
 
 
 def open_meteo(location, now):
-    query = urlencode({**OPEN_METEO_PARAMS, "latitude": location["latitude"], "longitude": location["longitude"]})
+    query = urlencode({
+        **OPEN_METEO_PARAMS, "hourly": OPEN_METEO_PARAMS["hourly"] + ",wind_direction_10m,weather_code",
+        "latitude": location["latitude"], "longitude": location["longitude"],
+    })
     with urlopen(f"{OPEN_METEO_URL}?{query}", timeout=8) as response:
         values = json.load(response)
     rows = hourly_records(values, location["name"], now)
+    for field, output, maximum in (("wind_direction_10m", "wind_direction_deg", 360), ("weather_code", "weather_code", 99)):
+        readings = values["hourly"].get(field)
+        if readings is None:
+            continue
+        if len(readings) != len(rows):
+            raise ValueError("Unexpected weather coverage")
+        for row, measurement in zip(rows, readings):
+            if measurement is not None and (not isinstance(measurement, int) or not 0 <= measurement <= maximum):
+                raise ValueError("Invalid weather measurement")
+            row[output] = measurement
     by_time = [(iso_time(row["forecast_time_utc"]), row) for row in rows]
     rainfall = rainfall_windows(location["name"], by_time, now, now.strftime("%Y%m%dT%H%M%SZ"))
     current_hour = now.replace(minute=0, second=0, microsecond=0)
@@ -117,6 +130,7 @@ def open_meteo(location, now):
         "retrieved_at": now.isoformat(),
         "source": "Open-Meteo",
         "hourly": forecast,
+        "daily": morocco_days(by_time),
         "rainfall": rainfall,
     }
 
@@ -312,3 +326,28 @@ def pipeline_health():
         return {"status": status, "finished_at": finish.isoformat()}
     except DATA_ERRORS:
         raise HTTPException(503, detail="Forecast update status unavailable") from None
+
+
+@router.get("/alert-candidates")
+def alert_candidates():
+    """Surface team-generated research candidates separately from issued alerts."""
+    try:
+        product = newest_json("data/wildfires/alerts/wildfire_alert_candidates_*.json")
+        if not product:
+            return {"status": "missing", "data": []}
+        meta = product["metadata"]
+        issued = iso_time(meta["generated_at_utc"])
+        now = utc_now()
+        if meta["status"] != "RESEARCH_ONLY_NOT_ISSUED":
+            raise ValueError("Invalid alert candidate status")
+        if not now - timedelta(days=2) <= issued <= now:
+            return {"status": "expired", "data": []}
+        locations = {item["name"] for item in communes().values()}
+        rows = [row for row in product["candidates"] if row["commune"] in locations
+                and row["forecast_run"] == meta["forecast_run"] and row["status"] == meta["status"]
+                and date.fromisoformat(row["forecast_date"]) >= now.date()]
+        return {"status": "current", "generated_at": issued.isoformat(), "data": [
+            {key: row[key] for key in ("commune", "forecast_date", "danger_level", "fwi")} for row in rows
+        ]}
+    except DATA_ERRORS:
+        raise HTTPException(503, detail="Forecast signals unavailable") from None

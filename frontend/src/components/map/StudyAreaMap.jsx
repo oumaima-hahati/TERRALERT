@@ -93,7 +93,9 @@ function bindRiver(feature, layer) {
   });
 }
 
-function ObservationOverlay({ layer, feed, opacity }) {
+const localDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca', dateStyle: 'short' });
+
+function ObservationOverlay({ layer, feed, opacity, range }) {
   const { load, color, attribution, symbol } = vectors[layer.vector];
   const [result, setResult] = useState(null);
   useEffect(() => {
@@ -103,11 +105,20 @@ function ObservationOverlay({ layer, feed, opacity }) {
       .catch(() => { if (active) setResult({ error: true }); });
     return () => { active = false; };
   }, [load]);
-  const data = result?.data ?? feed;
+  const original = result?.data ?? feed;
+  const data = useMemo(() => {
+    if (!original || !range.start || !['firms', 'fire-archive'].includes(layer.vector)) return original;
+    return { ...original, features: original.features.filter(feature => {
+      const stamp = new Date(feature.properties.detected_at);
+      if (!Number.isFinite(stamp.valueOf())) return false;
+      const day = localDay.format(stamp);
+      return range.start <= day && day <= range.end;
+    }) };
+  }, [original, range.start, range.end, layer.vector]);
   if (result?.error) return <div className="basemap-error" role="status">Could not load {layer.label.toLowerCase()}.</div>;
   if (!data) return null;
   const line = symbol === 'line';
-  return <GeoJSON key={data.retrieved_at} data={data} attribution={attribution}
+  return <GeoJSON key={[data.retrieved_at, range.start, range.end].join(':')} data={data} attribution={attribution}
     pointToLayer={(_, latlng) => circleMarker(latlng, { pane: 'observations', radius: 4, fillColor: color })}
     style={{ color, weight: line ? 2 : 1, opacity, fillOpacity: line ? 0 : opacity * .8, dashArray: line ? '5 4' : undefined }}
     onEachFeature={(feature, path) => path.bindPopup(() => overlayPopup(layer.vector, feature.properties))} />;
@@ -169,7 +180,7 @@ export function StudyAreaMap({ datasets, entries, visible, basemap, metric, acti
       </Pane>
       <Pane name="observations" className="map-observations-pane" style={{ zIndex: 415 }}>
         {activeLayers.filter(layer => layer.vector).map(layer => (
-          <ObservationOverlay key={layer.id} layer={layer} feed={datasets[layer.dataset]?.data}
+          <ObservationOverlay key={layer.id} layer={layer} feed={datasets[layer.dataset]?.data} range={state.dateRange}
             opacity={(state.opacity[layer.id] ?? 100) / 100} />
         ))}
       </Pane>

@@ -63,7 +63,13 @@ export const endpoints = {
   liveFires: '/environment/fires',
   hazardForecasts: '/environment/hazard-forecasts',
   pipeline: '/environment/pipeline',
+  alertCandidates: '/environment/alert-candidates',
   geoAi: '/environment/geoai',
+  analytics: {
+    climate: '/environment/analytics/climate', observations: '/environment/analytics/observations',
+    indicators: '/environment/analytics/indicators', detections: '/environment/analytics/detections',
+    anomalies: '/environment/analytics/anomalies',
+  },
 };
 
 export function readRecords(payload) {

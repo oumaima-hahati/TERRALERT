@@ -79,6 +79,12 @@ const api = {
     data: [{ month: 1, precipitation_mean_monthly_mm: 109.1, temperature_mean_c: 13.2 },
       { month: 2, precipitation_mean_monthly_mm: 89.2, temperature_mean_c: 15.7 }],
   },
+  '/api/environment/analytics/climate': { start_year: 2001, end_year: 2025, data: [
+    { code, name: 'Gueznaia', data: [{ month: 1, precipitation_mean_monthly_mm: 109.1, temperature_mean_c: 13.2 },
+      { month: 2, precipitation_mean_monthly_mm: 89.2, temperature_mean_c: 15.7 }] },
+    { code: 'MA-01-511-0106', name: 'Souani', data: [{ month: 1, precipitation_mean_monthly_mm: 90.1, temperature_mean_c: 13.8 }] },
+  ] },
+  '/api/environment/analytics/observations': { data: [] },
   '/api/environment/hazard-forecasts': { thermal: null, wildfire: null },
   '/api/environment/pipeline': { status: 'stale', finished_at: '2026-11-27T06:00:00Z' },
   '/api/alerts': { data: [] },
@@ -128,8 +134,11 @@ test('uses the Tangier scope and preserves map selection and theme across routes
   const geoAi = page.getByRole('complementary', { name: 'GeoAI' });
   await page.locator('.header-actions').getByRole('button', { name: 'Open GeoAI' }).click();
   await expect(geoAi.getByText('Tangier — 11 monitored communes', { exact: true })).toBeVisible();
+  await page.route('**/api/environment/geoai', route => route.fulfill({
+    json: { status: 'ok', answer: 'Gueznaia · Clipped MERIT network 15.34 km.' },
+  }));
   await geoAi.getByRole('button', { name: 'MERIT drainage' }).click();
-  await expect(geoAi.getByText('15.34 km', { exact: true })).toBeVisible();
+  await expect(geoAi.getByText(/15.34 km/)).toBeVisible();
   await expect(geoAi.getByText('Source · Final commune indicators · Gueznaia')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(geoAi).toBeHidden();
@@ -328,14 +337,17 @@ test('uses the five monitoring views and keeps GeoAI on the current page', async
 
   await nav.getByRole('link', { name: 'Analytics' }).click();
   const chart = page.getByRole('figure', { name: 'Monthly rainfall' });
-  await expect(chart.getByRole('button', { name: 'Feb, Gueznaia 89.2 mm' })).toBeVisible();
+  await expect(chart.locator('canvas').first()).toBeVisible();
   await page.getByRole('combobox', { name: 'Compare with' }).selectOption('MA-01-511-0106');
-  await expect(chart.getByRole('button', { name: 'Feb, Gueznaia 89.2 mm, Souani 89.2 mm' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Souani' })).toBeVisible();
   await page.getByRole('combobox', { name: 'Measure' }).selectOption('temperature_mean_c');
   await expect(page.getByRole('figure', { name: 'Monthly temperature' })).toBeVisible();
 
   await nav.getByRole('link', { name: 'Forecasts' }).click();
   await expect(page.getByRole('heading', { name: 'Next 72 hours' })).toBeVisible();
+  await expect(page.getByRole('figure', { name: 'Hourly temperature' })).toBeVisible();
+  await page.getByRole('button', { name: 'Humidity', exact: true }).click();
+  await expect(page.getByRole('figure', { name: 'Hourly humidity' })).toBeVisible();
   await expect(page.getByText('7.8 mm')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Heatwaves and cold waves' })).toBeVisible();
 
@@ -355,4 +367,35 @@ test('uses the five monitoring views and keeps GeoAI on the current page', async
   await expect(page.getByText('No active alerts were reported.')).toBeVisible();
   await expect(page.getByText(/Delayed update/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+});
+
+test('carries GeoAI follow-up context and applies validated map actions', async ({ page }) => {
+  await page.goto('/#/forecasts');
+  let turn = 0;
+  const context = { intent: 'weather', commune_codes: [code], start: '2026-11-30', end: '2026-11-30' };
+  await page.route('**/api/environment/geoai', route => {
+    const payload = route.request().postDataJSON();
+    if (++turn === 1) {
+      expect(payload.question).toBe('How is the weather tmrw?');
+      return route.fulfill({ json: { answer: 'Gueznaia · Tomorrow · 18 °C.', status: 'ok', context } });
+    }
+    if (turn === 2) {
+      expect(payload.context).toEqual(context);
+      return route.fulfill({ json: { answer: 'Gueznaia · Tomorrow · 68 % humidity.', status: 'ok', context } });
+    }
+    return route.fulfill({ json: { answer: 'Terrain is available in Explore Map.',
+      actions: [{ type: 'show_layer', layer_id: 'dem' }] } });
+  });
+  await page.getByRole('button', { name: 'Open GeoAI' }).click();
+  const panel = page.getByRole('complementary', { name: 'GeoAI' });
+  await panel.getByRole('button', { name: 'How is the weather tmrw?' }).click();
+  await expect(panel.getByText(/Tomorrow · 18 °C/)).toBeVisible();
+  await panel.getByRole('textbox', { name: 'Ask GeoAI' }).fill('And humidity?');
+  await panel.getByRole('button', { name: 'Send question' }).click();
+  await expect(panel.getByText(/68 % humidity/)).toBeVisible();
+  await panel.getByRole('textbox', { name: 'Ask GeoAI' }).fill('Show terrain');
+  await panel.getByRole('button', { name: 'Send question' }).click();
+  await panel.getByRole('button', { name: 'Show layer' }).click();
+  await expect(page).toHaveURL(/#\/explore-map$/);
+  await expect(page.getByAltText('Elevation raster')).toBeAttached();
 });

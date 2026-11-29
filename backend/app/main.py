@@ -170,3 +170,5 @@ app.include_router(historical_layers_router)
 
 app.include_router(environment_router)
 app.include_router(geoai_router)
+from .analytics_routes import router as analytics_router
+app.include_router(analytics_router)

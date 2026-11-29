@@ -14,9 +14,10 @@ const initialState = {
 
 export function MapStateProvider({ children }) {
   const [state, setState] = useState(initialState);
+  const [conversation, setConversation] = useState([]);
 
   return (
-    <MapStateContext.Provider value={{ state, setState }}>
+    <MapStateContext.Provider value={{ state, setState, conversation, setConversation }}>
       {children}
     </MapStateContext.Provider>
   );
