@@ -217,7 +217,8 @@ export function Analytics({ entries, code, onChange }) {
     setState(current => ({ ...current, dateRange: { start: from, end: to } }));
   }
 
-  return <m.div variants={stage} className="analytics-view">
+  return <m.div variants={stage} className="analytics-view" data-chart-action={state.chartActionToken}
+    data-chart-pending={Boolean(state.chartTarget) || !['ready', 'empty'].includes(result.status)}>
     <m.div variants={rise} className="monitor-tabs" aria-label="Analytics view">
       {Object.entries(modes).map(([key, name]) => <button type="button" key={key} aria-pressed={mode === key} onClick={() => chooseMode(key)}>{name}</button>)}
     </m.div>

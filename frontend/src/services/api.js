@@ -72,6 +72,7 @@ export const endpoints = {
   mapSummary: '/environment/analytics/map-summary',
   alertCandidates: '/environment/alert-candidates',
   geoAi: '/environment/geoai',
+  geoAiStatus: '/environment/status',
   analytics: {
     climate: '/environment/analytics/climate', observations: '/environment/analytics/observations',
     indicators: '/environment/analytics/indicators', detections: '/environment/analytics/detections',

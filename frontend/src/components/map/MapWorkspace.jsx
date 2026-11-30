@@ -22,6 +22,7 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
   const { communes, rivers } = datasets;
   const map = useRef(null);
   const handledFocus = useRef(0);
+  const [completedFocus, setCompletedFocus] = useState(null);
   const reduced = useReducedMotion();
   const [layersOpen, setLayersOpen] = useState(() => !window.matchMedia(compact).matches);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -61,16 +62,24 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
 
   useEffect(() => {
     if (!expanded || !selected || !state.focusCommune || handledFocus.current === state.focusCommune) return;
+    const completeFocus = () => setCompletedFocus(state.focusToken);
+    let currentMap;
     const frame = window.requestAnimationFrame(() => {
-      if (!map.current) return;
+      currentMap = map.current;
+      if (!currentMap) return;
       handledFocus.current = state.focusCommune;
-      map.current.invalidateSize({ pan: false });
-      fitMap(map.current, selected.feature, true, !reduced);
+      currentMap.stop();
+      currentMap.invalidateSize({ pan: false });
+      currentMap.once('moveend', completeFocus);
+      fitMap(currentMap, selected.feature, true, !reduced);
       setInspectorOpen(true);
       if (window.matchMedia(compact).matches) setLayersOpen(false);
     });
-    return () => window.cancelAnimationFrame(frame);
-  }, [expanded, selected?.feature, state.focusCommune, reduced]);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      currentMap?.off('moveend', completeFocus);
+    };
+  }, [expanded, selected?.feature, state.focusCommune, state.focusToken, reduced]);
 
   const closeAssistant = useCallback(() => {
     setAssistantOpen(false);
@@ -101,7 +110,7 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
 
   return (
     <section className={'map-workspace ' + (expanded ? 'map-workspace-full' : 'map-workspace-preview')}
-      data-layers-open={showLayers}
+      data-layers-open={showLayers} data-completed-focus={completedFocus}
       style={{
         '--opacity-commune': (state.opacity.communes ?? 100) / 100,
         '--opacity-rivers': (state.opacity.rivers ?? 100) / 100,

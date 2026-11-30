@@ -422,3 +422,36 @@ test('renders Markdown lists and tables, and rejects legacy GeoAI replies', asyn
   await expect(assistant.getByRole('listitem')).toContainText('Verified commune');
   await expect(assistant.getByRole('cell', { name: '567,326' })).toBeVisible();
 });
+
+test('applies the full GeoAI batch and blocks partially invalid actions', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/environment/status', route => route.fulfill({ json: {
+    contract, state: 'active', model: 'qwen2.5:1.5b',
+  } }));
+  await page.route('**/api/environment/geoai', route => {
+    const payload = route.request().postDataJSON();
+    if (++calls === 1) return route.fulfill({ json: { contract, status: 'ok', answer: 'Opening map.', actions: [
+      { type: 'show_layer', layer_id: 'dem' }, { type: 'show_layer', layer_id: 'unknown' },
+    ] } });
+    expect(payload.context).toBeNull();
+    return route.fulfill({ json: { contract, status: 'ok', answer: 'Opening map.', actions: [
+      { type: 'select_commune', commune_code: code }, { type: 'hide_layer', layer_id: 'rivers' },
+      { type: 'show_layer', layer_id: 'dem' }, { type: 'show_layer', layer_id: 'rivers' },
+    ] } });
+  });
+  await page.goto('/#/forecasts');
+  await page.getByRole('button', { name: 'Open GeoAI' }).click();
+  const panel = page.getByRole('complementary', { name: 'GeoAI' });
+  await expect(panel.getByText('Model active', { exact: true })).toBeVisible();
+  await panel.getByRole('textbox', { name: 'Ask GeoAI' }).fill('Show both layers');
+  await panel.getByRole('button', { name: 'Send question' }).click();
+  await expect(panel.getByText('The requested view changes could not be validated.')).toBeVisible();
+  await expect(page).toHaveURL(/#\/forecasts$/);
+  await panel.getByRole('button', { name: 'New GeoAI conversation' }).click();
+  await panel.getByRole('textbox', { name: 'Ask GeoAI' }).fill('Apply the verified batch');
+  await panel.getByRole('button', { name: 'Send question' }).click();
+  await expect(page).toHaveURL(/#\/explore-map$/);
+  await expect(page.getByRole('complementary', { name: 'Gueznaia' })).toBeVisible();
+  await expect(page.getByAltText('Elevation raster')).toBeAttached();
+  await expect(page.locator('.map-river-pane path')).toHaveCount(1);
+});

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useRef, useState } from 'react';
 
 const MapStateContext = createContext(null);
 
@@ -16,9 +16,11 @@ const initialState = {
 export function MapStateProvider({ children }) {
   const [state, setState] = useState(initialState);
   const [conversation, setConversation] = useState([]);
+  const [conversationContext, setConversationContext] = useState(null);
+  const geoAiRequest = useRef(null);
 
   return (
-    <MapStateContext.Provider value={{ state, setState, conversation, setConversation }}>
+    <MapStateContext.Provider value={{ state, setState, conversation, setConversation, conversationContext, setConversationContext, geoAiRequest }}>
       {children}
     </MapStateContext.Provider>
   );

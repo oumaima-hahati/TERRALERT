@@ -4,11 +4,14 @@ import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useMapState } from '../../context/MapState';
+import { useApiQuery } from '../../hooks/useApiQuery';
 import { layerById, mapLayers } from '../../data/mapLayers';
 import { studyArea } from '../../data/studyArea';
 import { ApiError, endpoints, readGeoAiReply, request } from '../../services/api';
 import { IconButton } from '../common/IconButton';
 import { panel, quietPanel, rise } from '../motion/transitions';
+
+let requestSequence = 0;
 
 const clock = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Casablanca',
@@ -52,7 +55,8 @@ const chartMeasures = {
 export function validateMapActions(actions, communes) {
   if (!Array.isArray(actions)) return [];
   const codes = new Set(communes.map(entry => entry.code));
-  return actions.slice(0, 3).flatMap(action => {
+  if (actions.length > 8) return [];
+  const approved = actions.flatMap(action => {
     if (action?.type === 'select_commune' && codes.has(action.commune_code)) {
       return [{ type: action.type, code: action.commune_code }];
     }
@@ -70,14 +74,42 @@ export function validateMapActions(actions, communes) {
     }
     return [];
   });
+  return approved.length === actions.length ? approved : [];
 }
 
-function runActions(actions, initial) {
+function actionView(action) {
+  return action.type === 'show_chart' || action.view === 'analytics' ? 'analytics' : 'explore-map';
+}
+
+function actionBatches(actions) {
+  const batches = [];
+  for (const action of actions) {
+    const view = actionView(action);
+    const last = batches.at(-1);
+    const replacesView = ['select_commune', 'show_chart'].includes(action.type) &&
+      last?.actions.some(item => item.type === action.type);
+    if (last?.view === view && !replacesView) last.actions.push(action);
+    else batches.push({ view, actions: [action] });
+  }
+  return batches;
+}
+
+async function waitForView(selector, signal) {
+  const expires = performance.now() + 5500;
+  while (!signal.aborted && performance.now() < expires) {
+    if (document.querySelector(selector)) return true;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  return false;
+}
+
+function runActions(actions, initial, token) {
   const next = { ...initial, layers: { ...initial.layers } };
   for (const action of actions) {
     if (action.type === 'select_commune') {
       next.selectedCommuneCode = action.code;
       next.focusCommune = (next.focusCommune ?? 0) + 1;
+      next.focusToken = token;
     } else if (action.type === 'hide_layer') {
       delete next.layers[action.layer.id];
     } else if (action.type === 'show_layer') {
@@ -89,8 +121,10 @@ function runActions(actions, initial) {
     } else if (action.type === 'show_chart') {
       next.selectedCommuneCode = action.code;
       next.chartTarget = { product: action.product, measure: action.measure };
+      next.chartActionToken = token;
     } else {
       next.dateRange = { start: action.start, end: action.end };
+      if (action.view === 'analytics') next.chartActionToken = token;
     }
   }
   return next;
@@ -100,9 +134,21 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
   const [question, setQuestion] = useState('');
   const scroll = useRef(null);
   const reduced = useReducedMotion();
-  const { state, setState, conversation, setConversation } = useMapState();
+  const { state, setState, conversation, setConversation, conversationContext, setConversationContext, geoAiRequest } = useMapState();
   const pending = conversation.at(-1)?.loading;
-  const lastContext = conversation.findLast(item => item.response?.context)?.response.context;
+  const status = useApiQuery(endpoints.geoAiStatus, { pollMs: 15_000 });
+  const provider = status.data?.state ?? (status.status === 'error' ? 'unavailable' : 'fallback');
+  const reference = conversationContext?.referenced_communes;
+  const discussed = reference?.length === 1 && entries.find(item => item.code === reference[0] && item.code !== entry?.code);
+  const providerLabel = { active: 'Model active', unavailable: 'Model unavailable · fallback active', fallback: 'Fallback mode' };
+
+  function resetConversation() {
+    geoAiRequest.current?.abort();
+    geoAiRequest.current = null;
+    setConversationContext(null);
+    setConversation([]);
+    setQuestion('');
+  }
 
   const revealLatest = useCallback(() => {
     const target = scroll.current;
@@ -112,28 +158,50 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
   useEffect(() => { revealLatest(); }, [conversation, revealLatest]);
 
   async function ask(prompt) {
-    if (!prompt || pending) return;
-    const id = Date.now();
+    if (!prompt || geoAiRequest.current) return;
+    const controller = new AbortController();
+    geoAiRequest.current = controller;
+    const id = String(++requestSequence);
     setQuestion('');
     setConversation(current => [...current.slice(-19), { id, prompt, loading: true }]);
     const resolve = response => setConversation(current => current.map(turn =>
       turn.id === id ? { ...turn, loading: false, response } : turn));
     try {
-      const response = readGeoAiReply(await request(endpoints.geoAi, { body: {
+      const response = readGeoAiReply(await request(endpoints.geoAi, { signal: controller.signal, body: {
         question: prompt, commune_code: entry?.code ?? state.selectedCommuneCode,
+        selected_commune_code: state.selectedCommuneCode,
         layers: activeLayers.map(layer => layer.id), bounds: state.bounds,
-        start_date: state.dateRange.start, end_date: state.dateRange.end, context: lastContext, chart: state.chart,
+        start_date: state.dateRange.start, end_date: state.dateRange.end, context: conversationContext, chart: state.chart,
       } }));
+      if (controller.signal.aborted) return;
       const actions = response.status === 'ok' ? validateMapActions(response.actions, entries) : [];
-      resolve({ ...response, mapUpdated: actions.length > 0 });
-      if (actions.length) {
-        setState(current => runActions(actions, current));
-        onClose();
-        const analytics = actions.some(action => action.type === 'show_chart' || action.view === 'analytics');
-        window.location.hash = analytics ? '/analytics' : '/explore-map';
+      setConversationContext(response.context ?? conversationContext);
+      if (response.actions?.length && response.status === 'ok' && !actions.length) {
+        resolve({ ...response, answer: 'The requested view changes could not be validated.' });
+        return;
+      }
+      const batches = actionBatches(actions);
+      for (const [index, batch] of batches.entries()) {
+        if (controller.signal.aborted) return;
+        const token = id + '-' + index;
+        setState(current => runActions(batch.actions, current, token));
+        window.location.hash = '/' + batch.view;
+        const focus = batch.actions.some(action => action.type === 'select_commune');
+        const selector = batch.view === 'analytics' ? `#main-content .analytics-view[data-chart-action="${token}"][data-chart-pending="false"]`
+          : focus ? `.map-workspace-full[data-completed-focus="${token}"]` : '.map-workspace-full';
+        if (!await waitForView(selector, controller.signal)) {
+          if (!controller.signal.aborted) resolve({ ...response, answer: 'I requested the view changes, but could not confirm that every view finished updating.' });
+          return;
+        }
+      }
+      if (!controller.signal.aborted) {
+        resolve({ ...response, mapUpdated: actions.length > 0 });
+        if (actions.length) onClose();
       }
     } catch (error) {
-      resolve({ answer: error instanceof ApiError ? error.message : 'GeoAI is temporarily unavailable.' });
+      if (!controller.signal.aborted) resolve({ answer: error instanceof ApiError ? error.message : 'GeoAI is temporarily unavailable.' });
+    } finally {
+      if (geoAiRequest.current === controller) geoAiRequest.current = null;
     }
   }
 
@@ -142,14 +210,16 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
     <div className="panel-heading">
       <h2 id="geoai-title"><Sparkles size={20} aria-hidden="true" /> GeoAI</h2>
       <div className="geoai-heading-actions">
-        <IconButton icon={RotateCcw} label="New GeoAI conversation" disabled={pending || !conversation.length}
-          onClick={() => { setConversation([]); setQuestion(''); }} />
+        <IconButton icon={RotateCcw} label="New GeoAI conversation" disabled={!conversation.length}
+          onClick={resetConversation} />
         <IconButton icon={X} label="Close GeoAI" onClick={onClose} />
       </div>
     </div>
     <p className="scope-line">{studyArea.label}</p>
+    <p className="muted geoai-provider" role="status" title={status.data?.model}>{status.status === 'loading' ? 'Checking model…' : providerLabel[provider]}</p>
     <div className="context-chips" aria-label="Map context">
       <span><MapPin size={14} aria-hidden="true" />{entry?.name ?? 'Select or name a commune'}</span>
+      {discussed && <span>Discussing {discussed.name}</span>}
       {state.dateRange.start && <span>{state.dateRange.start}–{state.dateRange.end}</span>}
     </div>
     <div className="geoai-conversation" ref={scroll} role="log" aria-label="Conversation">
