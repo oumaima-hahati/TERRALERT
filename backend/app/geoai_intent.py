@@ -10,7 +10,9 @@ ALIASES = {
     "wether": "weather", "meteo": "weather", "temp": "temperature", "temps": "temperature",
     "precip": "precipitation", "pluie": "rainfall", "humidite": "humidity",
     "vent": "wind", "pop": "population", "habitants": "population",
-    "canicule": "heatwave", "incendie": "wildfire", "inondation": "flood",
+    "canicule": "heatwave", "canicules": "heatwaves", "vague de chaleur": "heatwave", "vagues de chaleur": "heatwaves",
+    "vague de froid": "cold wave", "vagues de froid": "cold waves", "historique": "historical", "exposition": "exposure",
+    "incendie": "wildfire", "inondation": "flood",
     "comparez": "compare", "par rapport": "versus", "hjar enhal": "hjar ennhal",
     "gzenaya": "gueznaia", "guezneyya": "gueznaia", "tanger medina": "medina",
 }
@@ -101,10 +103,11 @@ def classify(text, inherited=None):
         return "alerts", None
     if matches(text, "flood|floods|flooding|susceptibility"):
         return "flood", None
-    if matches(text, "heat ?waves?|heatwave"):
+    if matches(text, "heat ?waves?"):
         return ("heat_history" if history or matches(text, "frequency|duration|exposure") else "heat_forecast"), None
-    if matches(text, "cold ?waves?|coldwave"):
-        return ("cold_history" if history or matches(text, "frequency|duration") else "cold_forecast"), None
+    if matches(text, "cold ?waves?"):
+        return ("cold_history" if history or matches(text, "frequency|duration|elevation|altitude|terrain|dem coverage")
+                else "cold_forecast"), None
     if matches(text, "wildfire|wildfires|fwi|fire weather|fires?|thermal detections"):
         if matches(text, "fwi|fire weather"):
             return ("fwi_history" if history else "fwi_forecast"), None

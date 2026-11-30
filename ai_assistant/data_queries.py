@@ -3,20 +3,26 @@
 
 import csv
 import json
+import os
 import re
+import sqlite3
 import sys
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if not __package__:
+    sys.path.insert(0, str(ROOT))
+
+from backend.app.historical_products import COMMUNES_PATH, coldwave_indicators, heatwave_exposure, read_rows
+from backend.app.scientific_publication import forecast_file
 
 DATASETS = {
     "rainfall": "data/weather/forecasts/aggregated/rainfall_weather_24h_72h_*.csv",
     "wildfire": "data/wildfires/forecasts/fwi_forecast_*.csv",
-    "heatwave": "data/heatwaves/processed/heatwave_population_exposure_summary.csv",
-    "coldwave": "data/coldwaves/processed/coldwave_elevation_summary.csv",
 }
+HISTORICAL_READERS = {"heatwave": heatwave_exposure, "coldwave": coldwave_indicators}
 
 
 def normalize(value):
@@ -27,14 +33,23 @@ def normalize(value):
     return re.sub(r"[^a-z0-9]+", " ", value).strip()
 
 
-def latest_data(pattern):
-    files = sorted(ROOT.glob(pattern))
-    if not files:
-        raise FileNotFoundError(f"Dataset unavailable: {pattern}")
+def local_product(kind):
+    if kind in HISTORICAL_READERS:
+        product = HISTORICAL_READERS[kind]()
+        names = {row["iso"]: row["nom_fr"]
+                 for row in read_rows(COMMUNES_PATH, "SELECT ISO AS iso, nom_fr FROM communes_26191")}
+        return ROOT / product["metadata"]["source"], [
+            {**row, "commune": names[row["commune_code"]]} for row in product["data"]
+        ]
 
-    path = files[-1]
-
-    with path.open(encoding="utf-8", newline="") as file:
+    report = ROOT / "logs/forecast/published.json"
+    if report.is_file() or os.getenv("TERRALERT_REQUIRE_PUBLICATION") == "1":
+        path = forecast_file(report, {"rainfall": "rainfall", "wildfire": "fwi"}[kind])
+    else:
+        path = max(ROOT.glob(DATASETS[kind]), default=None)
+    if path is None:
+        raise FileNotFoundError(f"Dataset unavailable: {kind}")
+    with path.open(encoding="utf-8-sig", newline="") as file:
         rows = list(csv.DictReader(file))
 
     if not rows:
@@ -101,7 +116,7 @@ def query(question):
             )
         }
 
-    source, rows = latest_data(DATASETS[kind])
+    source, rows = local_product(kind)
     commune = identify_commune(question, rows)
 
     if commune is None:
@@ -255,7 +270,7 @@ if __name__ == "__main__":
 
     try:
         result = query(question)
-    except (FileNotFoundError, ValueError, KeyError) as exc:
+    except (OSError, sqlite3.Error, ValueError, KeyError) as exc:
         result = {
             "status": "DATA_ERROR",
             "answer": str(exc)

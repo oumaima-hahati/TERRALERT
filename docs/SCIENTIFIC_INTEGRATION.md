@@ -82,6 +82,24 @@ research-only status. FIRMS runs when a server-side `FIRMS_MAP_KEY` is available
 See `deploy/systemd/terralert-forecast.service` for the optional schedule.
 Install the unit only on the intended worker host and adjust its checkout path.
 
+## Rainfall forecast totals
+
+The 24-hour and 72-hour rainfall totals sum Open-Meteo hourly
+precipitation amounts in millimetres. A window starts at the first
+whole UTC hour after retrieval. Every required hour must be present.
+Published results include the retrieval timestamp and window bounds.
+Forecast rainfall describes precipitation. Flood probability requires
+a separate validated flood product.
+
+## FIRMS detection confidence
+
+NASA FIRMS VIIRS satellite confidence is shown as Low, Nominal, or High.
+These categories describe the upstream thermal detection; unknown
+confidence remains unavailable. The live map keeps detections acquired
+within the past 24 hours and located inside a monitored commune.
+Fire radiative power is reported in megawatts when provided. A satellite
+detection does not establish a confirmed wildfire or an issued warning.
+
 ## PostGIS ingestion
 
 The importer stages all rows in one transaction and uses the existing unique

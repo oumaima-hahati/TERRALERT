@@ -2,7 +2,9 @@
 
 ## Status
 
-Standalone research prototype.
+The dashboard uses GeoAI at `/api/environment/geoai`. This directory
+provides its shared scientific retrieval and the original standalone
+compatibility interface. Run the standalone server for research and QA.
 
 The assistant currently combines:
 - Scientific document retrieval
@@ -10,8 +12,8 @@ The assistant currently combines:
 - A standalone FastAPI endpoint
 - An optional local LLM adapter
 
-Actual LLM inference has not yet been tested.
-The default mode is retrieval-only.
+The prototype's default mode is retrieval-only. The dashboard configures
+its provider separately through the existing GeoAI settings.
 
 ## Supported questions
 
@@ -66,10 +68,15 @@ the main TERRALERT FastAPI backend.
 
 From the project root:
 
+    backend/.venv/bin/python -m pip install -r backend/requirements-test.txt
     backend/.venv/bin/python -m unittest discover \
       -s ai_assistant/tests -p 'test_*.py' -v
 
-Latest result: 9/9 tests passed.
+The forecast tests use existing rainfall and FWI artifacts from the
+scientific worker. When a publication manifest is present, the
+compatibility interface verifies its checksums and reads that run.
+The historical thermal tests read the approved commune GeoPackages used
+by the main dashboard.
 
 ## Optional LLM
 
@@ -97,8 +104,6 @@ for public environmental warnings.
 - The assistant does not perform arbitrary spatial SQL.
 - No independent verification of LLM-generated text.
 - No public emergency alerts are generated.
-- React integration remains pending.
-- PostGIS integration remains pending.
 
 ## Dependencies
 
@@ -111,8 +116,7 @@ virtual environment's testing dependencies.
 
 ## Integration
 
-The standalone API can later be integrated into
-TERRALERT's existing backend and React interface.
-
-Coordinate changes to the main FastAPI application
-and frontend with the responsible teammate.
+The dashboard owns conversation history, data tools, map and chart
+actions, and provider configuration. Keep scientific document indexing
+in the shared retriever. The standalone endpoint preserves the prototype's
+original request and response contract for its regression suite.

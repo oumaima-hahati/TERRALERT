@@ -23,7 +23,7 @@ from .scientific_archive import ANOMALY_END, ANOMALY_START, records_between
 # The assistant can also run standalone. Reuse its normalizer and documented retrieval.
 sys.path.insert(0, str(ROOT))
 from ai_assistant.data_queries import normalize
-from ai_assistant.retrieval import search
+from ai_assistant.retrieval import is_scientific_question, search
 
 router = APIRouter(prefix="/api/environment", tags=["GeoAI"])
 
@@ -329,17 +329,28 @@ def data_answer(intent, location, metric, start, end, hours, text, now):
         return answer(f"{name} · {product['start_year']}–{product['end_year']} · {month.title()} "
                       f"{'mean' if matches(text, month) else 'was the highest month for mean'} {label} {render(row[field], unit)}.")
     if intent in HISTORY_PRODUCTS:
-        if start:
-            return answer(f"{name} · This published indicator covers 2001–2025 as a whole.", status="missing")
         endpoint, default, label = HISTORY_PRODUCTS[intent]
         product = endpoint()
+        period = product["metadata"]["weather_period"]
+        first, last = period["start_year"], period["end_year"]
+        span = f"{first}–{last}"
+        if start and (start, end) != (date(first, 1, 1), date(last, 12, 31)):
+            return answer(f"{name} · This published indicator covers {span} as a whole.", status="missing")
         row = next(item for item in product["data"] if item["commune_code"] == code)
         field = default
         if intent in {"heat_history", "cold_history"} and matches(text, "events|frequency|how many times"):
             field, label = default.replace("_days", "_events"), label.replace("days", "events")
         if intent == "heat_history" and matches(text, "exposure"):
-            return answer(f"{name} · 2001–2025 · {row['potential_person_days_2024']:,.0f} potential person-days of heatwave exposure.")
-        return answer(f"{name} · 2001–2025 · {label + ' ' + render(row[field], '') + ' (provisional)' if intent == 'fwi_history' else render(row[field], label)}.")
+            return answer(
+                f"{name} · {span} · {row['potential_person_days_2024']:,} potential person-days of heatwave exposure. "
+                f"The estimate applies the fixed {row['reference_year']} population ({row['population_2024']:,} people) "
+                f"to {row['heatwave_days']:,} historical heatwave days. It estimates area-wide exposure."
+            )
+        if intent == "cold_history" and matches(text, "elevation|altitude|terrain|dem coverage"):
+            return answer(f"{name} · {span} · {render(row[field], label)}. "
+                          f"Mean terrain elevation {render(row['elevation_mean_m'], 'm')}. "
+                          f"Valid elevation raster coverage {render(row['dem_coverage_pct'], '%')}.")
+        return answer(f"{name} · {span} · {label + ' ' + render(row[field], '') + ' (provisional)' if intent == 'fwi_history' else render(row[field], label)}.")
     if intent == "fire_archive":
         rows = archived_fires(code, start, end)
         return answer(f"{name} · {len(rows)} archived satellite thermal detections in "
@@ -1056,11 +1067,14 @@ def route_question(request: MapQuestion):
         follow = prior and (comparison_reference or FOLLOW_UP.search(text)
                             or bool(codes) and not matches(text, "compare|contrast|versus|vs"))
         intent, metric = classify(text, prior if follow or start else None)
-        if intent == "methodology":
-            hits = search(request.question, top_k=2)
+        if intent == "methodology" or is_scientific_question(request.question):
+            hits = search(request.question, top_k=1)
             if not hits:
                 return answer("No matching scientific explanation was found.", status="missing")
-            return answer(hits[0]["text"], references=[{"file": row["source"], "section": row["section"]} for row in hits])
+            passage = hits[0]
+            return answer(passage["text"], references=[{
+                "file": passage["source"], "section": passage["section"], "starting_line": passage.get("line"),
+            }])
         compare = matches(text, "compare|comparison|contrast|versus|vs|than|difference") or bool(
             prior and prior.intent == "weather" and len(codes) > 1 and prior.start)
         if compare and request.chart and not codes:

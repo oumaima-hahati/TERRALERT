@@ -10,6 +10,39 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
+MODEL_DOC = ROOT / "weather_anomaly/README.md"
+
+TOPIC_PATTERNS = {
+    "heatwave": r"heat ?waves?|canicules?|vagues? de chaleur",
+    "coldwave": r"cold ?waves?|vagues? de froid",
+    "wildfire": r"wildfires?|forest fires?|fire weather(?: index)?|fwi|incendies?|feux? de foret",
+    "rainfall": r"rainfall|rain|precipitations?|pluies?|pluviometrie",
+    "anomaly": r"isolation forest|weather anomalies|anomal(?:y|ies)(?: meteorologiques?)?",
+    "flood": r"flood(?:s|ing)?|inondations?|crues?",
+    "firms": r"(?:nasa )?firms|satellite thermal detections?",
+}
+METHOD_WORDS = {
+    "calculate", "define", "detect", "explain", "method", "methodology", "measure",
+    "validate", "work", "use", "using", "about", "works", "used", "does", "why",
+}
+METHOD_SYNONYMS = {
+    "calculated": "calculate", "computes": "calculate", "compute": "calculate", "computed": "calculate",
+    "calcul": "calculate", "calcule": "calculate", "calculees": "calculate",
+    "detected": "detect", "detection": "detect", "detecte": "detect", "detectees": "detect",
+    "defined": "define", "definition": "define", "defini": "define", "definies": "define",
+    "validated": "validate", "validation": "validate", "valide": "validate",
+    "explique": "explain", "expliquez": "explain", "methode": "method", "methodologie": "methodology",
+    "seuil": "threshold", "seuils": "threshold", "thresholds": "threshold", "confiance": "confidence",
+    "trained": "train", "training": "train", "entraine": "train", "entrainement": "train",
+    "totals": "total", "heures": "hours",
+}
+PREFERRED_DOCS = {
+    "heatwave": {"WEATHER_EXTREMES_QA.md", "THERMAL_FORECAST_RESEARCH.md"},
+    "coldwave": {"WEATHER_EXTREMES_QA.md", "THERMAL_FORECAST_RESEARCH.md"},
+    "wildfire": {"WILDFIRE_FWI_FINAL_VALIDATION.md", "WILDFIRE_DANGER_LEVELS.md", "WILDFIRE_FWI_VALIDATION.md"},
+    "rainfall": {"SCIENTIFIC_INTEGRATION.md", "FORECAST_AUTOMATION.md"},
+    "anomaly": {"weather_anomaly/README.md", "WEATHER_MODEL_DEPLOYMENT.md"},
+}
 
 STOPWORDS = {
     "the", "and", "for", "with", "from", "this", "that",
@@ -17,27 +50,51 @@ STOPWORDS = {
     "dans", "avec", "pour", "les", "des", "une", "est",
     "sur", "qui", "que", "comment", "quel", "quelle",
     "de", "du", "la", "le", "un", "en", "et", "to",
-    "of", "in", "a", "is", "do", "we", "our",
+    "of", "in", "a", "is", "do", "we", "our", "sont", "ont",
 }
 
-def tokenize(text):
-    text = unicodedata.normalize("NFKD", text.lower())
-    text = "".join(
-        c for c in text if not unicodedata.combining(c)
-    )
-    # Normalize compound weather terms before tokenization.
-    text = re.sub(r"\bcoldwaves?\b", "cold waves", text)
-    text = re.sub(r"\bheatwaves?\b", "heat waves", text)
+def normalized_text(text):
+    text = unicodedata.normalize("NFKD", text.casefold())
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return re.sub(r"[^a-z0-9]+", " ", text).strip()
 
-    return [
-        w for w in re.findall(r"[a-z0-9]+", text)
-        if len(w) > 2 and w not in STOPWORDS
-    ]
+
+def tokenize(text):
+    text = normalized_text(text)
+    for topic, synonyms in TOPIC_PATTERNS.items():
+        text = re.sub(r"\b(?:" + synonyms + r")\b", topic, text)
+    return [METHOD_SYNONYMS.get(word, word) for word in text.split()
+            if len(word) > 2 and word not in STOPWORDS]
+
+
+def is_scientific_question(question):
+    text = normalized_text(question)
+    terms = set(tokenize(question))
+    if not terms.intersection(TOPIC_PATTERNS):
+        return False
+    # Explanatory wording must identify a method or a definition. A question
+    # such as "How is the weather tomorrow?" still belongs to the weather tool.
+    if re.match(r"^(?:what is|what does|qu est ce que|que signifie)\b", text):
+        return bool(re.search(r"\b(?:mean|means|define|stand for)\b", text)) or terms <= (
+            TOPIC_PATTERNS.keys() | {"index", "stand", "for", "the", "signifie"}
+        )
+    opener = re.match(r"^(?:how|why|explain|define|comment|explique[sz]?|quel(?:le)?|definition)\b", text)
+    if not opener:
+        return False
+    if terms & {"train", "calculate", "define", "detect", "validate", "method", "methodology"}:
+        return True
+    description = {"confidence", "danger", "band", "bands", "index", "threshold", "cutoff", "explain"}
+    return terms <= TOPIC_PATTERNS.keys() | description and bool(terms & description)
+
 
 def load_documents():
     chunks = []
 
-    for path in sorted(DOCS.glob("*.md")):
+    paths = sorted(DOCS.glob("*.md"))
+    if MODEL_DOC.is_file():
+        paths.append(MODEL_DOC)
+
+    for path in paths:
         lines = path.read_text(
             encoding="utf-8"
         ).splitlines()
@@ -49,7 +106,7 @@ def load_documents():
         def save_chunk():
             if buffer:
                 content = "\n".join(buffer).strip()
-                if content:
+                if any(line.strip() and not line.startswith("#") for line in buffer):
                     chunks.append({
                         "source": str(path.relative_to(ROOT)),
                         "section": section,
@@ -79,106 +136,43 @@ def load_documents():
 
 def search(question, top_k=3):
     documents = load_documents()
-
-    if not documents:
-        return []
-
     query_terms = set(tokenize(question))
-    if not query_terms:
+    topics = query_terms & TOPIC_PATTERNS.keys()
+    subject = query_terms - METHOD_WORDS
+    if not documents or not subject:
         return []
 
-    vectors = [Counter(tokenize(d["text"])) for d in documents]
-    document_frequency = Counter()
-
-    for vector in vectors:
-        document_frequency.update(vector.keys())
-
+    vectors = [Counter(tokenize(document["text"])) for document in documents]
+    frequencies = Counter(term for vector in vectors for term in vector)
+    asks_for_method = is_scientific_question(question) or bool(query_terms & METHOD_WORDS)
     scored = []
-    n = len(documents)
-
     for document, vector in zip(documents, vectors):
-        score = 0.0
+        heading = set(tokenize(document["section"]))
+        terms = vector.keys() | heading
+        if not subject & terms or (topics and not topics & terms):
+            continue
+        if not topics and len(subject & terms) < max(1, math.ceil(len(subject) * 2 / 3)):
+            continue
 
-        for term in query_terms:
-            frequency = vector.get(term, 0)
-            if frequency:
-                idf = math.log(
-                    (n + 1) /
-                    (document_frequency[term] + 1)
-                ) + 1
-                score += (
-                    (1 + math.log(frequency)) * idf
-                )
-
-        # Give relevant section headings a modest boost.
-        heading_terms = set(tokenize(document["section"]))
-        score += 0.5 * len(query_terms & heading_terms)
-
-        # Prefer methodological explanations for "how" questions.
-        explanatory_terms = {
-            "how", "detected", "detect", "detection",
-            "calculated", "calculate", "defined",
-            "comment", "detecte", "calcul", "methode",
-        }
-
-        normalized_question = set(tokenize(question))
-        asks_for_method = (
-            bool(normalized_question & explanatory_terms)
-            or question.lower().startswith("how ")
+        score = sum(
+            (1 + math.log(vector[term])) * (math.log((len(documents) + 1) / (frequencies[term] + 1)) + 1)
+            for term in query_terms & vector.keys()
         )
-
-        section_name = document["section"].lower()
-
-        if asks_for_method and any(
-            term in section_name
-            for term in ("methodology", "method", "méthod")
-        ):
-            score += 20.0
-
+        score += 1.5 * len(subject & heading)
+        if asks_for_method and any(word in heading for word in ("methodology", "method", "train")):
+            score += 6
+        source = document["source"]
+        if any(source in PREFERRED_DOCS.get(topic, ()) or Path(source).name in PREFERRED_DOCS.get(topic, ())
+               for topic in topics):
+            score += 3
+        if topics & {"heatwave", "coldwave"} and asks_for_method and "forecast" not in subject and source.endswith("/WEATHER_EXTREMES_QA.md"):
+            score += 3
         if score > 0:
             scored.append((score, document))
 
-    # Restrict results to the risk topic when identifiable.
-    topic_terms = {
-        "heatwave": (
-            "heat", "heatwave", "heatwaves", "canicule",
-            "weather_extremes"
-        ),
-        "coldwave": (
-            "cold", "coldwave", "coldwaves", "froid",
-            "weather_extremes"
-        ),
-        "wildfire": ("wildfire", "wildfires", "fwi", "fire"),
-        "rainfall": ("rainfall", "precipitation", "pluie"),
-    }
-
-    question_tokens = set(tokenize(question))
-
-    selected_topics = [
-        topic for topic, words in topic_terms.items()
-        if question_tokens.intersection(words)
-    ]
-
-    if selected_topics:
-        filtered = []
-
-        for score, document in scored:
-            filename = document["source"].lower()
-
-            if any(
-                any(word in filename for word in topic_terms[topic])
-                for topic in selected_topics
-            ):
-                filtered.append((score, document))
-
-        scored = filtered
-
     scored.sort(key=lambda item: item[0], reverse=True)
+    return [{"score": round(score, 3), **document} for score, document in scored[:top_k]]
 
-    return [
-        {"score": round(score, 3), **document}
-        for score, document in scored[:top_k]
-    ]
 
 if __name__ == "__main__":
     question = " ".join(sys.argv[1:]).strip()

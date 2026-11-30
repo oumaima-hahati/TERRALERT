@@ -639,6 +639,10 @@ h3 { font-size: 15px; }
 .geoai-rich pre, .geoai-table { max-width: 100%; overflow: auto; }
 .geoai-rich blockquote { margin-inline: 0; padding-inline-start: var(--space-3); border-inline-start: 2px solid var(--color-accent); }
 .geoai-explanation { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--color-line); }
+.geoai-sources { color: var(--color-muted); font-size: 12px; margin-top: var(--space-2); }
+.geoai-sources summary { width: fit-content; color: var(--color-accent); padding-block: var(--space-1); }
+.geoai-sources ul { list-style: none; padding: 0; margin: var(--space-1) 0 0; }
+.geoai-sources code { display: block; overflow-wrap: anywhere; }
 .typing { display: flex; gap: var(--space-2); align-items: center; color: var(--color-muted); width: fit-content; }
 .typing-dots { display: flex; align-items: center; gap: 4px; }
 .typing-dots i { background: var(--color-accent); width: 4px; height: 4px; border-radius: 50%; animation: typing-pulse 1.4s ease-in-out infinite; }

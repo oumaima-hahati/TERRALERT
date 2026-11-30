@@ -248,6 +248,12 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
             <div className="geoai-answer"><SmartText text={turn.response?.answer} /></div>
             {turn.response?.generated_explanation &&
               <div className="geoai-explanation"><SmartText text={turn.response.generated_explanation} /></div>}
+            {turn.response?.references?.length > 0 && <details className="geoai-sources">
+              <summary>Scientific sources</summary>
+              <ul>{turn.response.references.map(({ file, section, starting_line }) =>
+                <li key={file + section + starting_line}><strong>{section}</strong>
+                  <code>{file}{starting_line ? ':' + starting_line : ''}</code></li>)}</ul>
+            </details>}
             {turn.response?.mapUpdated && <p className="muted freshness">View updated</p>}
             {turn.response?.retrieved_at && <p className="muted freshness">
               {turn.response.freshness === 'stale' ? 'Delayed update' : 'Updated'} · <time dateTime={turn.response.retrieved_at}>
