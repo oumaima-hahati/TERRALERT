@@ -15,15 +15,16 @@ class GeoAiRetrievalTest(unittest.TestCase):
     def ask(self, question):
         return self.client.post("/api/environment/geoai", json={"question": question}).json()
 
-    def test_methodology_cites_the_actual_passage_without_replacing_the_provider(self):
+    def test_methodology_cites_the_actual_passage_in_french(self):
         with patch("app.geoai_routes.explain", return_value=None) as provider:
             result = self.ask("Comment détecte-t-on les vagues de froid ?")
         self.assertEqual(result["status"], "ok")
-        self.assertIn("10th percentile", result["answer"])
+        self.assertIn("10e percentile", result["answer"])
+        self.assertEqual(result["language"], "fr")
         citation, = result["references"]
         self.assertEqual(citation["file"], "docs/WEATHER_EXTREMES_QA.md")
         self.assertGreater(citation["starting_line"], 0)
-        self.assertEqual(provider.call_args.args[1], result["answer"])
+        provider.assert_not_called()
         self.assertFalse(result.get("actions"))
 
     def test_requested_thermal_context_uses_the_published_geo_packages(self):

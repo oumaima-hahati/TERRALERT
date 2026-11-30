@@ -1,18 +1,21 @@
 """Map-aware GeoAI with validated, allowlisted product queries."""
 import re
 import sys
+from html import escape
 from calendar import monthrange
 from collections import defaultdict
 from datetime import date, timedelta
 from typing import Annotated, Literal, get_args
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from .analytics_routes import (HAZARD_METRICS, PROFILE_FIELDS, anomaly_frequency, archived_fires, climate_series,
                                detection_series, historical_series, indicator_series, observation_rows, profile_values, published_anomalies)
 from .environment_routes import (DATA_ERRORS, climatology, communes, iso_time, live_weather, local_research_forecasts,
                                  near_real_time_fires, research_forecasts, utc_now)
+from .geoai_context import comparison_view, drainage_action, language, methodology_answer
 from .geoai_intent import FOLLOW_UP, MONTHS, canonical, classify, matches, names_in, resolve_period
 from .geoai_provider import complete, configuration, explain, provider_status
 from .hazard_routes import fetch_rows, hazard_alerts
@@ -23,7 +26,7 @@ from .scientific_archive import ANOMALY_END, ANOMALY_START, records_between
 # The assistant can also run standalone. Reuse its normalizer and documented retrieval.
 sys.path.insert(0, str(ROOT))
 from ai_assistant.data_queries import normalize
-from ai_assistant.retrieval import is_scientific_question, search
+from ai_assistant.retrieval import is_scientific_question, load_documents, search
 
 router = APIRouter(prefix="/api/environment", tags=["GeoAI"])
 
@@ -956,17 +959,38 @@ def monitoring_status():
     return {"contract": CONTRACT, **provider_status()}
 
 
+@router.get("/science/source", response_class=HTMLResponse)
+def scientific_source(file: str):
+    if len(file) > 200 or file not in {row["source"] for row in load_documents()}:
+        raise HTTPException(status_code=404, detail="Unknown scientific source")
+    root = ROOT.resolve()
+    path = (root / file).resolve()
+    if (not path.is_relative_to(root) or path.suffix != ".md" or not path.is_file()
+            or not (path.parent == root / "docs" or path == root / "weather_anomaly/README.md")):
+        raise HTTPException(status_code=404, detail="Unknown scientific source")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    content = "\n".join(f'<span id="L{i}">{i:4}  {escape(line)}</span>' for i, line in enumerate(lines, 1))
+    return HTMLResponse('<!doctype html><html lang="en"><meta charset="utf-8">'
+                        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                        '<title>Scientific source</title><style>body{max-width:1000px;margin:2rem auto;padding:0 1rem}'
+                        'pre{white-space:pre-wrap;overflow-wrap:anywhere}span:target{background:#ffea9a}</style>'
+                        f'<h1>{escape(file)}</h1><pre>{content}</pre></html>',
+                        headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "X-Content-Type-Options": "nosniff"})
+
+
 @router.post("/geoai")
 def map_question(request: MapQuestion):
     reply = conversation_turn(request)
     evidence = reply.pop("explanation_evidence", None) or reply["answer"]
     chart_reply = reply.pop("scientific_chart_reply", False)
+    localized = reply.pop("methodology_rendered", False)
     question = canonical(request.question, normalize)
     wants_explanation = matches(question, "explain|summarize|interpret|plain language|why")
     generated = None
-    if reply["status"] == "ok" and not chart_reply and (wants_explanation or reply.get("references")) and not reply.get("actions"):
+    if reply["status"] == "ok" and not chart_reply and not localized and (wants_explanation or reply.get("references")) and not reply.get("actions"):
         generated = explain(request.question, evidence)
-    return {**reply, "contract": CONTRACT, "generated_explanation": generated, "generated": bool(generated),
+    return {**reply, "contract": CONTRACT, "language": language(request.question),
+            "generated_explanation": generated, "generated": bool(generated),
             "provider_status": provider_status()["state"]}
 
 
@@ -989,6 +1013,25 @@ def route_question(request: MapQuestion):
         return answer(error or "Choose a valid period of up to 30 years.", status="needs_period")
     try:
         locations = communes()
+        # Handle explicit navigation before generic scientific or model routing.
+        comparison = comparison_view(request.question, request.context, locations, today)
+        if comparison is not None:
+            if not comparison:
+                return answer("Précisez les communes, la mesure et la période à comparer." if language(request.question) == "fr" else
+                              "Which communes, weather measure and historical period should I compare?", status="needs_action")
+            chart = ChartContext(**comparison)
+            result = open_chart(chart, chart.commune_codes[0], locations)
+            names = " and ".join(locations[code]["name"] for code in chart.commune_codes)
+            result["answer"] = f"Opening the {chart.period} comparison for **{names}** in Analytics ({chart.start} to {chart.end})."
+            if language(request.question) == "fr":
+                result["answer"] = f"Ouverture de la comparaison pour **{names}** dans Analytics ({chart.start} au {chart.end})."
+            return result
+        layer_action = drainage_action(request.question)
+        if layer_action:
+            hiding = layer_action == "hide_layer"
+            label = ("Masquer" if hiding else "Afficher") + " le réseau MERIT dans Explore Map." if language(request.question) == "fr" else (
+                f"{'Hide' if hiding else 'Show'} **MERIT rivers** in Explore Map.")
+            return answer(label, actions=[{"type": layer_action, "layer_id": "rivers"}])
         comparison_reference = bool(re.search(
             r"\b(?:compare|contrast) (?:it|its|that|the previous one|the same commune)\b|\bit (?:versus|vs)\b", text,
         ))
@@ -1070,9 +1113,10 @@ def route_question(request: MapQuestion):
         if intent == "methodology" or is_scientific_question(request.question):
             hits = search(request.question, top_k=1)
             if not hits:
-                return answer("No matching scientific explanation was found.", status="missing")
+                return answer("Aucune explication scientifique correspondante n’a été trouvée." if language(request.question) == "fr" else
+                              "No matching scientific explanation was found.", status="missing")
             passage = hits[0]
-            return answer(passage["text"], references=[{
+            return answer(methodology_answer(request.question, passage), methodology_rendered=True, references=[{
                 "file": passage["source"], "section": passage["section"], "starting_line": passage.get("line"),
             }])
         compare = matches(text, "compare|comparison|contrast|versus|vs|than|difference") or bool(

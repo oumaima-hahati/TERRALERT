@@ -248,11 +248,14 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
             <div className="geoai-answer"><SmartText text={turn.response?.answer} /></div>
             {turn.response?.generated_explanation &&
               <div className="geoai-explanation"><SmartText text={turn.response.generated_explanation} /></div>}
-            {turn.response?.references?.length > 0 && <details className="geoai-sources">
-              <summary>Scientific sources</summary>
-              <ul>{turn.response.references.map(({ file, section, starting_line }) =>
-                <li key={file + section + starting_line}><strong>{section}</strong>
-                  <code>{file}{starting_line ? ':' + starting_line : ''}</code></li>)}</ul>
+            {Array.isArray(turn.response?.references) && turn.response.references.some(ref => ref?.file) && <details className="geoai-sources">
+              <summary>{turn.response.language === 'fr' ? 'Sources scientifiques' : 'Scientific sources'}</summary>
+              <ul>{turn.response.references.filter(ref => typeof ref?.file === 'string' && ref.file.length).map(({ file, section, starting_line }) => {
+                const line = Number.isInteger(starting_line) && starting_line > 0 ? starting_line : null;
+                const href = '/api/environment/science/source?file=' + encodeURIComponent(file) + (line ? '#L' + line : '');
+                return <li key={file + section + starting_line}><strong>{section || file.split('/').at(-1)}</strong>
+                  <a href={href} target="_blank" rel="noopener noreferrer"><code>{file}{line ? ':' + line : ''}</code></a></li>;
+              })}</ul>
             </details>}
             {turn.response?.mapUpdated && <p className="muted freshness">View updated</p>}
             {turn.response?.retrieved_at && <p className="muted freshness">
