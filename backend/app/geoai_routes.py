@@ -1,15 +1,18 @@
 """Map-aware GeoAI with validated, allowlisted product queries."""
 import re
 import sys
+from calendar import monthrange
+from collections import defaultdict
 from datetime import date, timedelta
 from typing import Annotated, Literal, get_args
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from .analytics_routes import (HAZARD_METRICS, PROFILE_FIELDS, archived_fires, climate_series, historical_series, indicator_series,
-                               observation_rows, profile_values, published_anomalies)
-from .environment_routes import DATA_ERRORS, climatology, communes, iso_time, live_weather, near_real_time_fires, research_forecasts, utc_now
+from .analytics_routes import (HAZARD_METRICS, PROFILE_FIELDS, anomaly_frequency, archived_fires, climate_series,
+                               detection_series, historical_series, indicator_series, observation_rows, profile_values, published_anomalies)
+from .environment_routes import (DATA_ERRORS, climatology, communes, iso_time, live_weather, local_research_forecasts,
+                                 near_real_time_fires, research_forecasts, utc_now)
 from .geoai_intent import FOLLOW_UP, MONTHS, canonical, classify, matches, names_in, resolve_period
 from .geoai_provider import complete, configuration, explain, provider_status
 from .hazard_routes import fetch_rows, hazard_alerts
@@ -77,16 +80,23 @@ class Viewport(BaseModel):
 
 
 class ChartContext(BaseModel):
-    product: Literal["climate", "observations", "anomalies", "indicators", "forecast"]
+    product: Literal["climate", "observations", "anomalies", "indicators", "detections", "forecast", "fwi", "thermal"]
     measure: str = Field(max_length=60)
     commune_codes: list[str] = Field(max_length=5)
     period: Literal["daily", "monthly", "seasonal", "annual", "24", "72"] | None = None
     start: date | None = None
     end: date | None = None
+    scope: Literal["selected", "regional"] = "selected"
+    display: Literal["series", "heatmap", "distribution"] = "series"
+    source: str | None = Field(default=None, max_length=120)
+    version: str | None = Field(default=None, max_length=120)
+
+
+Workspace = Literal["climate", "history", "comparisons", "anomalies", "hazards", "operations"]
 
 
 class PendingAction(BaseModel):
-    type: Literal["select_commune", "show_layer", "hide_layer", "set_period", "show_chart"]
+    type: Literal["select_commune", "show_layer", "hide_layer", "set_period", "show_chart", "open_workspace"]
     commune_code: str | None = Field(default=None, max_length=24)
     layer_id: str | None = Field(default=None, max_length=45)
     start: date | None = None
@@ -94,6 +104,10 @@ class PendingAction(BaseModel):
     product: str | None = Field(default=None, max_length=20)
     measure: str | None = Field(default=None, max_length=60)
     view: Literal["analytics", "map"] | None = None
+    workspace: Workspace | None = None
+    compare_communes: list[str] | None = Field(default=None, max_length=4)
+    period: Literal["daily", "monthly", "seasonal", "annual"] | None = None
+    regional: bool | None = None
 
 
 class ConversationContext(BaseModel):
@@ -393,22 +407,126 @@ def semantic_intent(question, context):
     return "unsupported", None
 
 
+def observation_chart_values(rows, measure, period):
+    if period == "daily":
+        return [row[measure] for row in rows if row.get(measure) is not None]
+    bins = defaultdict(list)
+    for row in rows:
+        if row.get(measure) is None:
+            continue
+        day = date.fromisoformat(str(row["date"]))
+        season = (day.month % 12) // 3
+        key = ((day.year, 0) if period == "annual" else
+               (day.year + (day.month == 12), season) if period == "seasonal" else (day.year, day.month))
+        bins[key].append(row[measure])
+    values = []
+    for (year, bucket), readings in bins.items():
+        if measure == "rainfall_mm":
+            days = (date(year + 1, 1, 1) - date(year, 1, 1)).days if period == "annual" else (
+                (62 + monthrange(year, 2)[1], 92, 92, 91)[bucket] if period == "seasonal" else monthrange(year, bucket)[1])
+            if len(readings) == days:
+                values.append(sum(readings))
+        elif measure == "temperature_min_c":
+            values.append(min(readings))
+        elif measure == "temperature_max_c":
+            values.append(max(readings))
+        else:
+            values.append(sum(readings) / len(readings))
+    return values
+
+
+def explain_regional_chart(chart, locations, now):
+    if chart.product == "anomalies" and chart.measure in {"frequency_by_commune", "months", "years"}:
+        counts = anomaly_frequency(chart.start or ANOMALY_START, chart.end or ANOMALY_END)
+        rows = ((row["name"], row) for row in counts["communes"]) if chart.measure == "frequency_by_commune" else counts[chart.measure].items()
+        ranked = sorted(((name, row) for name, row in rows if row["scored"]), key=lambda item: item[1]["flagged"], reverse=True)
+        if ranked:
+            maximum = ranked[0][1]["flagged"]
+            peaks = ", ".join(name for name, row in ranked if row["flagged"] == maximum)
+            return answer(
+                f"**Regional anomaly frequency** · {chart.start or ANOMALY_START} to {chart.end or ANOMALY_END}\n\n"
+                f"The selected view includes **{sum(row['flagged'] for _, row in ranked):,} flagged** out of "
+                f"**{sum(row['scored'] for _, row in ranked):,} scored commune-days**. "
+                f"The highest count was **{maximum:,}** ({peaks}). The model flags statistically unusual weather."
+            )
+    if chart.product in {"fwi", "thermal"}:
+        series = defaultdict(list)
+        for location in locations.values():
+            product = local_research_forecasts(location["name"], now)["wildfire" if chart.product == "fwi" else "thermal"]
+            for row in product["data"] if product else ():
+                series[row["date"] if chart.product == "fwi" else row["forecast_date_utc"]].append(row)
+        lines = []
+        for day, rows in sorted(series.items()):
+            if chart.product == "fwi":
+                values = [row["index"] for row in rows]
+                lines.append(f"- {day} local noon · {len(rows)} communes · **{render(min(values), 'FWI')} to {render(max(values), 'FWI')}**.")
+            else:
+                heat = sum(row["above_heat_threshold"] for row in rows)
+                cold = sum(row["below_cold_threshold"] for row in rows)
+                lines.append(f"- {day} UTC · {len(rows)} communes · **{heat} above P90**, **{cold} below P10**.")
+        if lines:
+            return answer("**Regional research outlook**\n\n" + "\n".join(lines))
+    return answer("Verified values are unavailable for this regional chart.", status="missing")
+
+
 def explain_chart(chart, locations, now):
     codes = list(dict.fromkeys(code for code in chart.commune_codes if code in locations))
+    if chart.scope == "regional" and chart.product in {"anomalies", "fwi", "thermal"}:
+        return explain_regional_chart(chart, locations, now)
+    if chart.product == "indicators" and chart.scope == "regional":
+        codes = list(locations)
     if not codes:
         return answer("Choose a monitored commune on the chart.", status="needs_commune")
     if chart.product == "anomalies":
         return answer("\n\n".join(data_answer("anomalies", locations[code], None, chart.start, chart.end, None, "", now)["answer"]
                                   for code in codes))
+    if chart.product == "detections" and chart.start and chart.end:
+        series = detection_series(",".join(codes), chart.start, chart.end)["data"]
+        return answer(f"**Archived satellite detections** · {chart.start} to {chart.end}\n\n" + "\n".join(
+            f"- {item['name']}: **{sum(row['detections'] for row in item['data']):,} detections** on {len(item['data']):,} archive dates."
+            for item in series
+        ))
     if chart.product == "indicators":
         fields = {key: (label, unit) for key, (_, label, unit) in (PROFILE_FIELDS | HAZARD_METRICS).items()}
         if chart.measure in fields:
             label, unit = fields[chart.measure]
-            rows = indicator_series(",".join(codes))["data"]
+            rows = indicator_series("all" if chart.scope == "regional" else ",".join(codes))["data"]
+            rows.sort(key=lambda row: (row[chart.measure] is not None, row[chart.measure]), reverse=True)
             return answer(f"**{label}**\n\n" + "\n".join(
                 f"- {row['name']}: {render(row[chart.measure], unit) if row[chart.measure] is not None else 'Unavailable'}"
                 for row in rows
             ))
+    if chart.product in {"fwi", "thermal"}:
+        details = []
+        for code in codes:
+            values = research_forecasts(code)["wildfire" if chart.product == "fwi" else "thermal"]
+            if not values or not values["data"]:
+                continue
+            if chart.product == "fwi":
+                details.extend(f"- {locations[code]['name']} · {row['date']} local noon: **{render(row['index'], 'FWI')}** ({row['level']})."
+                               for row in values["data"])
+            else:
+                for row in values["data"]:
+                    if all(row.get(field) is not None for field in ("tmax_daily_forecast_c", "tmin_daily_forecast_c",
+                                                                   "heat_threshold_p90_c", "cold_threshold_p10_c")):
+                        details.append(f"- {locations[code]['name']} · {row['forecast_date_utc']} UTC: "
+                                       f"high {render(row['tmax_daily_forecast_c'], '°C')} / P90 {render(row['heat_threshold_p90_c'], '°C')}; "
+                                       f"low {render(row['tmin_daily_forecast_c'], '°C')} / P10 {render(row['cold_threshold_p10_c'], '°C')}.")
+        return answer("**Published research forecast**\n\n" + "\n".join(details)) if details else answer(
+            "A current, published hazard assessment is required.", status="missing")
+    if chart.product == "forecast" and chart.period == "daily":
+        details = []
+        for code in codes:
+            for row in live_weather(code)["daily"]:
+                if chart.measure == "precipitation_mm" and row.get("precipitation_mm") is not None:
+                    reading = render(row["precipitation_mm"], "mm")
+                elif chart.measure == "daily_temperature_range":
+                    reading = f"{render(row['temperature_min_c'], '°C')} to {render(row['temperature_max_c'], '°C')}"
+                else:
+                    continue
+                details.append(f"- {locations[code]['name']} · {row['date']}: **{reading}**.")
+        return answer("**Daily forecast · Tangier time**\n\n" + "\n".join(details)) if details else answer(
+            "The selected daily forecast values are unavailable.", status="missing")
 
     measures = {
         "temperature_c": ("Temperature", "°C"), "temperature_mean_c": ("Mean temperature", "°C"),
@@ -417,6 +535,7 @@ def explain_chart(chart, locations, now):
         "relative_humidity_pct": ("Humidity", "%"), "rainfall_mm": ("Daily rainfall", "mm"),
         "precipitation_mean_monthly_mm": ("Rainfall", "mm"), "precipitation_mm": ("Hourly precipitation", "mm"),
         "wind_speed_kmh": ("Wind speed", "km/h"), "wind_mean_kmh": ("Wind speed", "km/h"),
+        "wind_direction_deg": ("Wind direction", "°"),
     }
     if chart.measure not in measures:
         return answer("Pick a chart measure with a supported explanation.", status="missing")
@@ -426,10 +545,10 @@ def explain_chart(chart, locations, now):
     elif chart.product == "observations":
         if not chart.start or not chart.end:
             return answer("Choose the history date range on the chart.", status="needs_period")
-        series = historical_series(",".join(codes), chart.start, chart.end, None)["data"]
-        for item in series:
-            item["name"] += f" ({item['source']})"
-        label += " · underlying daily observations"
+        series = historical_series(",".join(codes), chart.start, chart.end, chart.source)["data"]
+        series = [item for item in series if not chart.version or item["version"] == chart.version]
+        period = "monthly" if chart.display == "heatmap" else chart.period or "daily"
+        label = f"{label} · {period} {chart.display} · {chart.start} to {chart.end}"
     elif chart.product == "forecast":
         series = [{"name": locations[code]["name"],
                    "data": live_weather(code)["hourly"][:72 if chart.period == "72" else 24]} for code in codes]
@@ -437,7 +556,8 @@ def explain_chart(chart, locations, now):
         return answer("This chart has no verified explanation for the selected measure.", status="missing")
     details = []
     for item in series:
-        values = [row[chart.measure] for row in item["data"] if row.get(chart.measure) is not None]
+        values = (observation_chart_values(item["data"], chart.measure, period) if chart.product == "observations" else
+                  [row[chart.measure] for row in item["data"] if row.get(chart.measure) is not None])
         if values:
             details.append(f"- **{item['name']}**: {render(min(values), unit)} to {render(max(values), unit)} across {len(values):,} readings.")
     if not details:
@@ -447,10 +567,26 @@ def explain_chart(chart, locations, now):
 
 CHART_MEASURES = {
     "anomalies": {"score", "flagged"},
-    "indicators": {"drainage", "river_length", "population"},
+    "indicators": set(PROFILE_FIELDS) | set(HAZARD_METRICS),
     "climate": {fields[0] for fields in CLIMATE_FIELDS.values()},
-    "observations": {"temperature_mean_c", "rainfall_mm", "humidity_pct", "wind_speed_kmh"},
+    "observations": {"temperature_mean_c", "temperature_min_c", "temperature_max_c", "rainfall_mm", "humidity_pct", "wind_speed_kmh"},
 }
+
+
+def workspace_command(text):
+    if not matches(text, "open|show|switch to|go to|display") or matches(text, "chart|graph|plot"):
+        return None
+    for product, label, terms in (
+        ("operations", "Scientific operations", "scientific operations|mlops workspace|model performance workspace"),
+        ("climate", "Climate and trends", "climate and trends|climate workspace"),
+        ("history", "Historical weather", "historical weather workspace|weather history workspace"),
+        ("comparisons", "Commune comparisons", "commune comparison workspace|commune comparisons"),
+        ("anomalies", "Weather anomalies", "anomaly workspace|weather anomaly workspace"),
+        ("hazards", "Historical hazards", "historical hazards workspace|historical hazard indicators"),
+    ):
+        if matches(text, terms):
+            return answer(f"Opening **{label}** in Analytics.", actions=[{"type": "open_workspace", "workspace": product}])
+    return None
 
 
 def open_chart(chart, code, locations):
@@ -458,6 +594,13 @@ def open_chart(chart, code, locations):
         return answer("Which monitored commune should the chart show?", status="needs_commune",
                       context=ConversationContext(intent="chart_selection", chart=chart))
     actions = [{"type": "show_chart", "product": chart.product, "measure": chart.measure, "commune_code": code}]
+    others = [item for item in chart.commune_codes if item != code]
+    if others:
+        actions[0]["compare_communes"] = others
+    if chart.period in {"daily", "monthly", "annual", "seasonal"}:
+        actions[0]["period"] = chart.period
+    if chart.product == "indicators" and chart.scope == "regional":
+        actions[0]["regional"] = True
     if chart.start and chart.end and chart.product in {"anomalies", "observations"}:
         actions.append({"type": "set_period", "start": chart.start, "end": chart.end, "view": "analytics"})
     return answer(f"Opening the chart for **{locations[code]['name']}**.", actions=actions)
@@ -469,20 +612,24 @@ def chart_command(text, request, codes, locations, start, end):
         chart = request.context.chart
         if chart and chart.measure in CHART_MEASURES.get(chart.product, ()):
             return open_chart(chart, codes[0], locations)
-    if not matches(text, "charts?|graph|plot") or not matches(text, "show|open|plot|switch|change|display"):
+    if not matches(text, "charts?|graph|plot|rankings?") or not matches(text, "show|open|plot|switch|change|display"):
         return None
     if matches(text, "same chart|that chart|previous chart"):
         chart = request.chart
         if not chart or chart.measure not in CHART_MEASURES.get(chart.product, ()):
             return answer("Name the chart and commune you want to open.", status="needs_action")
-        code = codes[0] if len(codes) == 1 else chart.commune_codes[0] if not codes and len(chart.commune_codes) == 1 else None
-        return open_chart(chart.model_copy(update={"start": start or chart.start, "end": end or chart.end}), code, locations)
+        linked = codes or chart.commune_codes
+        return open_chart(chart.model_copy(update={"start": start or chart.start, "end": end or chart.end, "commune_codes": linked,
+                                                  "scope": "selected" if codes else chart.scope}),
+                          linked[0] if linked else request.commune_code, locations)
     if matches(text, "anomalies|anomaly|unusual weather"):
         product = "anomalies"
         measure = "flagged" if matches(text, "frequency|count|flagged days") else "score"
-    elif matches(text, "drainage density|total river length|population"):
+    elif matches(text, "drainage density|total river length|population|heatwave days|cold wave days|coldwave days|historical mean fwi"):
         product = "indicators"
-        measure = "drainage" if matches(text, "drainage density") else "river_length" if matches(text, "river length") else "population"
+        measure = next(key for key, terms in (("drainage", "drainage density"), ("river_length", "river length"),
+            ("heatwave_days", "heatwave days"), ("coldwave_days", "cold wave days|coldwave days"), ("fwi_mean", "historical mean fwi"),
+            ("population", "population")) if matches(text, terms))
     else:
         metric = next((key for key, terms in (
             ("temperature", "temperature"), ("precipitation", "rain|rainfall|precipitation"),
@@ -498,9 +645,21 @@ def chart_command(text, request, codes, locations, start, end):
             product = "observations"
             measure = {"temperature": "temperature_mean_c", "precipitation": "rainfall_mm",
                        "humidity": "humidity_pct", "wind": "wind_speed_kmh"}[metric]
-    code = codes[0] if len(codes) == 1 else request.commune_code if not codes else None
-    return open_chart(ChartContext(product=product, measure=measure, commune_codes=codes, start=start, end=end),
-                      code, locations)
+    interval = next((key for key, terms in (("annual", "annual|yearly"), ("seasonal", "seasonal"),
+                                            ("monthly", "monthly"), ("daily", "daily")) if matches(text, terms)), None)
+    if product == "climate" and interval not in {None, "monthly", "seasonal"}:
+        product = "observations"
+        measure = {"precipitation_mean_monthly_mm": "rainfall_mm", "humidity_mean_pct": "humidity_pct",
+                   "wind_mean_kmh": "wind_speed_kmh"}.get(measure, measure)
+    if product != "observations" and (product, interval) not in {("climate", "seasonal"), ("climate", "monthly"), ("anomalies", "monthly"), ("anomalies", "annual")}:
+        interval = None
+    if matches(text, "compare|comparison|versus|vs") and len(codes) == 1 and request.commune_code in locations and request.commune_code not in codes:
+        codes = [request.commune_code, *codes]
+    if len(codes) > 5:
+        return answer("Choose up to five monitored communes for a chart.", status="needs_commune")
+    scope = "regional" if product == "indicators" and not codes and matches(text, "rankings?|regional|across communes|all monitored communes") else "selected"
+    return open_chart(ChartContext(product=product, measure=measure, commune_codes=codes, start=start, end=end, period=interval, scope=scope),
+                      codes[0] if codes else request.commune_code, locations)
 
 
 def compare_risk(text, context, locations, start, end):
@@ -701,8 +860,9 @@ def remember_context(reply, request):
         memory.intent = None
     actions = reply.get("actions", [])
     mentioned = list(dict.fromkeys(
-        action["commune_code"] for action in actions if action["type"] in {"select_commune", "show_chart"}
-    ))
+        code for action in actions if action["type"] in {"select_commune", "show_chart"}
+        for code in [action["commune_code"], *action.get("compare_communes", [])]
+    ))[:5]
     if not mentioned and explicit and reply["status"] == "ok":
         mentioned = explicit.commune_codes
     memory.referenced_communes = mentioned or prior.referenced_communes or prior.commune_codes
@@ -717,7 +877,9 @@ def remember_context(reply, request):
     for action in actions:
         if action["type"] == "show_chart":
             memory.chart = ChartContext(product=action["product"], measure=action["measure"],
-                                        commune_codes=[action["commune_code"]], start=memory.start, end=memory.end)
+                                        commune_codes=[] if action.get("regional") else [action["commune_code"], *action.get("compare_communes", [])],
+                                        scope="regional" if action.get("regional") else "selected",
+                                        period=action.get("period"), start=memory.start, end=memory.end)
         elif action["type"] == "set_period" and action.get("view") == "analytics" and memory.chart:
             memory.chart = memory.chart.model_copy(update={"start": action["start"], "end": action["end"]})
     memory.deferred_actions = []
@@ -787,10 +949,11 @@ def monitoring_status():
 def map_question(request: MapQuestion):
     reply = conversation_turn(request)
     evidence = reply.pop("explanation_evidence", None) or reply["answer"]
+    chart_reply = reply.pop("scientific_chart_reply", False)
     question = canonical(request.question, normalize)
     wants_explanation = matches(question, "explain|summarize|interpret|plain language|why")
     generated = None
-    if reply["status"] == "ok" and (wants_explanation or reply.get("references")) and not reply.get("actions"):
+    if reply["status"] == "ok" and not chart_reply and (wants_explanation or reply.get("references")) and not reply.get("actions"):
         generated = explain(request.question, evidence)
     return {**reply, "contract": CONTRACT, "generated_explanation": generated, "generated": bool(generated),
             "provider_status": provider_status()["state"]}
@@ -831,7 +994,7 @@ def route_question(request: MapQuestion):
                 return clarification
             codes = list(dict.fromkeys([*referenced, *codes]))
         if chart and matches(text, "chart|graph|plot") and matches(text, "explain|interpret|summarize|what does|what do"):
-            return {**explain_chart(chart, locations, now), "context": ConversationContext(
+            return {**explain_chart(chart, locations, now), "scientific_chart_reply": True, "context": ConversationContext(
                 chart=chart, commune_codes=chart.commune_codes, start=chart.start, end=chart.end,
             )}
         if request.context and matches(text, "that indicator|same indicator|previous indicator") and matches(text, "show|activate|enable"):
@@ -843,6 +1006,9 @@ def route_question(request: MapQuestion):
                               actions=[{"type": "show_layer", "layer_id": layer_id}])
             return answer("Which map indicator should I show?", status="needs_metric")
         chart_request = request.model_copy(update={"chart": chart})
+        workspace = workspace_command(text)
+        if workspace:
+            return workspace
         if request.context and request.context.pending == "needs_period" and start and not matches(
             text, "weather|forecast|rainfall|humidity|temperature|anomalies|wildfire|fwi|flood|heatwave|coldwave",
         ) and request.context.intent is None:

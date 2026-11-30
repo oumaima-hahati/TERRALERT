@@ -3,6 +3,7 @@ import { LazyMotion, MotionConfig, domAnimation } from 'motion/react';
 import { AppShell } from './components/layout/AppShell';
 import { MapStateProvider } from './context/MapState';
 import './style.css';
+import './dashboard.css';
 
 createRoot(document.getElementById('root')).render(
   <MapStateProvider>

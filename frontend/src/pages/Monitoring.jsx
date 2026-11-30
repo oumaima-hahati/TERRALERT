@@ -9,6 +9,7 @@ import { useApiQuery } from '../hooks/useApiQuery';
 import { endpoints, readRecords, readWeather } from '../services/api';
 import { MonitorChart, seriesOption } from '../components/charts/MonitorChart';
 import { number } from './monitoring-utils';
+import { HazardSummary, RegionalWeather, dayLabel, format, hazardSummaries, useRegional } from './Regional';
 
 const refresh = 5 * 60_000;
 const publicationRefresh = 60_000;
@@ -78,7 +79,8 @@ export function OverviewWeather({ code, name }) {
   </m.section>;
 }
 
-function ResearchForecasts({ code, name, compareCode, compareName }) {
+function ResearchForecasts({ code, name, compareCode, compareName, openAssistant }) {
+  const { setState } = useMapState();
   const result = useFeed(endpoints.hazardForecasts, { enabled: Boolean(code), query: { commune_code: code }, pollMs: publicationRefresh });
   const comparison = useFeed(endpoints.hazardForecasts, {
     enabled: Boolean(compareCode), query: { commune_code: compareCode }, pollMs: publicationRefresh,
@@ -91,31 +93,48 @@ function ResearchForecasts({ code, name, compareCode, compareName }) {
     fwiSeries.push({ name: compareName, data: dates.map(day => compared.data.find(row => row.date === day)?.index ?? null) });
   }
   const terminal = result.status === 'ready';
+  function explainForecast(product, codes) {
+    setState(current => ({ ...current, chart: { product, measure: product === 'fwi' ? 'index' : 'thresholds',
+      commune_codes: codes, period: 'daily' } }));
+    openAssistant();
+  }
   return <>
-    <m.section variants={rise} className="monitor-card">
-      <div className="monitor-section-heading"><h2>Wildfire weather</h2><span className="data-badge provisional">Research forecast</span></div>
+    <m.section variants={rise} className="monitor-card panel" id="fire-forecast">
+      <div className="monitor-section-heading"><h2>Wildfire weather</h2>
+        <div className="chart-actions"><span className="data-badge provisional">Research forecast</span>
+          {wildfire && <button className="text-button" type="button" onClick={() => explainForecast('fwi', fwiSeries.length > 1 ? [code, compareCode] : [code])}>Ask GeoAI</button>}
+        </div></div>
       {wildfire ? <>
         <WeatherUpdated data={wildfire} />
         <MonitorChart label="Forecast FWI evolution" option={seriesOption(dates, fwiSeries, 'FWI')}>
-          Fire-weather conditions · satellite detections are shown separately in Explore Map.
+          Noon in Tangier · provisional Canadian Fire Weather Index. Fuel-moisture codes use recent temperature, humidity, wind and rain.
         </MonitorChart>
         {compareCode && comparison.status !== 'loading' && fwiSeries.length < 2 &&
           <p className="muted">A matching FWI run is unavailable for {compareName}.</p>}
         <ul className="monitor-list">
           {wildfire.data.map(row => <li key={row.date}>
-            <time dateTime={row.date}>{row.date} UTC</time><strong>{row.level} · FWI {formatValue(row.index, 1)}</strong>
+            <time dateTime={row.date}>{dayLabel(row.date)} · local noon</time><strong>{row.level} · FWI {formatValue(row.index, 1)}</strong>
+            {['High', 'Very High', 'Extreme'].includes(row.level) && <span className="data-badge provisional">High-or-higher research condition</span>}
           </li>)}
         </ul>
-      </> : terminal ? <p className="muted">No current wildfire weather forecast.</p> : <FeedStatus label="wildfire forecast" result={result} />}
+        <details className="method-details"><summary>How to read the danger bands</summary>
+          <p>Band boundaries are Low 5.2, Moderate 11.2, High 21.3, Very High 38 and Extreme 50. A High-or-higher band qualifies for the worker’s research candidate check. The index describes fire weather.</p>
+        </details>
+      </> : terminal ? <p className="muted">No current wildfire weather forecast. A valid scheduled FWI publication is required.</p> : <FeedStatus label="wildfire forecast" result={result} />}
     </m.section>
-    <m.section variants={rise} className="monitor-card">
-      <div className="monitor-section-heading"><h2>Heatwaves and cold waves</h2><span className="data-badge provisional">Research forecast</span></div>
+    <m.section variants={rise} className="monitor-card panel" id="thermal-forecast">
+      <div className="monitor-section-heading"><h2>Heatwaves and cold waves</h2>
+        <div className="chart-actions"><span className="data-badge provisional">Research forecast</span>
+          {thermal && <button className="text-button" type="button" onClick={() => explainForecast('thermal', [code])}>Ask GeoAI</button>}
+        </div></div>
       {thermal ? <>
         <WeatherUpdated data={thermal} />
+        <p className="panel-note">{name} · Daily maximum above the historical monthly P90 signals heat. Daily minimum below P10 signals cold.
+          {thermal.consecutive_days_required && ' The duration rule requires ' + thermal.consecutive_days_required + ' consecutive days.'}</p>
         {thermal.events.length ? <ul className="monitor-list">{thermal.events.map(row => (
           <li key={row.hazard + row.start_date_utc}>
             <strong>{row.hazard === 'heatwave' ? 'Potential heatwave' : 'Potential cold wave'}</strong>
-            <span>{row.start_date_utc} – {row.end_date_utc} UTC</span>
+            <span>{row.start_date_utc} – {row.end_date_utc} UTC{row.duration_days ? ' · ' + row.duration_days + ' days' : ''}</span>
             {row.prospective_assessment.startsWith('CURRENT_DAY') && <small>Includes retrieval day</small>}
           </li>
         ))}</ul> : <p className="muted">No potential heatwave or cold-wave period in this forecast.</p>}
@@ -133,10 +152,12 @@ function ResearchForecasts({ code, name, compareCode, compareName }) {
           ]) }],
         }}>UTC dates · forecast threshold crossings</MonitorChart>
         <div className="monitor-table"><table>
-          <thead><tr><th>Date (UTC)</th><th>Heat threshold</th><th>Cold threshold</th></tr></thead>
+          <thead><tr><th>Date (UTC)</th><th>Forecast high / P90</th><th>Heat result</th><th>Forecast low / P10</th><th>Cold result</th></tr></thead>
           <tbody>{thermal.data.map(row => <tr key={row.forecast_date_utc}>
             <th scope="row">{row.forecast_date_utc}</th>
+            <td>{formatValue(row.tmax_daily_forecast_c, 1, '°C')} / {formatValue(row.heat_threshold_p90_c, 1, '°C')}</td>
             <td>{row.above_heat_threshold ? 'Exceeded' : 'Within threshold'}</td>
+            <td>{formatValue(row.tmin_daily_forecast_c, 1, '°C')} / {formatValue(row.cold_threshold_p10_c, 1, '°C')}</td>
             <td>{row.below_cold_threshold ? 'Crossed' : 'Within threshold'}</td>
           </tr>)}</tbody>
         </table></div>
@@ -185,6 +206,75 @@ function DayStrip({ days }) {
         <strong>{formatValue(day.temperature_max_c, 0, '°')}</strong></p>
       <small>{formatValue(day.precipitation_mm, 1, 'mm')}</small>
     </div>)}
+  </div>;
+}
+
+function DailyComparison({ data, comparison, name, otherName, openAssistant }) {
+  const [measure, setMeasure] = useState('temperature');
+  const { setState } = useMapState();
+  const entries = [{ product: data, name }, ...(comparison ? [{ product: comparison, name: otherName }] : [])];
+  const dates = [...new Set(entries.flatMap(item => item.product.daily?.map(row => row.date) ?? []))].sort();
+  if (!dates.length) return null;
+  const rain = measure === 'rain';
+  const fields = rain ? [['precipitation_mm', 'rain']] :
+    [['temperature_max_c', 'high'], ['temperature_min_c', 'low']];
+  const series = entries.flatMap(item => fields.map(([field, key]) => {
+    const byDate = new Map(item.product.daily.map(row => [row.date, row[field]]));
+    return { name: item.name + ' · ' + key, type: rain ? 'bar' : 'line', data: dates.map(date => byDate.get(date) ?? null) };
+  }));
+  return <m.section variants={rise} className="panel forecast-daily">
+    <div className="monitor-section-heading"><h2>Daily forecast comparison</h2>
+      <div className="chart-actions"><label className="monitor-control">Daily measure<select value={measure} onChange={event => setMeasure(event.target.value)}>
+        <option value="temperature">Temperature range</option><option value="rain">Rainfall totals</option></select></label>
+        <button type="button" className="text-button align-end" onClick={() => {
+          setState(current => ({ ...current, chart: { product: 'forecast', measure: rain ? 'precipitation_mm' : 'daily_temperature_range',
+            period: 'daily', commune_codes: entries.map(item => item.product.commune_code) } }));
+          openAssistant();
+        }}>Ask GeoAI</button>
+      </div></div>
+    <MonitorChart label={rain ? 'Daily rainfall comparison' : 'Daily temperature comparison'}
+      option={seriesOption(dates.map(dayLabel), series, rain ? 'mm' : '°C')}>
+      Days are aligned in Tangier time. Missing or incomplete rainfall totals appear as gaps.
+    </MonitorChart>
+  </m.section>;
+}
+
+function RegionalForecastCharts({ rows, openAssistant }) {
+  const { setState } = useMapState();
+  const fwi = new Map();
+  const thermal = new Map();
+  for (const row of rows) {
+    for (const item of row.wildfire?.data ?? []) {
+      if (!fwi.has(item.date)) fwi.set(item.date, []);
+      fwi.get(item.date).push(item.index);
+    }
+    for (const item of row.thermal?.data ?? []) {
+      if (!thermal.has(item.forecast_date_utc)) thermal.set(item.forecast_date_utc, []);
+      thermal.get(item.forecast_date_utc).push(item);
+    }
+  }
+  const fireDates = [...fwi.keys()].sort();
+  const thermalDates = [...thermal.keys()].sort();
+  if (!fireDates.length && !thermalDates.length) return null;
+  function explain(product, measure) {
+    setState(current => ({ ...current, chart: { product, measure, scope: 'regional', commune_codes: [] } }));
+    openAssistant();
+  }
+  return <div className="analysis-split region-charts">
+    {fireDates.length > 0 && <section className="panel"><div className="monitor-section-heading"><h2>Regional fire weather</h2>
+      <button className="text-button" type="button" onClick={() => explain('fwi', 'range')}>Ask GeoAI</button></div>
+      <MonitorChart label="Regional three-day FWI range" option={seriesOption(fireDates.map(dayLabel), [
+        { name: 'Highest FWI', data: fireDates.map(date => Math.max(...fwi.get(date))) },
+        { name: 'Lowest FWI', data: fireDates.map(date => Math.min(...fwi.get(date))) },
+      ], 'FWI')}>Range across assessed communes at local noon · provisional research.</MonitorChart>
+    </section>}
+    {thermalDates.length > 0 && <section className="panel"><div className="monitor-section-heading"><h2>Thermal threshold crossings</h2>
+      <button className="text-button" type="button" onClick={() => explain('thermal', 'crossings')}>Ask GeoAI</button></div>
+      <MonitorChart label="Regional daily thermal threshold crossings" option={seriesOption(thermalDates.map(dayLabel), [
+        { name: 'Above P90', type: 'bar', data: thermalDates.map(date => thermal.get(date).filter(item => item.above_heat_threshold).length) },
+        { name: 'Below P10', type: 'bar', data: thermalDates.map(date => thermal.get(date).filter(item => item.below_cold_threshold).length) },
+      ], 'communes')}>Daily UTC counts of assessed communes. A thermal event also requires the published duration rule.</MonitorChart>
+    </section>}
   </div>;
 }
 
@@ -244,9 +334,13 @@ function HourlyOutlook({ data, comparison, name, otherName }) {
   </m.section>;
 }
 
-export function Forecasts({ entries, code, onChange }) {
+export function Forecasts({ entries, code, onChange, selectedCode, openAssistant }) {
   const [compare, setCompare] = useState('');
-  const weather = useLiveWeather(code);
+  const [scope, setScope] = useState(() => selectedCode ? 'commune' : 'regional');
+  const regional = useRegional();
+  const regionRows = regional.data?.data ?? [];
+  const isRegional = scope === 'regional' && regional.status !== 'error';
+  const weather = useLiveWeather(isRegional ? '' : code);
   const compared = useLiveWeather(compare === code ? '' : compare);
   const data = weather.data;
   const first = data?.hourly[0];
@@ -260,7 +354,41 @@ export function Forecasts({ entries, code, onChange }) {
   });
 
   return <m.div variants={stage} className="forecast-view">
-    <m.div variants={rise} className="monitor-controls">
+    <m.div variants={rise} className="monitor-tabs workspace-tabs" aria-label="Forecast extent">
+      <button type="button" aria-pressed={isRegional} onClick={() => setScope('regional')}>Regional outlook</button>
+      <button type="button" aria-pressed={!isRegional} onClick={() => setScope('commune')}>Commune forecast</button>
+    </m.div>
+    {isRegional ? <>
+      <m.section variants={rise} className="panel region-forecast">
+        <div className="monitor-section-heading"><div><p className="eyebrow">Tangier weather</p><h2>Regional outlook</h2></div>
+          <label className="monitor-control">Inspect a commune<select value="" onChange={event => {
+            onChange(event.target.value); setScope('commune');
+          }}><option disabled value="">Choose a commune</option>
+            {entries.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
+        </div>
+        {regional.status === 'loading' ? <div className="chart-skeleton" role="status" aria-label="Loading regional forecast" /> :
+          <RegionalWeather rows={regionRows} />}
+      </m.section>
+      <m.section variants={rise} className="regional-hazards" aria-label="Regional hazard outlook">
+        <HazardSummary summaries={hazardSummaries(regionRows, regional.data?.candidates)} detail onInvestigate={value => {
+          onChange(value); setScope('commune');
+        }} />
+      </m.section>
+      <RegionalForecastCharts rows={regionRows} openAssistant={openAssistant} />
+      {regionRows.some(row => row.weather) && <section className="panel">
+        <h2>Weather by commune</h2>
+        <div className="monitor-table"><table><thead><tr><th>Commune</th><th>Current-hour temperature</th><th>Humidity</th><th>Wind</th><th>24 h rain</th><th>72 h rain</th></tr></thead>
+          <tbody>{regionRows.map(row => <tr key={row.code}><th scope="row"><button type="button" className="text-link" onClick={() => {
+            onChange(row.code); setScope('commune');
+          }}>{row.name}</button></th>
+            <td>{formatValue(row.weather?.current.temperature_c, 1, '°C')}</td>
+            <td>{formatValue(row.weather?.current.relative_humidity_pct, 0, '%')}</td>
+            <td>{formatValue(row.weather?.current.wind_speed_kmh, 0, 'km/h')}</td>
+            {[24, 72].map(hours => <td key={hours}>{formatValue(row.weather?.rainfall.find(item => item.horizon_hours === hours)?.rainfall_total_mm, 1, 'mm')}</td>)}
+          </tr>)}</tbody></table></div>
+      </section>}
+    </> : <>
+    <m.div variants={rise} className="monitor-controls chart-filters">
       <CommunePicker entries={entries} code={code} onChange={onChange} />
       <label className="monitor-control">Compare with
         <select value={compare === code ? '' : compare} onChange={event => setCompare(event.target.value)}>
@@ -289,7 +417,8 @@ export function Forecasts({ entries, code, onChange }) {
       {compared.data.freshness === 'stale' && ' · Delayed update'}
     </p> : <FeedStatus label="comparison forecast" result={compared} />)}
     {Boolean(data?.hourly.length) && <HourlyOutlook data={data} comparison={compared.data} name={name} otherName={otherName} />}
-    <m.section variants={rise} className="monitor-card" aria-labelledby="rainfall-title">
+    {data && <DailyComparison data={data} comparison={compared.data} name={name} otherName={otherName} openAssistant={openAssistant} />}
+    <m.section variants={rise} className="monitor-card panel" aria-labelledby="rainfall-title">
       <div className="monitor-section-heading"><h2 id="rainfall-title">Cumulative rainfall</h2><span className="data-badge">Forecast</span></div>
       {!rainfall.length && weather.status !== 'loading' && <p className="monitor-empty">Rainfall forecast unavailable.</p>}
       {rainfall.length > 0 && <div className="rain-forecast">
@@ -303,63 +432,72 @@ export function Forecasts({ entries, code, onChange }) {
       {compared.data && rainfall.length > 0 && rainfall.every(row => row.comparison === null) &&
         <p className="muted">Rainfall totals are comparable when both forecast windows line up.</p>}
     </m.section>
-    <ResearchForecasts code={code} name={name} compareCode={compare === code ? '' : compare} compareName={otherName} />
+    <ResearchForecasts code={code} name={name} compareCode={compare === code ? '' : compare} compareName={otherName} openAssistant={openAssistant} />
+    <m.section variants={rise} className="panel">
+      <h2>Flood assessment</h2><p className="quiet-state">A validated flood product is pending. The 24-hour and 72-hour charts report precipitation totals. Flood probability is unavailable.</p>
+    </m.section>
+    </>}
   </m.div>;
 }
 
-export function Alerts() {
+export function Alerts({ inspect }) {
   const alerts = useFeed(endpoints.alerts, { query: { status: 'active', limit: 100 }, read: readRecords, pollMs: refresh });
   const update = useFeed(endpoints.pipeline, { pollMs: publicationRefresh });
-  const executions = useFeed(endpoints.scienceRuns, { query: { limit: 5 }, read: readRecords, pollMs: publicationRefresh });
   const candidates = useFeed(endpoints.alertCandidates, { read: readRecords, pollMs: refresh });
+  const region = useRegional();
+  const regionalRows = region.data?.data ?? [];
   const updateText = { completed: 'Completed', failed: 'Failed', stale: 'Delayed update', unavailable: 'Unavailable' };
   const dataStages = [
     ['daily_archive_and_anomalies', 'Historical weather and anomalies'],
     ['weather_rainfall_thermal_fwi', 'Weather, rainfall and hazard outlooks'],
     ['satellite_detections', 'Satellite detections'],
   ];
-  const stageLabels = { verified: 'Verified', published: 'Updated', failed: 'Update failed', credentials_required: 'Feed unavailable' };
-  return <>
-    <m.section variants={rise} className="monitor-card">
-      <h2>Active alerts</h2>
+  const stageLabels = { verified: 'Verified', published: 'Published', failed: 'Update failed', credentials_required: 'Credentials required' };
+  return <div className="alerts-view">
+    <m.section variants={rise} className="panel alert-banner">
+      <div className="monitor-section-heading">
+        <div><p className="eyebrow">Emergency communications</p><h2>Official issued alerts</h2></div>
+        <span className="data-badge">Issuance disabled</span>
+      </div>
       {alerts.status === 'empty' ? <p className="muted">No active alerts were reported.</p> : <FeedStatus label="active alerts" result={alerts} />}
+      <p className="panel-note">An empty alert list gives no safety assessment. For emergency warnings, consult the issuing authorities.</p>
       {alerts.status === 'ready' && <ul className="monitor-list alert-list">{alerts.data.data.map(row => (
         <li key={row.id}>
-          <div className="monitor-section-heading">
-            <h3>{row.title}</h3>
-            <span className="data-badge">{row.severity}</span>
-            {row.validation_status && row.validation_status !== 'validated' && <span className="data-badge provisional">Provisional</span>}
-          </div>
+          <div className="monitor-section-heading"><h3>{row.title}</h3><span className="data-badge">{row.severity}</span>
+            {row.validation_status && row.validation_status !== 'validated' && <span className="data-badge provisional">Provisional</span>}</div>
           <p>{row.message}</p>
           <p className="muted">{row.commune_name} · <time dateTime={row.issued_at}>{localTime(row.issued_at)}</time></p>
         </li>
       ))}</ul>}
     </m.section>
-    {candidates.data?.status === 'current' && <m.section variants={rise} className="monitor-card">
-      <div className="monitor-section-heading"><h2>Fire-weather signals</h2><span className="data-badge provisional">Research signal</span></div>
-      {candidates.data.data.length ? <ul className="monitor-list">{candidates.data.data.map(row => <li key={row.commune + row.forecast_date}>
-        <strong>{row.commune}</strong><span>{row.forecast_date} UTC · {row.danger_level} · FWI {formatValue(row.fwi, 1)}</span>
-      </li>)}</ul> : <p className="muted">No provisional fire-weather signals in the latest run.</p>}
-    </m.section>}
-    <m.section variants={rise} className="monitor-card">
-      <h2>Forecast updates</h2>
-      <FeedStatus label="forecast update status" result={update} />
-      {update.data && <p className="muted">{updateText[update.data.status] ?? 'Unavailable'}
-        {update.data.finished_at && <> · <time dateTime={update.data.finished_at}>{localTime(update.data.finished_at)}</time></>}
-      </p>}
-      {update.data?.science && <ul className="monitor-list">
-        {dataStages.filter(([key]) => update.data.science[key]).map(([key, label]) =>
-          <li key={key}><strong>{label}</strong><span className="muted">{stageLabels[update.data.science[key].status]}</span></li>
-        )}
-      </ul>}
-      {executions.data?.data.length > 0 && <details className="anomaly-observations">
-        <summary>Recent scientific updates</summary>
-        <ul className="monitor-list">{executions.data.data.map(run => <li key={run.run_id}>
-          <time dateTime={run.finished_at_utc}>{localTime(run.finished_at_utc)}</time>
-          <strong>{run.status === 'SUCCESS' ? 'Completed' : 'Failed'}</strong>
-          {run.mlflow?.status === 'tracked' && <span className="muted">Tracked in MLflow</span>}
-        </li>)}</ul>
-      </details>}
+    <m.section variants={rise} aria-labelledby="alert-assessments">
+      <div className="monitor-section-heading section-heading"><h2 id="alert-assessments">Forecast assessments</h2>
+        <a className="inline-link" href="#/forecasts">View forecast details</a></div>
+      <HazardSummary summaries={hazardSummaries(regionalRows, candidates.data)} detail onInvestigate={code => inspect(code, 'forecasts')} />
     </m.section>
-  </>;
+    <div className="operations-grid">
+      <m.section variants={rise} className="monitor-card panel">
+        <div className="monitor-section-heading"><h2>Fire-weather candidates</h2><span className="data-badge provisional">Research only</span></div>
+        <p className="panel-note">The published rule selects forecast FWI in the High, Very High or Extreme bands. These candidates describe conditions at local noon.</p>
+        {candidates.data?.status === 'current' ? candidates.data.data.length ? <div className="monitor-table"><table>
+          <thead><tr><th>Commune</th><th>Forecast date</th><th>Danger band</th><th>FWI</th></tr></thead>
+          <tbody>{candidates.data.data.map(row => <tr key={row.commune + row.forecast_date}>
+            <th scope="row">{row.commune}</th><td>{dayLabel(row.forecast_date)}</td><td>{row.danger_level}</td><td>{format(row.fwi)}</td>
+          </tr>)}</tbody></table></div> : <p className="quiet-state">The current run produced no High-or-higher candidates.</p> :
+          <p className="quiet-state">{candidates.status === 'loading' ? 'Loading candidate publication…' : 'No current candidate publication is available.'}</p>}
+      </m.section>
+      <m.section variants={rise} className="monitor-card panel">
+        <h2>Forecast updates</h2>
+        <FeedStatus label="forecast update status" result={update} />
+        {update.data && <p className="panel-note">{updateText[update.data.status] ?? 'Unavailable'}
+          {update.data.finished_at && <> · <time dateTime={update.data.finished_at}>{localTime(update.data.finished_at)}</time></>}
+        </p>}
+        {update.data?.science && <dl className="stage-list">
+          {dataStages.filter(([key]) => update.data.science[key]).map(([key, label]) =>
+            <div key={key}><dt>{label}</dt><dd>{stageLabels[update.data.science[key].status]}</dd></div>)}
+        </dl>}
+        <a className="inline-link" href="#/analytics?workspace=operations">Open scientific operations</a>
+      </m.section>
+    </div>
+  </div>;
 }

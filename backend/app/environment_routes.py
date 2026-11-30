@@ -141,15 +141,18 @@ def weather_response(location, rows, retrieved, now):
     }
 
 
-def scheduled_weather(location, now):
-    # Reuse the team's scheduled Open-Meteo download during an upstream outage.
+def scheduled_weather_rows():
     configured = os.getenv("TERRALERT_WEATHER_SNAPSHOT_DIR")
     folder = Path(configured) if configured else ROOT / "data/weather/forecasts/open_meteo"
     path = (forecast_file(FORECAST_REPORT, "weather") if not configured and FORECAST_REPORT.is_file()
             else max(folder.glob("forecast_*.csv"), default=None))
-    if not path:
-        return None
-    rows = csv_rows(path)
+    return csv_rows(path) if path else []
+
+
+def scheduled_weather(location, now, rows=None):
+    # Reuse the team's scheduled Open-Meteo download during an upstream outage.
+    if rows is None:
+        rows = scheduled_weather_rows()
     selected = [row for row in rows if row["commune"] == location["name"]]
     if len(rows) != 11 * 96 or len(selected) != 96:
         return None
@@ -356,11 +359,14 @@ def thermal_forecast(name, now):
             and type(row["above_heat_threshold"]) is bool and type(row["below_cold_threshold"]) is bool]
     if not days:
         return None
-    events = [{field: row[field] for field in ("hazard", "start_date_utc", "end_date_utc", "prospective_assessment")}
+    events = [{field: row[field] for field in ("hazard", "start_date_utc", "end_date_utc", "prospective_assessment", "duration_days")}
               for row in product["events"] if row["commune"] == name and row["hazard"] in {"heatwave", "coldwave"}
-              and date.fromisoformat(row["end_date_utc"]) >= now.date() and "prospective_assessment" in row]
-    return {"retrieved_at": retrieved.isoformat(), "events": events, "data": [
-        {field: day[field] for field in ("forecast_date_utc", "above_heat_threshold", "below_cold_threshold")}
+              and date.fromisoformat(row["end_date_utc"]) >= now.date() and {"prospective_assessment", "duration_days"} <= row.keys()]
+    values = ("tmax_daily_forecast_c", "tmin_daily_forecast_c", "heat_threshold_p90_c", "cold_threshold_p10_c")
+    return {"retrieved_at": retrieved.isoformat(), "events": events,
+            "consecutive_days_required": metadata.get("consecutive_days_required"), "data": [
+        {**{field: day[field] for field in ("forecast_date_utc", "above_heat_threshold", "below_cold_threshold")},
+         **{field: day.get(field) if type(day.get(field)) in {int, float} and isfinite(day[field]) else None for field in values}}
         for day in sorted(days, key=lambda row: row["forecast_date_utc"])
     ]}
 
@@ -368,14 +374,50 @@ def thermal_forecast(name, now):
 @router.get("/hazard-forecasts")
 def research_forecasts(commune_code: str):
     selected = commune(commune_code)
-    now = utc_now()
+    return local_research_forecasts(selected["name"], utc_now())
+
+
+def local_research_forecasts(name, now):
     results = {}
     for key, read in (("wildfire", wildfire_forecast), ("thermal", thermal_forecast)):
         try:
-            results[key] = read(selected["name"], now)
+            results[key] = read(name, now)
         except DATA_ERRORS:
             results[key] = None
     return results
+
+
+@router.get("/regional-outlook")
+def regional_outlook():
+    """Summarize the same published forecasts used in the commune views."""
+    now = utc_now()
+    try:
+        locations = communes()
+    except DATA_ERRORS:
+        raise HTTPException(503, detail="Monitored commune catalog unavailable") from None
+    try:
+        snapshot = scheduled_weather_rows()
+    except DATA_ERRORS:
+        snapshot = []
+    try:
+        candidates = alert_candidates()
+    except HTTPException:
+        candidates = {"status": "unavailable", "data": []}
+    rows = []
+    for location in locations.values():
+        try:
+            weather = scheduled_weather(location, now, snapshot)
+            if weather and weather["hourly"]:
+                weather = {**{key: weather[key] for key in ("daily", "rainfall", "retrieved_at")},
+                           "current": weather["hourly"][0]}
+            else:
+                weather = None
+        except DATA_ERRORS:
+            weather = None
+        rows.append({"code": location["code"], "name": location["name"], "weather": weather,
+                     **local_research_forecasts(location["name"], now)})
+    return {"as_of": now.isoformat(), "data": rows, "candidates": candidates,
+            "flood": {"status": "pending_validation"}}
 
 
 @router.get("/science/runs")

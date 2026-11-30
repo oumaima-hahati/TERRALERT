@@ -8,11 +8,26 @@ import { useMapState } from '../context/MapState';
 import { endpoints, readClimateSeries, readRecords } from '../services/api';
 import { CommunePicker, useFeed } from './Monitoring';
 import { aggregateObservations, exportCsv, number } from './monitoring-utils';
+import { ClimateDetails, AnomalyFrequency, WeatherDistributions } from './AnalysisDetails';
+import { ScienceOperations } from './ScienceOperations';
 
 const modes = {
   climate: 'Climate averages', observations: 'Weather trends', indicators: 'Commune indicators', detections: 'Fire archive', anomalies: 'Weather anomalies',
 };
-const measures = {
+const workspaces = {
+  climate: ['Climate & trends', 'climate', 'Compare the 2001–2025 climate baseline with observed annual and seasonal trends.'],
+  history: ['Historical weather', 'observations', 'Explore daily observations and how rainfall and temperature are distributed.'],
+  comparisons: ['Commune comparisons', 'indicators', 'Rank monitored communes or align observed time series for a shared period.'],
+  anomalies: ['Weather anomalies', 'anomalies', 'Inspect Isolation Forest scores, flagged readings and regional frequency.'],
+  hazards: ['Historical hazards', 'indicators', 'Explore historical heat, cold, fire weather and satellite detections.'],
+  operations: ['Scientific operations', 'operations', 'Follow worker executions and review the approved model and historical evaluation.'],
+};
+const initialWorkspace = () => {
+  const query = new URLSearchParams(window.location.hash.split('?')[1]);
+  const requested = query.get('workspace');
+  return Object.hasOwn(workspaces, requested) ? requested : 'climate';
+};
+export const measures = {
   climate: {
     precipitation_mean_monthly_mm: ['Rainfall', 'mm'], temperature_mean_c: ['Temperature', '°C'],
     humidity_mean_pct: ['Humidity', '%'], wind_mean_kmh: ['Wind', 'km/h'],
@@ -134,10 +149,12 @@ function UnusualObservations({ rows }) {
   </details>;
 }
 
-export function Analytics({ entries, code, onChange }) {
+export function Analytics({ entries, code, onChange, openAssistant }) {
   const { state, setState } = useMapState();
-  const [mode, setMode] = useState('climate');
-  const [measure, setMeasure] = useState('precipitation_mean_monthly_mm');
+  const [workspace, setWorkspace] = useState(initialWorkspace);
+  const [mode, setMode] = useState(() => workspaces[initialWorkspace()][1]);
+  const [measure, setMeasure] = useState(() => initialWorkspace() === 'hazards' ? 'heatwave_days' :
+    Object.keys(measures[workspaces[initialWorkspace()][1]] ?? {})[0]);
   const [compare, setCompare] = useState([]);
   const [period, setPeriod] = useState('monthly');
   const [heatmap, setHeatmap] = useState(false);
@@ -146,34 +163,44 @@ export function Analytics({ entries, code, onChange }) {
   const [draftStart, setDraftStart] = useState('');
   const [draftEnd, setDraftEnd] = useState('');
   const [rangeError, setRangeError] = useState('');
+  const [rankAll, setRankAll] = useState(true);
   useEffect(() => {
     const target = state.chartTarget;
     if (!target) return;
+    const indicatorTab = /^(?:heatwave|coldwave|potential_person_days|fwi_|high_|extreme_)/.test(target.measure) ? 'hazards' : 'comparisons';
+    const tab = target.workspace ?? { climate: 'climate', observations: 'history', indicators: indicatorTab, anomalies: 'anomalies', detections: 'hazards' }[target.product];
+    setWorkspace(tab);
     setMode(target.product);
     setMeasure(target.measure);
-    setPeriod('monthly');
+    setPeriod(target.period ?? 'monthly');
+    setRankAll(Boolean(target.regional));
+    setCompare(target.compare ?? []);
     setHeatmap(false);
     setDraftStart('');
     setDraftEnd('');
     setState(current => ({ ...current, chartTarget: null }));
   }, [state.chartTarget, setState]);
-  const start = state.dateRange.start || (mode === 'detections' ? '2001-01-01' : mode === 'anomalies' ? '2024-01-01' : '2025-01-01');
+  const start = state.dateRange.start || (mode === 'climate' || mode === 'detections' ? '2001-01-01' : mode === 'anomalies' ? '2024-01-01' : '2025-01-01');
   const end = state.dateRange.end || (mode === 'detections' ? '2026-08-18' : '2025-12-31');
   const selected = [code, ...compare.filter(item => item !== code)].filter(Boolean).slice(0, 5);
   const codes = selected.join(',');
+  const regional = mode === 'indicators' && rankAll;
+  const isOperations = mode === 'operations';
   useEffect(() => {
-    const chart = mode in modes && !['detections'].includes(mode) && codes ? {
-      product: mode, measure, commune_codes: codes.split(','), period, start, end,
+    const chart = mode in modes && codes ? {
+      product: mode, measure, commune_codes: regional ? [] : codes.split(','), scope: regional ? 'regional' : 'selected',
+      period, start, end, display: heatmap ? 'heatmap' : 'series',
     } : null;
     setState(current => ({ ...current, chart }));
     return () => setState(current => current.chart === chart ? { ...current, chart: null } : current);
-  }, [codes, end, measure, mode, period, setState, start]);
-  const query = { communes: codes };
+  }, [codes, end, heatmap, measure, mode, period, regional, setState, start]);
+  const query = { communes: regional ? 'all' : codes };
   if (mode === 'climate') query.period = period;
   if (['observations', 'detections', 'anomalies'].includes(mode)) Object.assign(query, { start, end });
-  const result = useFeed(endpoints.analytics[mode], { enabled: Boolean(code), query, read: mode === 'climate' ? readClimateSeries : readRecords,
+  const result = useFeed(endpoints.analytics[mode] ?? endpoints.analytics.climate, { enabled: Boolean(code) && !isOperations, query, read: mode === 'climate' ? readClimateSeries : readRecords,
     pollMs: mode === 'anomalies' ? 60_000 : 0 });
-  const [label, unit] = measures[mode][measure];
+  const operations = useFeed(endpoints.scienceOperations, { enabled: isOperations, pollMs: 60_000 });
+  const [label, unit] = measures[mode]?.[measure] ?? ['', ''];
   useEffect(() => {
     if (result.status === 'ready') previous.current = { mode, period, measure, data: result.data.data };
   }, [result.status, result.data, mode, period, measure]);
@@ -183,7 +210,8 @@ export function Analytics({ entries, code, onChange }) {
   const data = chartData(rows, mode, heatmap ? 'monthly' : plottedPeriod, measure);
   const dates = [...new Set(data.flatMap(item => item.points.map(([key]) => key)))].sort();
   const actualDates = mode === 'observations' ? rows.flatMap(row => row.data.map(item => item.date)).sort() : [];
-  const categories = mode === 'climate' ? plottedPeriod === 'seasonal' ? seasons : months
+  const orderedRanks = mode === 'indicators' && [...data].sort((a, b) => (b.points[0][1] ?? -Infinity) - (a.points[0][1] ?? -Infinity));
+  const categories = mode === 'indicators' ? orderedRanks.map(row => row.name) : mode === 'climate' ? plottedPeriod === 'seasonal' ? seasons : months
     : mode === 'observations' ? dateCategories(actualDates[0], actualDates.at(-1), heatmap ? 'monthly' : plottedPeriod) : dates;
   const byName = data.map(({ name, points }) => ({ name, values: new Map(points) }));
   const bars = mode === 'indicators';
@@ -202,7 +230,20 @@ export function Analytics({ entries, code, onChange }) {
     setMode(next);
     setPeriod(next === 'observations' ? 'daily' : 'monthly');
     setHeatmap(false);
-    setMeasure(Object.keys(measures[next])[0]);
+    setMeasure(next === 'indicators' && workspace === 'hazards' ? 'heatwave_days' : Object.keys(measures[next] ?? {})[0]);
+  }
+
+  function chooseWorkspace(next) {
+    setWorkspace(next);
+    const product = workspaces[next][1];
+    chooseMode(product);
+    if (next === 'hazards') setMeasure('heatwave_days');
+    if (next === 'comparisons') setMeasure('population');
+  }
+
+  function askAbout(chart) {
+    setState(current => ({ ...current, chart }));
+    openAssistant();
   }
 
   function applyRange(event) {
@@ -218,11 +259,24 @@ export function Analytics({ entries, code, onChange }) {
   }
 
   return <m.div variants={stage} className="analytics-view" data-chart-action={state.chartActionToken}
-    data-chart-pending={Boolean(state.chartTarget) || !['ready', 'empty'].includes(result.status)}>
-    <m.div variants={rise} className="monitor-tabs" aria-label="Analytics view">
-      {Object.entries(modes).map(([key, name]) => <button type="button" key={key} aria-pressed={mode === key} onClick={() => chooseMode(key)}>{name}</button>)}
+    data-chart-pending={Boolean(state.chartTarget) || !['ready', 'empty'].includes((isOperations ? operations : result).status)}>
+    <m.div variants={rise} className="monitor-tabs workspace-tabs" aria-label="Analytics workspaces">
+      {Object.entries(workspaces).map(([key, [name]]) => <button type="button" key={key} aria-pressed={workspace === key}
+        onClick={() => chooseWorkspace(key)}>{name}</button>)}
     </m.div>
-    <m.div variants={rise} className="monitor-controls">
+    <p className="workspace-description">{workspaces[workspace][2]}</p>
+    {isOperations ? <ScienceOperations result={operations} /> : <>
+    {['comparisons', 'hazards'].includes(workspace) && <div className="monitor-tabs sub-tabs" aria-label="Chart selection">
+      {(workspace === 'comparisons' ? [['indicators', 'Indicator rankings'], ['observations', 'Compare weather time series']] :
+        [['indicators', 'Hazard indicators'], ['detections', 'Fire archive']]).map(([product, name]) =>
+        <button type="button" key={product} aria-pressed={mode === product} onClick={() => chooseMode(product)}>{name}</button>)}
+    </div>}
+    <m.div variants={rise} className="monitor-controls chart-filters">
+      {mode === 'indicators' && <label className="monitor-control">Ranking scope<select value={rankAll ? 'all' : 'selected'}
+        onChange={event => setRankAll(event.target.value === 'all')}>
+        <option value="all">All monitored communes</option><option value="selected">Selected communes</option>
+      </select></label>}
+      {!regional && <>
       <CommunePicker entries={entries} code={code} onChange={onChange} />
       <label className="monitor-control">Compare with
         <select value="" disabled={selected.length >= 5} onChange={event => setCompare(current => [...current, event.target.value])}>
@@ -230,9 +284,12 @@ export function Analytics({ entries, code, onChange }) {
           {entries.filter(entry => !selected.includes(entry.code)).map(entry => <option key={entry.code} value={entry.code}>{entry.name}</option>)}
         </select>
       </label>
+      </>}
       <label className="monitor-control">Measure
         <select value={measure} onChange={event => setMeasure(event.target.value)}>
-          {Object.entries(measures[mode]).map(([key, [name]]) => <option key={key} value={key}>{name}</option>)}
+          {Object.entries(measures[mode]).filter(([key]) => mode !== 'indicators' || key === measure ||
+            (workspace === 'hazards') === /^(?:heatwave|coldwave|potential_person_days|fwi_|high_|extreme_)/.test(key))
+            .map(([key, [name]]) => <option key={key} value={key}>{name}</option>)}
         </select>
       </label>
       {(mode === 'climate' || mode === 'observations' || mode === 'anomalies' && measure === 'flagged') && <label className="monitor-control">Interval
@@ -242,12 +299,12 @@ export function Analytics({ entries, code, onChange }) {
         </select>
       </label>}
     </m.div>
-    {selected.length > 1 && <div className="comparison-chips" aria-label="Selected comparisons">
+    {!regional && selected.length > 1 && <div className="comparison-chips" aria-label="Selected comparisons">
       {selected.slice(1).map(key => <button className="text-button" key={key} type="button" onClick={() => setCompare(current => current.filter(item => item !== key))}>
         {entries.find(row => row.code === key)?.name}<X size={14} aria-hidden="true" />
       </button>)}
     </div>}
-    {(['observations', 'detections', 'anomalies'].includes(mode)) && <form className="monitor-controls date-controls" onSubmit={applyRange}>
+    {(['climate', 'observations', 'detections', 'anomalies'].includes(mode)) && <form className="monitor-controls date-controls" onSubmit={applyRange}>
       <label className="monitor-control">From<input type="date" value={draftStart || start} onChange={event => setDraftStart(event.target.value)} required /></label>
       <label className="monitor-control">To<input type="date" value={draftEnd || end} onChange={event => setDraftEnd(event.target.value)} required /></label>
       <button type="submit" className="text-button">Apply dates</button>
@@ -256,11 +313,12 @@ export function Analytics({ entries, code, onChange }) {
     <m.section variants={rise} className="monitor-card analytics-chart">
       <div className="monitor-section-heading">
         <div><h2>{title}</h2>
-          {mode === 'climate' && <p className="muted">2001–2025 climate baseline</p>}
+          {mode === 'climate' && <p className="muted">2001–2025 climate baseline · date controls apply to observed trends below</p>}
           {mode === 'anomalies' && result.data?.model_version && <p className="muted">
             Statistical anomalies · Isolation Forest {result.data.model_version}. Lower scores are more unusual.
           </p>}
           {mode === 'indicators' && (/^(?:mfd|fwi|high_|extreme_)/).test(measure) && <span className="data-badge provisional">Provisional</span>}
+          {mode === 'indicators' && <p className="panel-note">{regional ? 'All 11 monitored communes' : 'Selected communes'} · ranked by available values</p>}
         </div>
         <div className="chart-actions">
           {mode === 'observations' && selected.length === 1 &&
@@ -292,7 +350,7 @@ export function Analytics({ entries, code, onChange }) {
           zoom: categories.length > 18, rotate: bars ? 15 : 0,
           threshold: mode === 'anomalies' && measure === 'score' ? result.data?.threshold : undefined,
         })}>
-          {mode === 'anomalies' ? 'Statistical departure from typical weather. Official warnings come from the issuing authorities.' :
+          {mode === 'anomalies' ? 'The cutoff is ' + (result.data?.threshold?.toFixed?.(6) ?? 'unavailable') + '. Lower scores are more unusual. Scores describe statistical departures.' :
             mode === 'detections' ? 'Archive detections by acquisition date.' : mode === 'observations' && measure === 'rainfall_mm' &&
             period !== 'daily' ? 'Rainfall totals require a complete period.' : null}
         </MonitorChart>}
@@ -300,5 +358,9 @@ export function Analytics({ entries, code, onChange }) {
         <ScoreDistribution rows={rows} threshold={result.data.threshold} />}
       {mode === 'anomalies' && hasData && <UnusualObservations rows={rows} />}
     </m.section>
+    {mode === 'climate' && <ClimateDetails codes={codes} start={start} end={end} Heatmap={Heatmap} selectChart={askAbout} />}
+    {mode === 'observations' && !updating && <WeatherDistributions rows={rows} start={start} end={end} selectChart={askAbout} />}
+    {mode === 'anomalies' && <AnomalyFrequency start={start} end={end} selectChart={askAbout} />}
+    </>}
   </m.div>;
 }

@@ -67,8 +67,10 @@ export const endpoints = {
   liveWeather: '/environment/weather',
   liveFires: '/environment/fires',
   hazardForecasts: '/environment/hazard-forecasts',
+  regionalOutlook: '/environment/regional-outlook',
   pipeline: '/environment/pipeline',
   scienceRuns: '/environment/science/runs',
+  scienceOperations: '/environment/science/operations',
   mapSummary: '/environment/analytics/map-summary',
   alertCandidates: '/environment/alert-candidates',
   geoAi: '/environment/geoai',
@@ -76,7 +78,7 @@ export const endpoints = {
   analytics: {
     climate: '/environment/analytics/climate', observations: '/environment/analytics/observations',
     indicators: '/environment/analytics/indicators', detections: '/environment/analytics/detections',
-    anomalies: '/environment/analytics/anomalies',
+    anomalies: '/environment/analytics/anomalies', anomalyFrequency: '/environment/analytics/anomaly-frequency',
   },
 };
 

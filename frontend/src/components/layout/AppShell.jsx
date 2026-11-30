@@ -11,7 +11,7 @@ import { mapLayers } from '../../data/mapLayers';
 import { IconButton } from '../common/IconButton';
 import { MapWorkspace } from '../map/MapWorkspace';
 import { GeoAiPanel } from '../map/GeoAiPanel';
-import { Alerts, Forecasts, OverviewWeather } from '../../pages/Monitoring';
+import { Alerts, Forecasts } from '../../pages/Monitoring';
 import { useApiQuery } from '../../hooks/useApiQuery';
 import { endpoints, readRecords } from '../../services/api';
 
@@ -24,7 +24,7 @@ const pages = [
 ];
 
 function readRoute() {
-  return pages.find(page => page.id === window.location.hash.slice(2)) ?? pages[0];
+  return pages.find(page => page.id === window.location.hash.slice(2).split('?')[0]) ?? pages[0];
 }
 
 function subscribeToRoute(listener) {
@@ -69,10 +69,16 @@ export function AppShell() {
   const locations = official.data?.data ?? data.entries;
   const location = locations.find(entry => entry.code === state.selectedCommuneCode)
     ?? locations.find(entry => entry.name === 'Médina') ?? locations[0];
-  const locationProps = { entries: locations, code: location?.code ?? '', onChange: selectLocation };
+  const locationProps = { entries: locations, code: location?.code ?? '', onChange: selectLocation,
+    selectedCode: state.selectedCommuneCode, inspect, openAssistant: () => setAssistantOpen(true) };
 
   function selectLocation(code) {
     setState(current => ({ ...current, selectedCommuneCode: code }));
+  }
+
+  function inspect(code, route) {
+    if (code) selectLocation(code);
+    window.location.hash = '/'+ route;
   }
 
   function closeAssistant() {
@@ -121,18 +127,26 @@ export function AppShell() {
       </header>
       <main className={isOverview ? 'overview-layout' : isExplore ? 'explore-layout' : 'monitor-layout'}
         id="main-content" tabIndex={-1}>
-        {isOverview && <Overview />}
+        {isOverview && <Overview entries={locations} code={state.selectedCommuneCode} name={location?.name}
+          onChange={selectLocation} inspect={inspect} />}
         {!isOverview && !isExplore && (
           <m.section key={page.id} variants={stage} initial={reduced ? false : "initial"} animate="enter" aria-labelledby="page-title">
-            <m.h1 variants={rise} id="page-title">{page.label}</m.h1>
+            <m.header variants={rise} className="page-masthead">
+              <p className="eyebrow">{studyArea.label}</p>
+              <h1 id="page-title">{page.label}</h1>
+              <p className="masthead-description">{{
+                analytics: 'Explore observed weather, historical hazards, and the evidence behind the models.',
+                forecasts: 'Look ahead across the monitored communes and inspect the conditions behind research forecasts.',
+                alerts: 'Review forecast signals and see how they differ from issued emergency alerts.',
+              }[page.id]}</p>
+            </m.header>
             {page.id === 'analytics' && <Analytics {...locationProps} />}
             {page.id === 'forecasts' && <Forecasts {...locationProps} />}
-            {page.id === 'alerts' && <Alerts />}
+            {page.id === 'alerts' && <Alerts {...locationProps} />}
           </m.section>
         )}
         <MapWorkspace visible={isOverview || isExplore} expanded={isExplore} data={data} location={location} locations={locations}
           assistantOpen={assistantOpen} setAssistantOpen={setAssistantOpen} />
-        {isOverview && <OverviewWeather code={location?.code} name={location?.name} />}
       </main>
       {!isExplore && <div className="global-geoai">
         <AnimatePresence>{assistantOpen &&

@@ -4,18 +4,21 @@ import json
 import math
 import os
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Query
 
-from .environment_routes import DATA_ERRORS, climatology, commune, communes as all_communes, csv_rows, iso_time
+from .environment_routes import (DATA_ERRORS, climatology, commune, communes as all_communes, csv_rows,
+                                 iso_time, pipeline_health, science_runs, utc_now)
 from .hazard_routes import weather_history
 from .historical_layers import ROOT, coldwave_indicators, heatwave_exposure, wildfire_fwi_history
 from .scientific_publication import ANOMALY_REPORT, resolve_artifact
 from .scientific_archive import (ANOMALY_START, ANOMALY_END, SOURCE, SOURCE_VERSION, WEATHER_START, WEATHER_END, WEATHER_FIELDS,
                                  anomaly_archive, records_between, weather_archive)
+from .weather_products import MOROCCO
 
 router = APIRouter(prefix="/api/environment", tags=["Analytics"])
 OBSERVATION_FIELDS = tuple(WEATHER_FIELDS)
@@ -182,7 +185,7 @@ def historical_series(communes: str, start: date, end: date, source: str | None 
 
 @router.get("/analytics/indicators")
 def indicator_series(communes: str):
-    locations = selection(communes)
+    locations = all_communes().values() if communes == "all" else selection(communes)
     products = {kind: {row["commune_code"]: row for row in endpoint()["data"]}
                 for kind, endpoint in (("heat", heatwave_exposure), ("cold", coldwave_indicators),
                                        ("fire", wildfire_fwi_history))}
@@ -235,6 +238,91 @@ def anomaly_series(communes: str, start: date, end: date):
                 {"date": row["observation_date"], **{key: value for key, value in row.items() if key != "observation_date"}}
                 for row in records_between(products[item["code"]], start, end)
             ]} for item in locations]}
+
+
+@router.get("/analytics/anomaly-frequency")
+def anomaly_frequency(start: date, end: date):
+    if start > end:
+        raise HTTPException(422, detail="Start date must precede end date")
+    _, products = published_anomalies()
+    months, years, per_commune = defaultdict(Counter), defaultdict(Counter), []
+    for code, location in all_communes().items():
+        rows = records_between(products[code], start, end)
+        per_commune.append({"name": location["name"], "scored": len(rows), "flagged": sum(row["flagged"] for row in rows)})
+        for row in rows:
+            day = row["observation_date"]
+            for bucket in (months[day.isoformat()[:7]], years[str(day.year)]):
+                bucket["scored"] += 1
+                bucket["flagged"] += int(row["flagged"])
+    return {"communes": per_commune, "months": months, "years": years}
+
+
+def next_science_execution(now):
+    # A systemd timer's next firing is outside the API. Only display a time
+    # when its local clock has been explicitly configured for this deployment.
+    configured = os.getenv("TERRALERT_SCIENCE_SCHEDULE_AT")
+    if not configured:
+        return None
+    try:
+        clock = time.fromisoformat(configured)
+        if clock.tzinfo is not None:
+            return None
+        day = now.astimezone(MOROCCO).date()
+        due = datetime.combine(day, clock, MOROCCO)
+        return due if due > now else due + timedelta(days=1)
+    except ValueError:
+        return None
+
+
+def mlflow_operator_url():
+    url = os.getenv("TERRALERT_MLFLOW_OPERATOR_URL", "").strip()
+    try:
+        target = urlsplit(url)
+        localhost = target.hostname in {"localhost", "127.0.0.1", "::1"}
+        if (target.hostname and not target.username and not target.password and not target.query and not target.fragment
+            and (target.scheme == "https" or localhost and target.scheme == "http")):
+            return url
+    except ValueError:
+        pass
+    return None
+
+
+@router.get("/science/operations")
+def science_operations():
+    runs = science_runs(12)["data"]
+    try:
+        update = pipeline_health()
+        forecast = {"status": update["status"], "finished_at": update.get("finished_at")}
+    except HTTPException:
+        forecast = {"status": "unavailable", "finished_at": None}
+    manifest, coverage = None, None
+    try:
+        verified, groups = published_anomalies()
+        manifest = {key: verified[key] for key in ("model_version", "anomaly_threshold", "score_method", "mlflow_run_id")}
+        dates = [row["observation_date"] for rows in groups.values() for row in rows]
+        coverage = {"communes": len(groups), "predictions": len(dates),
+                    "flagged": sum(row["flagged"] for rows in groups.values() for row in rows),
+                    "start": min(dates), "end": max(dates)}
+    except (HTTPException, *DATA_ERRORS):
+        pass
+    training = []
+    try:
+        export = json.loads((ROOT / "docs/MLFLOW_EXPERIMENT_EXPORT.json").read_text(encoding="utf-8"))
+        run = next(row for row in export["runs"]
+                   if row["status"] == "FINISHED" and row["parameters"].get("model_version") == "1.0.0")
+        if manifest and run["run_id"] != manifest["mlflow_run_id"]:
+            raise ValueError("Unmatched model experiment")
+        for split in ("train", "validation", "test"):
+            start, end = (int(run["parameters"][f"{split}_{key}"]) for key in ("start", "end"))
+            training.append({"split": split, "start": start, "end": end, **{
+                key: run["metrics"][f"{split}_{key}"] for key in ("records", "mean_score", "anomaly_count", "anomaly_pct")
+            }})
+    except (StopIteration, *DATA_ERRORS):
+        training = []
+    return {"runs": runs, "forecast": forecast, "model": manifest, "model_integrity": "verified" if manifest else "unavailable",
+            "predictions": coverage, "training": training, "weather_period": [WEATHER_START, WEATHER_END],
+            "next_scheduled_at": next_science_execution(utc_now()), "operator_url": mlflow_operator_url(),
+            "public_alerts_enabled": False}
 
 
 @router.get("/analytics/map-summary")

@@ -176,3 +176,14 @@ website URL, place an approved HTTPS reverse proxy on the same host in
 front of that loopback gateway, reachable only through the team's private
 network or VPN. Requests to `/api` share the gateway's origin. Teammates
 use the website in their browsers and the server hosts the AI model.
+
+## Dashboard operations
+
+The Scientific operations workspace reads the existing worker logs and the
+approved model release. The historical evaluation table uses the sanitized
+MLflow export. To show the next scheduled time, set
+`TERRALERT_SCIENCE_SCHEDULE_AT` on the API to the same Tangier-local time as
+your deployed scheduler (for example, `07:00`). To show an operator link,
+optionally set `TERRALERT_MLFLOW_OPERATOR_URL` to the authenticated MLflow UI.
+MLflow access remains controlled by that deployment. The API does not expose
+tracking credentials.

@@ -8,6 +8,7 @@ import { useApiQuery } from '../../hooks/useApiQuery';
 import { layerById, mapLayers } from '../../data/mapLayers';
 import { studyArea } from '../../data/studyArea';
 import { ApiError, endpoints, readGeoAiReply, request } from '../../services/api';
+import { measures as chartMeasures } from '../../pages/Analytics';
 import { IconButton } from '../common/IconButton';
 import { panel, quietPanel, rise } from '../motion/transitions';
 
@@ -45,12 +46,15 @@ function validDay(day) {
     Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
 }
 
-const chartMeasures = {
-  anomalies: ['score', 'flagged'],
-  indicators: ['drainage', 'river_length', 'population'],
-  climate: ['temperature_mean_c', 'precipitation_mean_monthly_mm', 'humidity_mean_pct', 'wind_mean_kmh'],
-  observations: ['temperature_mean_c', 'rainfall_mm', 'humidity_pct', 'wind_speed_kmh'],
+const workspaceTargets = {
+  climate: { product: 'climate', measure: 'precipitation_mean_monthly_mm' },
+  history: { product: 'observations', measure: 'temperature_mean_c', period: 'daily' },
+  comparisons: { product: 'indicators', measure: 'population', regional: true },
+  anomalies: { product: 'anomalies', measure: 'score' },
+  hazards: { product: 'indicators', measure: 'heatwave_days', regional: true },
+  operations: { product: 'operations' },
 };
+const chartPeriods = { climate: ['monthly', 'seasonal'], observations: ['daily', 'monthly', 'seasonal', 'annual'], anomalies: ['monthly', 'annual'] };
 
 export function validateMapActions(actions, communes) {
   if (!Array.isArray(actions)) return [];
@@ -68,9 +72,16 @@ export function validateMapActions(actions, communes) {
         Date.parse(action.end) - Date.parse(action.start) <= 30 * 366 * 86_400_000) {
       return [{ type: action.type, start: action.start, end: action.end, view: action.view === 'analytics' ? 'analytics' : 'map' }];
     }
-    if (action?.type === 'show_chart' && Object.hasOwn(chartMeasures, action.product) && chartMeasures[action.product].includes(action.measure) &&
-        codes.has(action.commune_code)) {
-      return [{ type: action.type, product: action.product, measure: action.measure, code: action.commune_code }];
+    if (action?.type === 'open_workspace' && Object.hasOwn(workspaceTargets, action.workspace)) {
+      return [{ type: action.type, workspace: action.workspace, ...workspaceTargets[action.workspace] }];
+    }
+    if (action?.type === 'show_chart' && Object.hasOwn(chartMeasures, action.product) && Object.hasOwn(chartMeasures[action.product], action.measure) &&
+        codes.has(action.commune_code) && (!action.period || chartPeriods[action.product]?.includes(action.period))) {
+      const compare = action.compare_communes ?? [];
+      if (!Array.isArray(compare) || compare.length > 4 || new Set(compare).size !== compare.length ||
+          !compare.every(code => codes.has(code) && code !== action.commune_code)) return [];
+      return [{ type: action.type, product: action.product, measure: action.measure, code: action.commune_code,
+        period: action.period, compare, regional: action.regional === true && action.product === 'indicators' }];
     }
     return [];
   });
@@ -78,7 +89,7 @@ export function validateMapActions(actions, communes) {
 }
 
 function actionView(action) {
-  return action.type === 'show_chart' || action.view === 'analytics' ? 'analytics' : 'explore-map';
+  return ['show_chart', 'open_workspace'].includes(action.type) || action.view === 'analytics' ? 'analytics' : 'explore-map';
 }
 
 function actionBatches(actions) {
@@ -86,8 +97,8 @@ function actionBatches(actions) {
   for (const action of actions) {
     const view = actionView(action);
     const last = batches.at(-1);
-    const replacesView = ['select_commune', 'show_chart'].includes(action.type) &&
-      last?.actions.some(item => item.type === action.type);
+    const replacesView = action.type === 'select_commune' && last?.actions.some(item => item.type === action.type) ||
+      ['show_chart', 'open_workspace'].includes(action.type) && last?.actions.some(item => ['show_chart', 'open_workspace'].includes(item.type));
     if (last?.view === view && !replacesView) last.actions.push(action);
     else batches.push({ view, actions: [action] });
   }
@@ -118,9 +129,9 @@ function runActions(actions, initial, token) {
         for (const candidate of mapLayers) if (candidate.field || candidate.raster) delete next.layers[candidate.id];
       }
       next.layers[layer.id] = true;
-    } else if (action.type === 'show_chart') {
-      next.selectedCommuneCode = action.code;
-      next.chartTarget = { product: action.product, measure: action.measure };
+    } else if (action.type === 'show_chart' || action.type === 'open_workspace') {
+      if (action.code) next.selectedCommuneCode = action.code;
+      next.chartTarget = action;
       next.chartActionToken = token;
     } else {
       next.dateRange = { start: action.start, end: action.end };
@@ -251,6 +262,8 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
         </AnimatePresence>
       </div>)}
     </div>
+    {state.chart && <button className="text-button geoai-explain-button" type="button" disabled={pending}
+      onClick={() => ask('Explain this chart')}>Explain current chart</button>}
     <form className="question-form" onSubmit={event => { event.preventDefault(); ask(question.trim()); }}>
       <input value={question} onChange={event => setQuestion(event.target.value)} maxLength={500}
         aria-label="Ask GeoAI" placeholder="Ask about weather or a commune…" />
