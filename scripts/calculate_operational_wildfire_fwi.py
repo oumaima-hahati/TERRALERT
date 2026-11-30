@@ -7,6 +7,10 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.fwi_horizon import load_locations, select_weather_horizon, validate_forecast, weather_reference_time
 
 WEATHER_DIR = Path("data/weather/forecasts/fwi_inputs")
 OUTPUT_DIR = Path("data/wildfires/forecasts")
@@ -35,55 +39,54 @@ all_output = OUTPUT_DIR / f"fwi_all_{run_id}.csv"
 forecast_output = OUTPUT_DIR / f"fwi_forecast_{run_id}.csv"
 
 with source_weather.open(encoding="utf-8", newline="") as f:
-    weather = list(csv.DictReader(f))
+    input_reader = csv.DictReader(f)
+    input_weather = list(input_reader)
+    fields = input_reader.fieldnames
+
+communes = {row["commune"] for row in load_locations()}
+weather, dates = select_weather_horizon(input_weather, communes, weather_reference_time(input_weather))
 
 period_lookup = {
     (row["commune"], row["date"]): row["period"]
     for row in weather
 }
 
-if len(period_lookup) != len(weather):
-    raise ValueError("Duplicate weather commune-date records")
+# Existing weather files may still contain the fourth noon. Pass all recent
+# rows and the contracted horizon to the unchanged scientific calculator.
+with TemporaryDirectory(dir=OUTPUT_DIR) as scratch:
+    calculator_input = source_weather
+    if len(weather) != len(input_weather):
+        calculator_input = Path(scratch) / source_weather.name
+        with calculator_input.open("w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(weather)
 
-if set(period_lookup.values()) != {"recent", "forecast"}:
-    raise ValueError("Expected recent and forecast weather records")
+    code = base_script.read_text(encoding="utf-8")
+    replacements = {
+        "data/weather/processed/fwi_weather_historical.csv": str(calculator_input),
+        "data/wildfires/processed/wildfire_fwi_historical.csv": str(all_output),
+    }
+    for old, new in replacements.items():
+        if code.count(old) != 1:
+            raise ValueError(f"Unexpected calculator source: {old}")
+        code = code.replace(old, new)
 
-code = base_script.read_text(encoding="utf-8")
-
-replacements = {
-    "data/weather/processed/fwi_weather_historical.csv":
-        str(source_weather),
-    "data/wildfires/processed/wildfire_fwi_historical.csv":
-        str(all_output),
-}
-
-for old, new in replacements.items():
-    if code.count(old) != 1:
-        raise ValueError(f"Unexpected calculator source: {old}")
-    code = code.replace(old, new)
-
-generated_script.write_text(code, encoding="utf-8")
-
-print("=== CALCULATING OPERATIONAL FWI ===", flush=True)
-
-subprocess.run(
-    [sys.executable, str(generated_script)],
-    check=True
-)
+    generated_script.write_text(code, encoding="utf-8")
+    print("=== CALCULATING OPERATIONAL FWI ===", flush=True)
+    subprocess.run([sys.executable, str(generated_script)], check=True)
 
 with all_output.open(encoding="utf-8", newline="") as f:
     all_rows = list(csv.DictReader(f))
 
-if len(all_rows) != len(weather):
-    raise ValueError("FWI row count mismatch")
+output_keys = {(row["commune"], row["date"]) for row in all_rows}
+if len(all_rows) != len(output_keys) or output_keys != period_lookup.keys():
+    raise ValueError("FWI output commune-date keys do not match the weather inputs")
 
 forecast_rows = []
 
 for row in all_rows:
     key = (row["commune"], row["date"])
-
-    if key not in period_lookup:
-        raise ValueError(f"Unexpected FWI record: {key}")
 
     if period_lookup[key] != "forecast":
         continue
@@ -97,17 +100,7 @@ for row in all_rows:
 
     forecast_rows.append(row)
 
-dates = sorted({row["date"] for row in forecast_rows})
-
-if len(forecast_rows) != 33 or len(dates) != 3:
-    raise ValueError(
-        f"Expected 33 forecast rows over 3 dates; "
-        f"got {len(forecast_rows)} rows over {len(dates)} dates"
-    )
-
-for day in dates:
-    if sum(row["date"] == day for row in forecast_rows) != 11:
-        raise ValueError(f"Incomplete commune coverage: {day}")
+validate_forecast(forecast_rows, communes, dates)
 
 fields = list(forecast_rows[0])
 
@@ -124,7 +117,7 @@ temporary.replace(forecast_output)
 print("\n=== TERRALERT PROVISIONAL FWI FORECAST ===")
 print("Forecast run:", run_id)
 print("Communes:", len({r["commune"] for r in forecast_rows}))
-print("Forecast dates:", dates)
+print("Forecast dates:", [day.isoformat() for day in dates])
 print("Forecast records:", len(forecast_rows))
 print("FWI minimum:", min(float(r["fwi"]) for r in forecast_rows))
 print("FWI maximum:", max(float(r["fwi"]) for r in forecast_rows))

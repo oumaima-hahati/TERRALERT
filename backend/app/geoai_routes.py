@@ -667,9 +667,9 @@ def ranked_commune(text, locations, *, pending_zoom=False):
                   actions=actions, context=ConversationContext(intent="profile", metric=metric, commune_codes=[code]))
 
 
-def referenced_codes(text, context, locations):
+def referenced_codes(text, context, locations, *, comparison_reference=False):
     previous = matches(text, "the previous one|previous commune|the one before")
-    reference = previous or matches(text, "that commune|that one|same commune|the winner|its|in it|about it") or (
+    reference = comparison_reference or previous or matches(text, "that commune|that one|same commune|the winner|its|in it|about it") or (
         matches(text, "it|there|there again") and matches(text, ZOOM_WORDS + "|bring|take me|put|go back")
     )
     if not reference:
@@ -815,15 +815,21 @@ def route_question(request: MapQuestion):
         return answer(error or "Choose a valid period of up to 30 years.", status="needs_period")
     try:
         locations = communes()
+        comparison_reference = bool(re.search(
+            r"\b(?:compare|contrast) (?:it|its|that|the previous one|the same commune)\b|\bit (?:versus|vs)\b", text,
+        ))
         codes = names_in(text, locations, normalize)
-        if not codes:
-            codes, clarification = referenced_codes(text, request.context, locations)
+        if not codes or comparison_reference:
+            referenced, clarification = referenced_codes(
+                text, request.context, locations, comparison_reference=comparison_reference,
+            )
             if clarification:
                 if "context" not in clarification:
                     intent, metric = classify(text, request.context)
                     if intent in get_args(Intent):
                         clarification["context"] = ConversationContext(intent=intent, metric=metric, start=start, end=end)
                 return clarification
+            codes = list(dict.fromkeys([*referenced, *codes]))
         if chart and matches(text, "chart|graph|plot") and matches(text, "explain|interpret|summarize|what does|what do"):
             return {**explain_chart(chart, locations, now), "context": ConversationContext(
                 chart=chart, commune_codes=chart.commune_codes, start=chart.start, end=chart.end,
@@ -881,14 +887,15 @@ def route_question(request: MapQuestion):
         if matches(text, "layers|overlays") and not matches(text, "methodology|validated|calculated"):
             return layer_list(request.layers)
         prior = request.context if request.context and request.context.intent in get_args(Intent) else None
-        follow = prior and (FOLLOW_UP.search(text) or bool(codes) and not matches(text, "compare|versus|vs"))
+        follow = prior and (comparison_reference or FOLLOW_UP.search(text)
+                            or bool(codes) and not matches(text, "compare|contrast|versus|vs"))
         intent, metric = classify(text, prior if follow or start else None)
         if intent == "methodology":
             hits = search(request.question, top_k=2)
             if not hits:
                 return answer("No matching scientific explanation was found.", status="missing")
             return answer(hits[0]["text"], references=[{"file": row["source"], "section": row["section"]} for row in hits])
-        compare = matches(text, "compare|comparison|versus|vs|than|difference") or bool(
+        compare = matches(text, "compare|comparison|contrast|versus|vs|than|difference") or bool(
             prior and prior.intent == "weather" and len(codes) > 1 and prior.start)
         if compare and request.chart and not codes:
             codes = [code for code in request.chart.commune_codes if code in locations]
@@ -914,7 +921,7 @@ def route_question(request: MapQuestion):
             return answer("I can help with weather, commune statistics, climate, GIS layers, hazard forecasts and alerts.", status="unsupported")
         if not codes and (follow or start) and prior and prior.intent == intent:
             codes = [code for code in (prior.referenced_communes or prior.commune_codes) if code in locations]
-        if compare and len(codes) == 1 and request.commune_code in locations and request.commune_code not in codes:
+        if compare and not comparison_reference and len(codes) == 1 and request.commune_code in locations and request.commune_code not in codes:
             codes.insert(0, request.commune_code)
         if not codes and request.commune_code in locations:
             codes = [request.commune_code]

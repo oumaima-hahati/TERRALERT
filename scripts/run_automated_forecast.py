@@ -4,6 +4,7 @@
 import csv
 import os
 import math
+import sqlite3
 import subprocess
 import sys
 import traceback
@@ -13,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from backend.app.scientific_publication import artifact, publish
+from scripts.fwi_horizon import forecast_dates, load_locations, validate_forecast, weather_reference_time
 
 LOG_DIR = ROOT / "logs" / "forecast"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -185,6 +187,18 @@ try:
     if forecast_csv.name != f"fwi_forecast_{run_id}.csv":
         raise RuntimeError("FWI output does not match current input run")
 
+    with fwi_input.open(encoding="utf-8", newline="") as f:
+        expected_dates = forecast_dates(weather_reference_time(csv.DictReader(f)))
+    with forecast_csv.open(encoding="utf-8", newline="") as f:
+        records = list(csv.DictReader(f))
+    communes = {row["commune"] for row in load_locations()}
+    validate_forecast(records, communes, expected_dates)
+    if any(r["model_status"] != "PROVISIONAL_RESEARCH" or r["forecast_run"] != run_id for r in records):
+        raise ValueError("Unexpected FWI model status or forecast run")
+    values = {(row["commune"], row["date"]): float(row["fwi"]) for row in records}
+    if any(not math.isfinite(value) or value < 0 for value in values.values()):
+        raise ValueError("Invalid forecast FWI values")
+
     signals = run_step(6, *steps["candidates"], arguments=("--input", str(forecast_csv.resolve())))
     if signals.name != f"wildfire_alert_candidates_{run_id}.json":
         raise RuntimeError("Fire-weather signals do not match the current FWI run")
@@ -195,68 +209,28 @@ try:
     if gis_file.name != f"wildfire_forecast_{run_id}.gpkg":
         raise RuntimeError("GIS output does not match current FWI run")
 
-    with forecast_csv.open(
-        encoding="utf-8", newline=""
-    ) as f:
-        records = list(csv.DictReader(f))
+    with sqlite3.connect(gis_file.as_uri() + "?mode=ro", uri=True) as conn:
+        layers = conn.execute("SELECT table_name FROM gpkg_contents WHERE data_type = 'features'").fetchall()
+        if layers != [("communes_26191",)]:
+            raise ValueError("Unexpected forecast GIS feature layer")
+        features = conn.execute("""
+            SELECT nom_fr, forecast_date, fwi, forecast_run, model_status
+            FROM communes_26191
+        """).fetchall()
+        integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
 
-    communes = {r["commune"] for r in records}
-    dates = {r["date"] for r in records}
-    pairs = {(r["commune"], r["date"]) for r in records}
-
-    if not (
-        len(records) == 33
-        and len(communes) == 11
-        and len(dates) == 3
-        and len(pairs) == 33
-    ):
-        raise ValueError("Incomplete 72-hour forecast coverage")
-
-    if any(
-        r["model_status"] != "PROVISIONAL_RESEARCH"
-        for r in records
-    ):
-        raise ValueError("Unexpected model status")
-
-    if any(
-        not math.isfinite(float(r["fwi"]))
-        or float(r["fwi"]) < 0
-        for r in records
-    ):
-        raise ValueError("Invalid forecast FWI values")
-
-    # Validate the GeoPackage's feature count.
-    import sqlite3
-
-    with sqlite3.connect(gis_file) as conn:
-        table_row = conn.execute("""
-            SELECT table_name
-            FROM gpkg_contents
-            WHERE data_type = 'features'
-        """).fetchone()
-
-        if table_row is None:
-            raise ValueError("No GIS feature layer found")
-
-        table_name = table_row[0].replace('"', '""')
-        feature_count = conn.execute(
-            f'SELECT COUNT(*) FROM "{table_name}"'
-        ).fetchone()[0]
-
-        integrity = conn.execute(
-            "PRAGMA integrity_check"
-        ).fetchone()[0]
-
-    if feature_count != 33 or integrity != "ok":
+    expected_features = {(name, day, value, run_id, "PROVISIONAL_RESEARCH")
+                         for (name, day), value in values.items()}
+    if integrity != "ok" or len(features) != len(expected_features) or set(features) != expected_features:
         raise ValueError("GIS output validation failed")
 
     status = "SUCCESS"
 
     log("\n=== FINAL VALIDATION ===")
     log(f"Communes: {len(communes)}")
-    log(f"Forecast dates: {len(dates)}")
+    log(f"Forecast dates: {', '.join(day.isoformat() for day in expected_dates)}")
     log(f"FWI records: {len(records)}")
-    log(f"GIS features: {feature_count}")
+    log(f"GIS features: {len(features)}")
     log(f"Database integrity: {integrity}")
     log("Public alerts generated: NO")
     log("\nSUCCESS: Automated forecast pipeline completed!")

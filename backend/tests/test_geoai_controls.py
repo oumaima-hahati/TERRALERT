@@ -125,6 +125,25 @@ class GeoAiControlsTest(unittest.TestCase):
         self.assertIn("567,326 people", result["answer"])
         self.assertNotIn("Population density", result["answer"])
 
+    def test_rainfall_comparison_keeps_referent_metric_and_year(self):
+        selected = "MA-01-511-0107"
+        first = self.ask("How much rainfall did Hjar Ennhal receive in 2025?", commune_code=selected)
+        self.assertEqual(first["status"], "ok")
+        result = self.ask("Compare it with Gueznaia", context=first["context"], commune_code=selected)
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["context"]["metric"], "precipitation")
+        self.assertEqual(result["context"]["start"], "2025-01-01")
+        self.assertEqual(result["context"]["end"], "2025-12-31")
+        self.assertEqual(result["context"]["commune_codes"], ["MA-01-511-0519", "MA-01-511-0109"])
+        self.assertIn("Hjar Ennhal", result["answer"])
+        self.assertIn("Gueznaia", result["answer"])
+        self.assertEqual(result["answer"].count(" mm"), 2)
+
+    def test_comparison_without_a_prior_referent_asks_for_clarification(self):
+        result = self.ask("Compare it with Gueznaia", commune_code="MA-01-511-0107")
+        self.assertEqual(result["status"], "needs_commune")
+        self.assertNotIn("Population", result["answer"])
+
     def test_optional_explanation_must_quote_verified_evidence(self):
         evidence = "FWI uses weather inputs. Satellite detections are a separate product."
         with patch("app.geoai_provider.complete", return_value="FWI uses weather inputs and satellite detections."):
