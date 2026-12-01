@@ -45,9 +45,9 @@ export const territoryLayers = [
     { detail: 'Commune mean elevation from the project DEM.' }),
   metric('slope', 'Mean slope', 'avg_slope', '°', 2,
     { detail: 'Commune mean slope from the project DEM.' }),
-  metric('land-cover', 'Urban land cover', 'urban_coverage', '%', 2, landCover),
-  metric('tree-cover', 'Tree cover', 'tree_coverage', '%', 2, landCover),
-  metric('vegetation', 'Vegetation cover', 'vegetation_coverage', '%', 2, landCover),
+  metric('land-cover', 'Urban land cover (%)', 'urban_coverage', '%', 2, landCover),
+  metric('tree-cover', 'Tree cover (%)', 'tree_coverage', '%', 2, landCover),
+  metric('vegetation', 'Vegetation cover (%)', 'vegetation_coverage', '%', 2, landCover),
 ];
 
 export const drainageLayers = [
@@ -72,7 +72,7 @@ export const mfdLayers = [
 ];
 
 const coldwaveLayers = [
-  metric('coldwave', 'Historical cold-wave days', 'coldwave_days', 'days', 0, coldwave),
+  metric('coldwave', 'Cold-wave days (2001–2025)', 'coldwave_days', 'days', 0, coldwave),
   metric('coldwave-events', 'Historical cold-wave events', 'coldwave_events', 'events', 0, coldwave),
   metric('coldwave-share', 'Historical cold-wave day share', 'coldwave_pct', '%', 2, coldwave),
 ];
@@ -87,7 +87,7 @@ const fwiLayers = [
   metric('fwi-extreme-days', 'Historical extreme FWI days', 'extreme_days', 'days', 0, fwi),
 ];
 
-export const layerGroups = [
+const completeLayerGroups = [
   {
     label: 'Reference',
     layers: [
@@ -106,7 +106,10 @@ export const layerGroups = [
       ...territoryLayers,
       overlay('dem', 'Elevation raster', 'raster', 'elevation', 'Verified GIS'),
       overlay('slope-raster', 'Slope raster', 'raster', 'slope', 'Verified GIS'),
-      pending('land-cover-raster', 'Land cover and vegetation rasters', 'Unavailable', 'Shared land-cover rasters', rasterPending),
+      overlay('land-cover-raster', 'Land-cover classification', 'raster', 'landcover', 'Provisional'),
+      overlay('urban-raster', 'Built-up areas', 'raster', 'urban-landcover', 'Provisional'),
+      overlay('tree-raster', 'Tree-covered areas', 'raster', 'tree-cover', 'Provisional'),
+      overlay('vegetation-raster', 'Vegetation distribution', 'raster', 'vegetation-cover', 'Provisional'),
     ],
   },
   {
@@ -149,7 +152,7 @@ export const layerGroups = [
       ...fwiLayers,
       pending('fwi-forecast', 'Wildfire FWI forecast', 'Provisional', 'Open-Meteo FWI pipeline'),
       {
-        id: 'heatwave', label: 'Heatwave exposure', dataset: 'heatwave',
+        id: 'heatwave', label: 'Heatwave exposure (2001–2025)', dataset: 'heatwave',
         field: 'potential_person_days_2024', unit: 'person-days', decimals: 0, status: 'Historical',
         source: 'TERRALERT heatwave GIS product · NASA POWER · HCP RGPH 2024',
         detail: 'Potential area-wide exposure for 2001–2025 using the 2024 population. Internal consistency QA passed. Independent station validation is pending.',
@@ -218,7 +221,46 @@ export const historicalProfiles = {
   },
 };
 
-export const mapLayers = layerGroups.flatMap(({ layers }) => layers);
+
+const hiddenMapLayerIds = new Set([
+  'coldwave-events',
+  'elevation',
+  'slope',
+  'land-cover',
+  'tree-cover',
+  'vegetation',
+  'distance-to-rivers',
+  'stream-order',
+  'mfd',
+  'mfd-median',
+  'mfd-p95',
+  'mfd-p99',
+  'mfd-max',
+  'mfd-coverage',
+  'weather-anomalies',
+  'weather-anomaly-score',
+  'fwi-history',
+  'fwi-max',
+  'fwi-high-days',
+  'fwi-high-share',
+  'fwi-extreme-days',
+  'coldwave-share',
+]);
+
+export const layerGroups = completeLayerGroups
+  .filter(group => group.label !== 'Observations')
+  .map(group => ({
+    ...group,
+    layers: group.layers.filter(
+      layer => !hiddenMapLayerIds.has(layer.id)
+    ),
+  }))
+  .filter(group => group.layers.length);
+
+export const mapLayers = layerGroups.flatMap(
+  ({ layers }) => layers
+);
+
 export const layerById = Object.fromEntries(mapLayers.map(layer => [layer.id, layer]));
 
 export const basemaps = [

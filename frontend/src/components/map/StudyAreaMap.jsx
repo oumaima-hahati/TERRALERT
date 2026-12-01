@@ -1,12 +1,15 @@
+import { WeatherHeatmap, isHeatmap } from './WeatherHeatmap';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { circleMarker, geoJSON } from 'leaflet';
-import { GeoJSON, ImageOverlay, MapContainer, Pane, Polygon, TileLayer, useMap } from 'react-leaflet';
+import { GeoJSON, ImageOverlay, MapContainer, Pane, TileLayer, useMap } from 'react-leaflet';
 import { useMapState } from '../../context/MapState';
 import { IconButton } from '../common/IconButton';
 import { RotateCcw } from 'lucide-react';
 import { numericValue, overlayPopup, riverPopup } from './popups';
 import { rasters, vectors } from '../../data/mapOverlays';
-import { metricOpacity, metricRange } from './LayerManager';
+import { classification } from '../../data/map-classifications.mjs';
+import { FloodOverlay } from './FloodForecast';
+import { outsideMaskPath } from './flood-display.mjs';
 import 'leaflet/dist/leaflet.css';
 
 const center = [35.73, -5.83];
@@ -128,29 +131,27 @@ function ObservationOverlay({ layer, feed, opacity, range }) {
     onEachFeature={(feature, path) => path.bindPopup(() => overlayPopup(layer.vector, feature.properties))} />;
 }
 
-const maskExterior = [[-85, -179], [85, -179], [85, 179], [-85, 179]];
-
-function polygonRings(geometry) {
-  if (geometry?.type === 'Polygon') return geometry.coordinates;
-  if (geometry?.type === 'MultiPolygon') return geometry.coordinates.flat();
-  if (geometry?.type === 'GeometryCollection') return geometry.geometries.flatMap(polygonRings);
-  return [];
-}
-
 function TerritoryMask({ boundaries }) {
-  const positions = useMemo(() => {
-    const territory = boundaries?.features.flatMap(feature => polygonRings(feature.geometry)) ?? [];
-    return [maskExterior, ...territory.map(ring => ring.map(([longitude, latitude]) => [latitude, longitude]))];
-  }, [boundaries]);
-  if (positions.length < 2) return null;
-  return <Pane name="tangier-focus" style={{ zIndex: 385, pointerEvents: 'none' }}>
-    <Polygon positions={positions} interactive={false} pathOptions={{
-      stroke: false, fillColor: 'var(--map-focus-mask)', fillOpacity: .33, fillRule: 'evenodd',
-    }} />
-  </Pane>;
+  const map = useMap();
+  const [path, setPath] = useState(null);
+  useEffect(() => {
+    function update() {
+      const size = map.getSize();
+      setPath(outsideMaskPath(boundaries, size.x, size.y, ([lng, lat]) => {
+        const point = map.latLngToContainerPoint([lat, lng]);
+        return [point.x, point.y];
+      }));
+    }
+    update();
+    map.on('move zoom zoomend resize viewreset', update);
+    return () => map.off('move zoom zoomend resize viewreset', update);
+  }, [map, boundaries]);
+  if (!path) return null;
+  return <div className="territory-blur-mask" aria-hidden="true"
+    style={{ clipPath: `path(evenodd, "${path}")` }} />;
 }
 
-export function StudyAreaMap({ datasets, entries, visible, basemap, metric, activeLayers, mapRef, onSelect }) {
+export function StudyAreaMap({ datasets, entries, visible, basemap, metric, activeLayers, mapRef, onSelect, flood }) {
   const { state } = useMapState();
   const { communes, rivers } = datasets;
   const selected = entries.find(entry => entry.code === state.selectedCommuneCode);
@@ -168,19 +169,18 @@ export function StudyAreaMap({ datasets, entries, visible, basemap, metric, acti
   }, []);
 
   const indicator = metric && datasets[metric.dataset];
-  const range = metric && metricRange(metric, indicator?.data);
+  const scheme = metric && classification(metric, indicator?.data);
   function styleMetric(feature) {
-    const number = numericValue(feature.properties?.[metric.field]);
     return {
       color: 'var(--map-boundary)', weight: 1,
-      fillColor: number === null ? 'var(--color-muted)' : 'var(--map-selected)',
-      fillOpacity: number === null ? 0.15 : metricOpacity(number, range),
+      fillColor: scheme.color(feature.properties?.[metric.field]),
+      fillOpacity: 0.84 * (state.opacity[metric.id] ?? 100) / 100,
     };
   }
 
   return (
     <MapContainer center={center} zoom={10} minZoom={5} maxZoom={17} className="study-map"
-      zoomSnap={0.5} zoomControl={false} scrollWheelZoom={false} aria-label="Map of the 11 monitored communes of Tangier">
+      zoomSnap={0.5} zoomDelta={0.5} zoomControl={false} scrollWheelZoom={true} touchZoom={true} wheelPxPerZoomLevel={100} aria-label="Map of the 11 monitored communes of Tangier">
       <MapViewport visible={visible} boundaries={communes.data} mapRef={mapRef} />
       <Basemap key={basemap.id} basemap={basemap} />
       {state.territoryFocus && <TerritoryMask boundaries={communes.data} />}
@@ -191,8 +191,23 @@ export function StudyAreaMap({ datasets, entries, visible, basemap, metric, acti
         ))}
       </Pane>
       <Pane name="commune-indicator" className="map-indicator-pane" style={{ zIndex: 395, pointerEvents: 'none' }}>
-        {indicator?.status === 'ready' &&
-          <GeoJSON key={metric.id + ':' + indicator.revision} data={indicator.data} style={styleMetric} interactive={false} />}
+        {indicator?.status === 'ready' && (
+          isHeatmap(metric) ? (
+            <WeatherHeatmap
+              key={metric.id + ':' + indicator.revision}
+              metric={metric}
+              data={indicator.data}
+              opacity={0.84 * (state.opacity[metric.id] ?? 100) / 100}
+            />
+          ) : (
+            <GeoJSON
+              key={metric.id + ':' + indicator.revision}
+              data={indicator.data}
+              style={styleMetric}
+              interactive={false}
+            />
+          )
+        )}
       </Pane>
       <Pane name="commune-boundaries" className="map-boundary-pane" style={{ zIndex: 400 }}>
         {state.layers.communes && communes.status === 'ready' &&
@@ -205,6 +220,7 @@ export function StudyAreaMap({ datasets, entries, visible, basemap, metric, acti
         {state.layers.rivers && rivers.status === 'ready' &&
           <GeoJSON key={rivers.revision} data={rivers.data} style={riverStyle} onEachFeature={bindRiver} />}
       </Pane>
+      {flood && <Pane name="flood-forecast" style={{ zIndex: 412 }}><FloodOverlay feed={flood} entries={entries} onSelect={onSelect} selectedCode={state.selectedCommuneCode} /></Pane>}
       <Pane name="observations" className="map-observations-pane" style={{ zIndex: 415 }}>
         {activeLayers.filter(layer => layer.vector).map(layer => (
           <ObservationOverlay key={layer.id} layer={layer} feed={datasets[layer.dataset]?.data} range={state.dateRange}

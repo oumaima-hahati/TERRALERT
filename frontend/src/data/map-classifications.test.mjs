@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { classification, registry, missingColor, metricNumber } from './map-classifications.mjs';
+const data = (field,values) => ({features:values.map(x=>({properties:{[field]:x}}))});
+const model=(id, values,unit='')=>classification({id,field:'v',unit},data('v',values));
+test('zero differs from unavailable',()=>{const c=model('drainage-density',[0,null]);assert.notEqual(c.color(0),missingColor);assert.equal(c.color(null),missingColor);assert.equal(c.color(''),missingColor);assert.equal(c.color(false),missingColor);assert.equal(c.missing,true);});
+test('fixed boundaries and colors stable across datasets',()=>{const a=model('land-cover',[0,88.01]),b=model('land-cover',[40.86]);assert.deepEqual(a.classes,b.classes);assert.equal(a.color(40.86),b.color(40.86));assert.equal(a.color(5),a.classes[1].color);assert.equal(a.color(60),a.classes[4].color);});
+test('invalid values not clamped',()=>{const c=model('vegetation',[0,101]);assert.equal(c.color(101),missingColor);assert.equal(c.color(NaN),missingColor);assert.equal(c.color(-1),missingColor);});
+test('missing only if actual missing',()=>{assert.equal(model('population',[0,100]).missing,false);assert.equal(model('population',[null]).hasValues,false);assert.equal(model('population',[]).missing,false);});
+test('discrete order preserves null',()=>{const c=model('stream-order',[1,3,null]);assert.deepEqual(c.classes.map(x=>x.value),[1,3]);assert.equal(c.color(null),missingColor);assert.equal(c.color(0),missingColor);});
+test('MFD definitions independent and 100% coverage distinct',()=>{assert.notDeepEqual(registry.mfd.breaks,registry['mfd-median'].breaks);assert.equal(model('mfd-coverage',[99.43,100]).color(100),model('mfd-coverage',[100]).classes[4].color);});
+test('quantile ties and single-valued rainfall',()=>{const c=model('historic-rainfall',[0,0,10,10,10]);assert.equal(c.classes.length,2);assert.notEqual(c.color(0),c.color(10));const a=model('historic-rainfall',[0,0]);assert.equal(a.classes.length,1);assert.match(a.note,/selected date range/);});
+test('all registry colors and legend boundaries agree',()=>{for(const [id,s] of Object.entries(registry)){if(!s.breaks)continue;const c=model(id,s.breaks);s.breaks.forEach((v,i)=>assert.equal(c.color(v),c.classes[i+1].color,id));}});

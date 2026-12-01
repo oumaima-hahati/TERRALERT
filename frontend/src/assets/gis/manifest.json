@@ -107,7 +107,7 @@
     ],
     "unit": "km\u00b2",
     "colors": [
-      "#e9f5ed",
+      "transparent",
       "#bcded3",
       "#87c4b4",
       "#4a9e9c",
@@ -131,5 +131,187 @@
     "count": 220,
     "source_file": "historical_fires.gpkg",
     "sha256": "6d64973fa8f9875a884b17878180cdfb6e27c01f98de520dc2c31c1f860ef4e6"
+  },
+  "landcover": {
+    "bounds": [
+      [
+        35.4703870149833,
+        -6.009693008840197
+      ],
+      [
+        35.82689059973501,
+        -5.690660008866612
+      ]
+    ],
+    "categories": [
+      {
+        "label": "Tree cover",
+        "color": "#006400",
+        "codes": [
+          10
+        ]
+      },
+      {
+        "label": "Shrubland",
+        "color": "#ffbb22",
+        "codes": [
+          20
+        ]
+      },
+      {
+        "label": "Grassland",
+        "color": "#ffff4c",
+        "codes": [
+          30
+        ]
+      },
+      {
+        "label": "Cropland",
+        "color": "#f096ff",
+        "codes": [
+          40
+        ]
+      },
+      {
+        "label": "Built-up areas",
+        "color": "#fa0000",
+        "codes": [
+          50
+        ]
+      },
+      {
+        "label": "Bare or sparse vegetation",
+        "color": "#b4b4b4",
+        "codes": [
+          60
+        ]
+      },
+      {
+        "label": "Water bodies",
+        "color": "#0064c8",
+        "codes": [
+          80
+        ]
+      },
+      {
+        "label": "Herbaceous wetland",
+        "color": "#0096a0",
+        "codes": [
+          90
+        ]
+      }
+    ],
+    "unit": "",
+    "source_file": "occupation_sol_TERRALERT_26191_FIXED.tif",
+    "sha256": "7a1597917c47f27c9ee25ec3cf3673f9279c0dac25e3c31c485605801086058a",
+    "projection": "EPSG:3857",
+    "source_resolution_m": 10,
+    "classification_status": "Provisional",
+    "classification_note": "WorldCover-compatible codes; original product version unconfirmed."
+  },
+  "urban-landcover": {
+    "bounds": [
+      [
+        35.4703870149833,
+        -6.009693008840197
+      ],
+      [
+        35.82689059973501,
+        -5.690660008866612
+      ]
+    ],
+    "categories": [
+      {
+        "label": "Built-up areas",
+        "color": "#fa0000",
+        "codes": [
+          50
+        ]
+      }
+    ],
+    "unit": "",
+    "source_file": "occupation_sol_TERRALERT_26191_FIXED.tif",
+    "sha256": "7a1597917c47f27c9ee25ec3cf3673f9279c0dac25e3c31c485605801086058a",
+    "projection": "EPSG:3857",
+    "source_resolution_m": 10,
+    "classification_status": "Provisional",
+    "classification_note": "WorldCover-compatible codes; original product version unconfirmed."
+  },
+  "tree-cover": {
+    "bounds": [
+      [
+        35.4703870149833,
+        -6.009693008840197
+      ],
+      [
+        35.82689059973501,
+        -5.690660008866612
+      ]
+    ],
+    "categories": [
+      {
+        "label": "Tree cover",
+        "color": "#006400",
+        "codes": [
+          10
+        ]
+      }
+    ],
+    "unit": "",
+    "source_file": "occupation_sol_TERRALERT_26191_FIXED.tif",
+    "sha256": "7a1597917c47f27c9ee25ec3cf3673f9279c0dac25e3c31c485605801086058a",
+    "projection": "EPSG:3857",
+    "source_resolution_m": 10,
+    "classification_status": "Provisional",
+    "classification_note": "WorldCover-compatible codes; original product version unconfirmed."
+  },
+  "vegetation-cover": {
+    "bounds": [
+      [
+        35.4703870149833,
+        -6.009693008840197
+      ],
+      [
+        35.82689059973501,
+        -5.690660008866612
+      ]
+    ],
+    "categories": [
+      {
+        "label": "Tree cover",
+        "color": "#006400",
+        "codes": [
+          10
+        ]
+      },
+      {
+        "label": "Shrubland",
+        "color": "#ffbb22",
+        "codes": [
+          20
+        ]
+      },
+      {
+        "label": "Grassland",
+        "color": "#a6d854",
+        "codes": [
+          30
+        ]
+      },
+      {
+        "label": "Cropland",
+        "color": "#e0b84c",
+        "codes": [
+          40
+        ]
+      }
+    ],
+    "unit": "",
+    "source_file": "occupation_sol_TERRALERT_26191_FIXED.tif",
+    "sha256": "7a1597917c47f27c9ee25ec3cf3673f9279c0dac25e3c31c485605801086058a",
+    "projection": "EPSG:3857",
+    "source_resolution_m": 10,
+    "classification_status": "Provisional",
+    "classification_note": "WorldCover-compatible codes; original product version unconfirmed."
   }
 }

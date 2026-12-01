@@ -1,7 +1,8 @@
+import { MapDatePicker } from './MapDatePicker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { rise } from '../motion/transitions';
-import { Focus, Layers, LocateFixed, Map, Minus, Plus, Sparkles } from 'lucide-react';
+import { Focus, Layers, LocateFixed, Map, Minus, Plus, Sparkles, Waves } from 'lucide-react';
 import { useMapState } from '../../context/MapState';
 import { basemaps, historicalProfiles, mapLayers } from '../../data/mapLayers';
 import { studyArea } from '../../data/studyArea';
@@ -12,15 +13,41 @@ import { CommuneSearch } from './CommuneSearch';
 import { GeoAiPanel } from './GeoAiPanel';
 import { LayerManager, MapLegend } from './LayerManager';
 import { fitMap, StudyAreaMap } from './StudyAreaMap';
+import { FloodControls, FloodLegend, useFloodForecast } from './FloodForecast';
+import { nextCommuneCode } from './flood-display.mjs';
 
 const compact = '(max-width: 759px)';
 const singlePanel = '(max-width: 1199px)';
+
+
+function formatMapDate(value) {
+  if (!value) return '';
+  const [year, month, day] = value.split('-');
+  return `${day}-${month}-${year}`;
+}
+
+function parseMapDate(value) {
+  const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value.trim());
+
+  if (!match) return null;
+
+  const [, day, month, year] = match;
+  const iso = `${year}-${month}-${day}`;
+  const date = new Date(`${iso}T00:00:00Z`);
+
+  if (!Number.isFinite(date.getTime())) return null;
+  if (date.toISOString().slice(0, 10) !== iso) return null;
+
+  return iso;
+}
 
 export function MapWorkspace({ visible, expanded, data, location, locations, assistantOpen, setAssistantOpen }) {
   const { state, setState } = useMapState();
   const { datasets, entries } = data;
   const { communes, rivers } = datasets;
   const map = useRef(null);
+  const [floodOpen, setFloodOpen] = useState(false);
+  const flood = useFloodForecast(visible && expanded && floodOpen);
   const handledFocus = useRef(0);
   const [completedFocus, setCompletedFocus] = useState(null);
   const reduced = useReducedMotion();
@@ -53,12 +80,14 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
   }
 
   const selectCommune = useCallback((entry, zoom = false) => {
-    setState(current => ({ ...current, selectedCommuneCode: entry.code }));
-    setInspectorOpen(true);
+    const code = nextCommuneCode(state.selectedCommuneCode, entry.code, zoom);
+    setState(current => ({ ...current, selectedCommuneCode: code, ...(code === null ? { focusCommune: null } : {}) }));
+    setInspectorOpen(code !== null);
     setAssistantOpen(false);
     if (window.matchMedia(compact).matches) setLayersOpen(false);
     if (zoom) fitMap(map.current, entry.feature, true);
-  }, [setAssistantOpen, setState]);
+    return code !== null;
+  }, [setAssistantOpen, setState, state.selectedCommuneCode]);
 
   useEffect(() => {
     if (!expanded || !selected || !state.focusCommune || handledFocus.current === state.focusCommune) return;
@@ -118,7 +147,8 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
       }}
       hidden={!visible} aria-labelledby="map-title">
       <StudyAreaMap datasets={datasets} entries={entries} visible={visible} basemap={basemap}
-        metric={metric} activeLayers={activeLayers} mapRef={map} onSelect={selectCommune} />
+        metric={expanded && floodOpen ? undefined : metric} activeLayers={activeLayers} mapRef={map} onSelect={selectCommune}
+        flood={expanded && floodOpen ? flood : null} />
       {expanded ? (
         <>
           <m.div className="map-toolbar" variants={rise} initial={reduced ? false : "initial"} animate="enter">
@@ -144,12 +174,41 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
                   {basemaps.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
                 </select>
               </label>
+
+              <button
+                type="button"
+                className="basemap-control flood-toolbar-button"
+                aria-pressed={floodOpen}
+                title={floodOpen ? 'Hide flood forecast' : 'Show flood forecast'}
+                onClick={() => setFloodOpen(v => !v)}
+              >
+                <Waves size={17} aria-hidden="true" />
+                <span>Flood forecast</span>
+              </button>
             </div>
-            {temporal && <form className="active-map-period" key={metric.dataset + state.dateRange.start + state.dateRange.end}
+            
+            {floodOpen && <div className="flood-map-controls"><FloodControls feed={flood} compact />
+              {flood.data && <div className="flood-map-legend"><FloodLegend data={flood.data} /></div>}
+              <p className="panel-note">Experimental screening · not inundation boundaries.</p></div>}
+            {!floodOpen && temporal && <form className="active-map-period" key={metric.dataset + state.dateRange.start + state.dateRange.end}
                 onSubmit={event => {
                   event.preventDefault();
                   const dates = new FormData(event.currentTarget);
-                  const start = dates.get('from'), end = dates.get('to');
+                  const start = parseMapDate(dates.get('from'));
+                  const end = parseMapDate(dates.get('to'));
+
+                  for (const [name, value] of [
+                    ['from', start], ['to', end]
+                  ]) {
+                    const field = event.currentTarget.elements[name];
+                    field.setCustomValidity(
+                      value ? '' : 'Enter a valid date in DD-MM-YYYY format.'
+                    );
+                    if (!value) {
+                      field.reportValidity();
+                      return;
+                    }
+                  }
                   if (start > end) {
                     event.currentTarget.elements.to.setCustomValidity('Choose an end date on or after the start date.');
                     event.currentTarget.reportValidity();
@@ -157,13 +216,12 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
                   }
                   setState(current => ({ ...current, dateRange: { start, end } }));
                 }}>
-              <label>From <input type="date" name="from" defaultValue={state.dateRange.start ?? fallbackStart} required /></label>
-              <label>To <input type="date" name="to" defaultValue={state.dateRange.end ?? '2025-12-31'} required
-                onInput={event => event.currentTarget.setCustomValidity('')} /></label>
+              <div className="map-date-control"><span>From</span><MapDatePicker name="from" defaultValue={formatMapDate(state.dateRange.start ?? fallbackStart)} /></div>
+              <div className="map-date-control"><span>To</span><MapDatePicker name="to" defaultValue={formatMapDate(state.dateRange.end ?? '2025-12-31')} /></div>
               <button className="text-button" type="submit">Apply dates</button>
             </form>}
             {state.dateRange.start && <div className="active-map-period">
-              <span>{state.dateRange.start} – {state.dateRange.end}</span>
+              <span>{formatMapDate(state.dateRange.start)} – {formatMapDate(state.dateRange.end)}</span>
               <button className="text-button" type="button" onClick={() => setState(current => ({
                 ...current, dateRange: { start: null, end: null },
               }))}>Clear dates</button>
@@ -216,7 +274,7 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
         <IconButton icon={LocateFixed} label="Reset Tangier map" disabled={communes.status !== 'ready'}
           onClick={() => fitMap(map.current, communes.data)} />
       </div>
-      <MapLegend activeLayers={activeLayers} datasets={datasets} />
+      <MapLegend activeLayers={expanded && floodOpen ? activeLayers.filter(layer => !layer.field) : activeLayers} datasets={datasets} />
     </section>
   );
 }

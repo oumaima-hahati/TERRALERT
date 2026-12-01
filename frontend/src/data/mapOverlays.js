@@ -4,11 +4,21 @@ import slope from '../assets/gis/slope.png?url';
 import riverDistance from '../assets/gis/river-distance.png?url';
 import mfd from '../assets/gis/mfd.png?url';
 
+
+import landcover from '../assets/gis/landcover.png?url';
+import urbanLandcover from '../assets/gis/urban-landcover.png?url';
+import treeCover from '../assets/gis/tree-cover.png?url';
+import vegetationCover from '../assets/gis/vegetation-cover.png?url';
+
 export const rasters = Object.fromEntries(Object.entries({
   elevation, slope, 'river-distance': riverDistance, mfd,
+  landcover,
+  'urban-landcover': urbanLandcover,
+  'tree-cover': treeCover,
+  'vegetation-cover': vegetationCover,
 }).map(([id, url]) => {
-  const { bounds, breaks, unit, colors } = manifest[id];
-  return [id, { url, bounds, breaks, unit, colors }];
+  const { bounds, breaks, unit, colors, categories } = manifest[id];
+  return [id, { url, bounds, breaks, unit, colors, categories }];
 }));
 
 export const vectors = {

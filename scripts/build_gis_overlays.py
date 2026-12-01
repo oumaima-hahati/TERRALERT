@@ -39,7 +39,8 @@ def raster(path, target, breaks, unit, colors):
         out = image.GetRasterBand(i + 1)
         out.SetColorInterpretation(role)
         if i == 3:
-            out.WriteArray(np.where(valid, 255, 0).astype(np.uint8))
+            visible = valid & (pixels != 0) if target.stem == "mfd" else valid
+            out.WriteArray(np.where(visible, 255, 0).astype(np.uint8))
         else:
             palette = np.array([int(color[1 + i * 2:3 + i * 2], 16) for color in colors], dtype=np.uint8)
             out.WriteArray(np.where(valid, palette[pixels], 0))
@@ -52,7 +53,7 @@ def raster(path, target, breaks, unit, colors):
     transform = osr.CoordinateTransformation(mercator, wgs84)
     west, north, _ = transform.TransformPoint(x, y)
     east, south, _ = transform.TransformPoint(x + dx * web.RasterXSize, y + dy * web.RasterYSize)
-    return {"bounds": [[south, west], [north, east]], "breaks": breaks, "unit": unit, "colors": colors}
+    return {"bounds": [[south, west], [north, east]], "breaks": breaks, "unit": unit, "colors": (["transparent", *colors[1:]] if target.stem == "mfd" else colors)}
 
 
 def vector(path, target, kind):

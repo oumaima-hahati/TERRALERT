@@ -1,3 +1,4 @@
+import { isHeatmap, heatmapRange } from './WeatherHeatmap';
 import { m, useReducedMotion } from 'motion/react';
 import { panel, quietPanel } from '../motion/transitions';
 import { useState } from 'react';
@@ -7,26 +8,14 @@ import { layerById, layerGroups, mapLayers } from '../../data/mapLayers';
 import { rasters, vectors } from '../../data/mapOverlays';
 import { IconButton } from '../common/IconButton';
 import { LayerStatus } from '../common/LayerStatus';
-import { formatValue, numericValue } from './popups';
-
-export function metricRange(layer, dataset) {
-  const values = dataset?.features?.flatMap(feature => {
-    const value = numericValue(feature.properties?.[layer.field]);
-    return value === null ? [] : [value];
-  }) ?? [];
-  return values.length ? {
-    min: Math.min(...values), max: Math.max(...values),
-    categories: layer.discrete ? [...new Set(values)].sort((a, b) => a - b) : null,
-  } : null;
-}
-
-export function metricOpacity(value, range) {
-  const fraction = range && range.min !== range.max ? (value - range.min) / (range.max - range.min) : 0.5;
-  return 0.24 + 0.7 * fraction;
-}
+import { classification, missingColor } from '../../data/map-classifications.mjs';
 
 function displayState(layer, result) {
-  if (!result || result.status === 'ready') return layer.status === 'Operational' ? null : layer.status;
+  if (layer.status === 'Provisional' &&
+      (!result || ['idle', 'ready'].includes(result.status))) {
+    return null;
+  }
+  if (!result || result.status === 'idle' || result.status === 'ready') return layer.status === 'Operational' ? null : layer.status;
   return { loading: 'Loading', error: 'Unavailable', empty: 'No records' }[result.status];
 }
 
@@ -62,6 +51,13 @@ export function LayerManager({ datasets, open, onClose }) {
     setState(current => {
       const enabled = !current.layers[layer.id];
       const layers = { ...current.layers, [layer.id]: enabled };
+
+      if (enabled && [
+        'drainage-density',
+        'river-distance-raster'
+      ].includes(layer.id)) {
+        layers.rivers = true;
+      }
       // Display one thematic surface at a time so colors and legends remain interpretable.
       if (enabled && (layer.field || layer.raster)) {
         for (const other of mapLayers) {
@@ -101,7 +97,7 @@ export function LayerManager({ datasets, open, onClose }) {
           </details>
         ))}
       </div>
-      {(state.layers[detailId] || (result && result.status !== 'ready')) && <div className="layer-detail">
+      {(state.layers[detailId] || (result && !['idle', 'ready'].includes(result.status))) && <div className="layer-detail">
         {state.layers[detailId] && (
           <label className="opacity-control">
             <span>Layer opacity <output>{opacity}%</output></span>
@@ -109,7 +105,7 @@ export function LayerManager({ datasets, open, onClose }) {
               aria-label={'Opacity for ' + selected.label} onChange={adjustOpacity} />
           </label>
         )}
-        {result && (selected.vector !== 'firms' || state.layers.firms) && <LayerStatus label={selected.label.toLowerCase()} result={result} onRetry={result.retry} />}
+        {result && result.status !== 'idle' && (selected.vector !== 'firms' || state.layers.firms) && <LayerStatus label={selected.label.toLowerCase()} result={result} onRetry={result.retry} />}
       </div>}
     </m.aside>
   );
@@ -117,7 +113,10 @@ export function LayerManager({ datasets, open, onClose }) {
 
 export function MapLegend({ activeLayers, datasets }) {
   const metric = activeLayers.find(layer => layer.field);
-  const range = metric && metricRange(metric, datasets[metric.dataset]?.data);
+  const result = metric && datasets[metric.dataset];
+  const heatmap = isHeatmap(metric);
+  const range = heatmap && heatmapRange(metric, result?.data);
+  const scheme = metric && !heatmap && classification(metric, result?.data);
   if (!activeLayers.length) return null;
 
   return (
@@ -130,7 +129,7 @@ export function MapLegend({ activeLayers, datasets }) {
       {activeLayers.filter(layer => layer.vector).map(layer => (
         <p key={layer.id}><i className={'legend-symbol ' + (vectors[layer.vector].symbol ?? 'dot')}
           style={{ background: vectors[layer.vector].color }} aria-hidden="true" />{layer.label}
-          {layer.status === 'Provisional' && <span className="data-badge provisional">Provisional</span>}</p>
+          </p>
       ))}
       {activeLayers.some(layer => layer.id === 'firms') && (datasets.liveFires.data ? <>
         <small>{datasets.liveFires.data.freshness === 'stale' ? 'Delayed' : 'Updated'} · <time dateTime={datasets.liveFires.data.retrieved_at}>
@@ -139,45 +138,74 @@ export function MapLegend({ activeLayers, datasets }) {
         {datasets.liveFires.status === 'empty' && <small>No detections in this update.</small>}
       </> : <small>{datasets.liveFires.status === 'error' ? 'Recent detections unavailable.' : 'Checking recent detections…'}</small>)}
       {activeLayers.filter(layer => layer.raster).map(layer => {
-        const { breaks, colors, unit } = rasters[layer.raster];
+        const { breaks, colors, unit, categories } = rasters[layer.raster];
         return <div className="metric-legend" key={layer.id}>
           <p>{layer.label}</p>
-          {layer.status === 'Provisional' && <span className="data-badge provisional">Provisional</span>}
+          
           <div className="legend-categories">
-            {breaks.map((from, index) => <span key={from}>
+            {categories ? categories.map(category => (
+              <span key={category.label}>
+                <i className="legend-chip" style={{ background: category.color }} aria-hidden="true" />
+                {category.label}
+              </span>
+            )) : breaks.map((from, index) => <span key={from}>
               <i className="legend-chip" style={{ background: colors[index] }} aria-hidden="true" />
               {index + 1 < breaks.length ? `${from}–${breaks[index + 1]}` : `≥${from}`} {unit}
             </span>)}
           </div>
         </div>;
       })}
-      {metric && (
+      {heatmap && (
         <div className="metric-legend">
           <p>{metric.label}</p>
-          {metric.status === 'Provisional' && <span className="data-badge provisional">Provisional</span>}
-          {range ? (
+          {result?.status === 'ready' && range ? (
             <>
-              {range.categories ? (
-                <div className="legend-categories" aria-label="Strahler orders present">
-                  {range.categories.map(value => <span key={value}>
-                    <i className="legend-chip" style={{ opacity: metricOpacity(value, range) }} aria-hidden="true" />
-                    {formatValue(value, metric.decimals)}
+              <div style={{
+                height: 12,
+                borderRadius: 3,
+                marginTop: 8,
+                background: `linear-gradient(to right, ${range.colors.join(',')})`
+              }} />
+              <div style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                marginTop: 5,
+                fontSize: 11
+              }}>
+                <span>{range.min.toFixed(metric.decimals ?? 1)} {metric.unit}</span>
+                <span>{range.max.toFixed(metric.decimals ?? 1)} {metric.unit}</span>
+              </div>
+              <small>
+                Observed range: {range.observedMin.toFixed(metric.decimals ?? 1)}
+                {' – '}
+                {range.observedMax.toFixed(metric.decimals ?? 1)}
+                {' '}{metric.unit}
+              </small>
+              <small>Interpolated commune values</small>
+            </>
+          ) : (
+            <small>Heatmap data unavailable or loading</small>
+          )}
+        </div>
+      )}
+      {metric && !heatmap && (
+        <div className="metric-legend">
+          <p>{metric.label}</p>
+          
+          {result?.status === 'ready' ? (
+            <>
+              {scheme.hasValues && <>
+                <div className="legend-categories">
+                  {scheme.classes.map(item => <span key={item.label}>
+                    <i className="legend-chip" style={{ background: item.color }} aria-hidden="true" />{item.label}
                   </span>)}
                 </div>
-              ) : (
-                <>
-                  {range.min < range.max && <div className="legend-scale" aria-hidden="true" />}
-                  <div className="legend-labels">
-                    <span>{formatValue(range.min, metric.decimals, metric.unit)}</span>
-                    {range.min < range.max && <span>{formatValue(range.max, metric.decimals, metric.unit)}</span>}
-                  </div>
-                </>
-              )}
-              <small>{range.categories ? 'Strahler order' : metric.legendLabel || 'Commune range'}
-                {metric.unit && ' · ' + metric.unit}</small>
-              <p><i className="legend-missing" aria-hidden="true" />Indicator unavailable</p>
+                <small>{scheme.note}</small>
+              </>}
+              {scheme.missing && <p><i className="legend-chip" style={{ background: missingColor }} aria-hidden="true" />Indicator unavailable</p>}
+              {!scheme.hasValues && !scheme.missing && <small>No values available</small>}
             </>
-          ) : <small>No values available</small>}
+          ) : <small>{{loading: 'Loading indicator…', idle: 'Indicator not loaded', error: 'Indicator unavailable — retry in Layers', empty: 'No records'}[result?.status] ?? 'Indicator not loaded'}</small>}
         </div>
       )}
     </aside>
