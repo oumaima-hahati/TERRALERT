@@ -1,0 +1,129 @@
+.app {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #d9e4ea;
+}
+
+.info-panel {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  z-index: 10;
+  padding: 22px;
+  width: 245px;
+  border-radius: 14px;
+  background: rgba(16, 28, 36, 0.9);
+  color: white;
+  font-family: system-ui, sans-serif;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+}
+
+.info-panel h1 {
+  margin: 0;
+  font-size: 24px;
+  letter-spacing: 1px;
+}
+
+.info-panel p {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #c9d5db;
+}
+
+.status {
+  padding: 10px;
+  border-radius: 6px;
+  background: #284638;
+  color: #a9edc4;
+  font-size: 12px;
+}
+
+.hint {
+  border-top: 1px solid #45525b;
+  padding-top: 12px;
+}
+
+.loading, .error {
+  position: absolute;
+  z-index: 20;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: #fff;
+  padding: 20px;
+  border-radius: 10px;
+  font-family: system-ui, sans-serif;
+}
+
+.rainfall-value {
+  font-size: 23px;
+  font-weight: 600;
+  margin: 8px 0 14px;
+  color: #b1e0f4;
+}
+
+.reset-button {
+  width: 100%;
+  margin-top: 14px;
+  padding: 10px;
+  background: #345b6c;
+  color: white;
+  border: none;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.reset-button:hover {
+  background: #43798e;
+}
+
+/* Step 28: flood simulation controls */
+.info-panel {
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.flood-controls {
+  margin: 16px 0;
+  border-top: 1px solid #45525b;
+  border-bottom: 1px solid #45525b;
+  padding: 12px 0;
+}
+
+.flood-controls h3 {
+  font-size: 15px;
+  margin: 0 0 14px;
+  color: #e2eef3;
+}
+
+.flood-controls label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #d7e2e7;
+  margin: 12px 0 5px;
+}
+
+.flood-controls input[type="range"] {
+  width: 100%;
+  accent-color: #4ca6d4;
+}
+
+.flood-readout {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #304653;
+  color: #d4e9f4;
+  font-size: 12px;
+  line-height: 1.9;
+}
+
+.flood-readout strong {
+  display: block;
+  margin-top: 5px;
+  color: #b2e4fb;
+}
