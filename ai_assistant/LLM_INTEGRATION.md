@@ -2,15 +2,17 @@
 
 ## Status
 
-Research prototype with optional AI generation.
+Legacy research interface with optional AI generation. The production
+dashboard uses the integrated GeoAI provider and the scientific retriever
+in this package.
 
 The assistant supports:
 - Retrieval-only operation (default)
 - Local Ollama connector
 - Hosted OpenAI-compatible connector
 
-No real LLM inference has been validated.
-The latest regression suite passed 19 tests.
+The prototype connector tests use mocked responses. The integrated GeoAI
+provider follows the dashboard's separate verification process.
 
 ## Architecture
 
@@ -92,8 +94,6 @@ development laptop had insufficient available RAM.
 - Prompt-injection resistance has not been tested.
 - Real provider failures and latency remain untested.
 - FastAPI router is standalone.
-- Main backend and React integration are pending.
-- PostGIS spatial question execution is pending.
 - Authentication and production access controls
   are not implemented for the standalone endpoint.
 
@@ -104,15 +104,11 @@ Run from the repository root:
     backend/.venv/bin/python -m unittest discover \
       -s ai_assistant/tests -p 'test_*.py' -v
 
-Latest result: 19 tests passed.
-
 All hosted-generation tests use mocked responses.
-No real LLM inference was performed.
 
 ## Next steps
 
 1. Evaluate real model responses against verified evidence.
 2. Improve document retrieval and question coverage.
 3. Add security and prompt-injection tests.
-4. Coordinate backend and frontend integration.
-5. Validate the complete assistant before deployment.
+4. Use the integrated GeoAI endpoint for dashboard deployment.

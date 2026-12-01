@@ -3,8 +3,8 @@
 
 import csv
 import os
-import json
 import math
+import sqlite3
 import subprocess
 import sys
 import traceback
@@ -12,6 +12,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from backend.app.scientific_publication import artifact, publish
+from scripts.fwi_horizon import forecast_dates, load_locations, validate_forecast, weather_reference_time
+
 LOG_DIR = ROOT / "logs" / "forecast"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -21,38 +25,50 @@ execution_id = started.strftime("%Y%m%dT%H%M%S%fZ")
 log_path = LOG_DIR / f"forecast_run_{execution_id}.log"
 status_path = LOG_DIR / f"forecast_run_{execution_id}.json"
 
-steps = [
-    (
+steps = {
+    "weather": (
         "Download hourly forecasts",
         "scripts/download_wildfire_forecasts.py",
         "data/weather/forecasts/open_meteo",
         "forecast_*.csv",
     ),
-    (
-        "Prepare operational FWI inputs",
-        "scripts/prepare_operational_fwi_weather.py",
-        "data/weather/forecasts/fwi_inputs",
-        "fwi_weather_*.csv",
-    ),
-    (
-        "Calculate provisional FWI",
-        "scripts/calculate_operational_wildfire_fwi.py",
-        "data/wildfires/forecasts",
-        "fwi_forecast_*.csv",
-    ),
-    (
-        "Generate forecast GIS",
-        "scripts/create_wildfire_forecast_gis.py",
-        "data/wildfires/gis",
-        "wildfire_forecast_*.gpkg",
-    ),
-    (
+    "rainfall": (
         "Calculate 24h/72h rainfall forecasts",
         "scripts/calculate_rainfall_forecasts.py",
         "data/weather/forecasts/aggregated",
         "rainfall_weather_24h_72h_*.csv",
     ),
-]
+    "thermal": (
+        "Evaluate provisional heatwaves and cold waves",
+        "scripts/forecast_thermal_extremes.py",
+        "data/weather/forecasts/thermal_extremes",
+        "thermal_extremes_*.json",
+    ),
+    "fwi_weather": (
+        "Prepare operational FWI inputs",
+        "scripts/prepare_operational_fwi_weather.py",
+        "data/weather/forecasts/fwi_inputs",
+        "fwi_weather_*.csv",
+    ),
+    "fwi": (
+        "Calculate provisional FWI",
+        "scripts/calculate_operational_wildfire_fwi.py",
+        "data/wildfires/forecasts",
+        "fwi_forecast_*.csv",
+    ),
+    "candidates": (
+        "Record provisional fire-weather signals",
+        "scripts/generate_wildfire_alert_candidates.py",
+        "data/wildfires/alerts",
+        "wildfire_alert_candidates_*.json",
+    ),
+    "gis": (
+        "Generate forecast GIS",
+        "scripts/create_wildfire_forecast_gis.py",
+        "data/wildfires/gis",
+        "wildfire_forecast_*.gpkg",
+    ),
+}
 
 completed = []
 outputs = {}
@@ -66,7 +82,7 @@ def log(message):
         f.write(message + "\n")
 
 
-def run_step(number, name, script, folder, pattern, env_overrides=None):
+def run_step(number, name, script, folder, pattern, env_overrides=None, arguments=()):
     directory = ROOT / folder
     before = set(directory.glob(pattern)) if directory.exists() else set()
 
@@ -76,7 +92,7 @@ def run_step(number, name, script, folder, pattern, env_overrides=None):
     environment.update(env_overrides or {})
 
     result = subprocess.run(
-        [sys.executable, str(ROOT / script)],
+        [sys.executable, str(ROOT / script), *arguments],
         env=environment,
         cwd=ROOT,
         capture_output=True,
@@ -121,61 +137,20 @@ try:
     log("Public alerts: DISABLED")
     log("Status: PROVISIONAL_RESEARCH")
 
-    paths = []
+    hourly_csv = run_step(1, *steps["weather"])
+    weather_run = hourly_csv.stem.removeprefix("forecast_")
+    rainfall_csv = run_step(2, *steps["rainfall"], env_overrides={
+        "TERRALERT_HOURLY_FORECAST_FILE": str(hourly_csv.resolve()),
+    })
+    if rainfall_csv.name != f"rainfall_weather_24h_72h_{weather_run}.csv":
+        raise RuntimeError("Rainfall output does not match current forecast")
 
-    for index, step in enumerate(steps, 1):
-        environment = {}
-
-        if index == 3:
-            environment["TERRALERT_FWI_WEATHER_FILE"] = str(
-                paths[1].resolve()
-            )
-        elif index == 4:
-            environment["TERRALERT_FWI_FORECAST_FILE"] = str(
-                paths[2].resolve()
-            )
-
-        elif index == 5:
-            environment["TERRALERT_HOURLY_FORECAST_FILE"] = str(
-                paths[0].resolve()
-            )
-
-        paths.append(run_step(
-            index, *step, env_overrides=environment
-        ))
-
-        # Prevent the FWI calculator and GIS builder
-        # from silently using an earlier run.
-        if index == 2:
-            fwi_input = paths[1]
-            run_id = fwi_input.stem.removeprefix("fwi_weather_")
-
-        if index == 3:
-            expected = f"fwi_forecast_{run_id}.csv"
-            if paths[2].name != expected:
-                raise RuntimeError(
-                    "FWI output does not match current input run"
-                )
-
-        if index == 4:
-            expected = f"wildfire_forecast_{run_id}.gpkg"
-            if paths[3].name != expected:
-                raise RuntimeError(
-                    "GIS output does not match current FWI run"
-                )
-
-    rainfall_csv = paths[4]
-
-    expected_rainfall_name = (
-        "rainfall_weather_24h_72h_"
-        + paths[0].stem.removeprefix("forecast_")
-        + ".csv"
-    )
-
-    if rainfall_csv.name != expected_rainfall_name:
-        raise RuntimeError(
-            "Rainfall output does not match current forecast"
-        )
+    daily = hourly_csv.with_name(f"daily_{hourly_csv.name}")
+    if not daily.is_file():
+        raise RuntimeError("Daily extrema missing from the current weather run")
+    thermal_json = run_step(3, *steps["thermal"], arguments=("--daily", str(daily.resolve())))
+    if thermal_json.name != f"thermal_extremes_{weather_run}.json":
+        raise RuntimeError("Thermal output does not match the current weather run")
 
     with rainfall_csv.open(
         encoding="utf-8", newline=""
@@ -204,70 +179,58 @@ try:
             "Rainfall forecast validation failed"
         )
 
-    forecast_csv = paths[2]
+    fwi_input = run_step(4, *steps["fwi_weather"])
+    run_id = fwi_input.stem.removeprefix("fwi_weather_")
+    forecast_csv = run_step(5, *steps["fwi"], env_overrides={
+        "TERRALERT_FWI_WEATHER_FILE": str(fwi_input.resolve()),
+    })
+    if forecast_csv.name != f"fwi_forecast_{run_id}.csv":
+        raise RuntimeError("FWI output does not match current input run")
 
-    with forecast_csv.open(
-        encoding="utf-8", newline=""
-    ) as f:
+    with fwi_input.open(encoding="utf-8", newline="") as f:
+        expected_dates = forecast_dates(weather_reference_time(csv.DictReader(f)))
+    with forecast_csv.open(encoding="utf-8", newline="") as f:
         records = list(csv.DictReader(f))
-
-    communes = {r["commune"] for r in records}
-    dates = {r["date"] for r in records}
-    pairs = {(r["commune"], r["date"]) for r in records}
-
-    if not (
-        len(records) == 33
-        and len(communes) == 11
-        and len(dates) == 3
-        and len(pairs) == 33
-    ):
-        raise ValueError("Incomplete 72-hour forecast coverage")
-
-    if any(
-        r["model_status"] != "PROVISIONAL_RESEARCH"
-        for r in records
-    ):
-        raise ValueError("Unexpected model status")
-
-    if any(
-        not math.isfinite(float(r["fwi"]))
-        or float(r["fwi"]) < 0
-        for r in records
-    ):
+    communes = {row["commune"] for row in load_locations()}
+    validate_forecast(records, communes, expected_dates)
+    if any(r["model_status"] != "PROVISIONAL_RESEARCH" or r["forecast_run"] != run_id for r in records):
+        raise ValueError("Unexpected FWI model status or forecast run")
+    values = {(row["commune"], row["date"]): float(row["fwi"]) for row in records}
+    if any(not math.isfinite(value) or value < 0 for value in values.values()):
         raise ValueError("Invalid forecast FWI values")
 
-    # Validate the GeoPackage's feature count.
-    import sqlite3
+    signals = run_step(6, *steps["candidates"], arguments=("--input", str(forecast_csv.resolve())))
+    if signals.name != f"wildfire_alert_candidates_{run_id}.json":
+        raise RuntimeError("Fire-weather signals do not match the current FWI run")
 
-    with sqlite3.connect(paths[3]) as conn:
-        table_row = conn.execute("""
-            SELECT table_name
-            FROM gpkg_contents
-            WHERE data_type = 'features'
-        """).fetchone()
+    gis_file = run_step(7, *steps["gis"], env_overrides={
+        "TERRALERT_FWI_FORECAST_FILE": str(forecast_csv.resolve()),
+    })
+    if gis_file.name != f"wildfire_forecast_{run_id}.gpkg":
+        raise RuntimeError("GIS output does not match current FWI run")
 
-        if table_row is None:
-            raise ValueError("No GIS feature layer found")
+    with sqlite3.connect(gis_file.as_uri() + "?mode=ro", uri=True) as conn:
+        layers = conn.execute("SELECT table_name FROM gpkg_contents WHERE data_type = 'features'").fetchall()
+        if layers != [("communes_26191",)]:
+            raise ValueError("Unexpected forecast GIS feature layer")
+        features = conn.execute("""
+            SELECT nom_fr, forecast_date, fwi, forecast_run, model_status
+            FROM communes_26191
+        """).fetchall()
+        integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
 
-        table_name = table_row[0].replace('"', '""')
-        feature_count = conn.execute(
-            f'SELECT COUNT(*) FROM "{table_name}"'
-        ).fetchone()[0]
-
-        integrity = conn.execute(
-            "PRAGMA integrity_check"
-        ).fetchone()[0]
-
-    if feature_count != 33 or integrity != "ok":
+    expected_features = {(name, day, value, run_id, "PROVISIONAL_RESEARCH")
+                         for (name, day), value in values.items()}
+    if integrity != "ok" or len(features) != len(expected_features) or set(features) != expected_features:
         raise ValueError("GIS output validation failed")
 
     status = "SUCCESS"
 
     log("\n=== FINAL VALIDATION ===")
     log(f"Communes: {len(communes)}")
-    log(f"Forecast dates: {len(dates)}")
+    log(f"Forecast dates: {', '.join(day.isoformat() for day in expected_dates)}")
     log(f"FWI records: {len(records)}")
-    log(f"GIS features: {feature_count}")
+    log(f"GIS features: {len(features)}")
     log(f"Database integrity: {integrity}")
     log("Public alerts generated: NO")
     log("\nSUCCESS: Automated forecast pipeline completed!")
@@ -293,10 +256,17 @@ finally:
         "model_status": "PROVISIONAL_RESEARCH",
     }
 
-    status_path.write_text(
-        json.dumps(report, indent=2),
-        encoding="utf-8",
-    )
+    if status == "SUCCESS":
+        try:
+            report["artifacts"] = {key: artifact(ROOT, path) for key, path in (
+                ("weather", hourly_csv), ("rainfall", rainfall_csv), ("thermal", thermal_json),
+                ("fwi", forecast_csv), ("candidates", signals), ("gis", gis_file),
+            )}
+            publish(LOG_DIR / "published.json", report)
+        except (OSError, ValueError) as exc:
+            status = report["status"] = "FAILED"
+            report["error"] = f"Publication failed: {type(exc).__name__}"
+    publish(status_path, report)
 
     log(f"\nRun status: {status}")
     log(f"Status file: {status_path.relative_to(ROOT)}")

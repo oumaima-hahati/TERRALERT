@@ -3,19 +3,20 @@
 
 import csv
 import math
+import sys
 import time
-from datetime import datetime, date, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.fwi_horizon import CASABLANCA, load_locations, local_noon, select_weather_horizon
+from scripts.weather_transport import weather_session
 
 BASE = Path("data/weather")
-LOCATIONS = BASE / "locations/commune_coordinates.csv"
 OUTPUT = BASE / "forecasts/fwi_inputs"
 OUTPUT.mkdir(parents=True, exist_ok=True)
 
-TZ = ZoneInfo("Africa/Casablanca")
 URL = "https://api.open-meteo.com/v1/forecast"
 
 FIELDS = [
@@ -25,17 +26,12 @@ FIELDS = [
     "period", "retrieved_at_utc",
 ]
 
-with LOCATIONS.open(encoding="utf-8-sig", newline="") as f:
-    communes = list(csv.DictReader(f))
-
-if len(communes) != 11:
-    raise ValueError("Expected 11 communes")
-
+communes = load_locations()
 run_time = datetime.now(timezone.utc)
 run_id = run_time.strftime("%Y%m%dT%H%M%SZ")
 
 results = []
-session = requests.Session()
+session = weather_session()
 
 print("=== TERRALERT OPERATIONAL FWI PREPARATION ===", flush=True)
 
@@ -104,19 +100,15 @@ for number, location in enumerate(communes, 1):
 
         observations[dt] = values
 
-    first_local = min(observations).astimezone(TZ).date()
-    last_local = max(observations).astimezone(TZ).date()
+    first_local = min(observations).astimezone(CASABLANCA).date()
+    last_local = max(observations).astimezone(CASABLANCA).date()
 
     current = first_local
     count = 0
     future_count = 0
 
     while current <= last_local:
-        local_noon = datetime(
-            current.year, current.month, current.day,
-            12, tzinfo=TZ
-        )
-        utc_noon = local_noon.astimezone(timezone.utc)
+        utc_noon = local_noon(current)
 
         # The 24 hourly totals ending at local noon.
         rain_hours = [
@@ -169,19 +161,7 @@ for number, location in enumerate(communes, 1):
 
     time.sleep(1)
 
-keys = {(r["commune"], r["date"]) for r in results}
-if len(keys) != len(results):
-    raise ValueError("Duplicate commune-date records")
-
-future = [r for r in results if r["period"] == "forecast"]
-future_dates = sorted({r["date"] for r in future})
-
-if len(future_dates) < 3:
-    raise ValueError("Fewer than 3 future FWI dates available")
-
-for day in future_dates[:3]:
-    if sum(r["date"] == day for r in future) != 11:
-        raise ValueError(f"Incomplete future FWI coverage: {day}")
+results, future_dates = select_weather_horizon(results, {row["commune"] for row in communes}, run_time)
 
 output = OUTPUT / f"fwi_weather_{run_id}.csv"
 
@@ -195,8 +175,8 @@ with output.open("x", encoding="utf-8", newline="") as f:
 print("\n=== OPERATIONAL FWI WEATHER RESULTS ===")
 print("Communes:", len(communes))
 print("Total daily records:", len(results))
-print("Future local-noon dates:", future_dates)
-print("Future commune-day records:", len(future))
+print("Future local-noon dates:", [day.isoformat() for day in future_dates])
+print("Future commune-day records:", sum(row["period"] == "forecast" for row in results))
 print("Output:", output)
 print("FWI calculated: NO")
 print("Alerts generated: NO")

@@ -5,12 +5,15 @@ import csv
 import os
 import shutil
 import sqlite3
-from collections import Counter
+import sys
 from pathlib import Path
 
 from shapely import wkb
 
-SOURCE = Path.home() / "Downloads/communes_11_fixed.gpkg"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.fwi_horizon import load_locations, validate_forecast
+
+SOURCE = Path("database/postgis/data/communes_26191.gpkg")
 FORECAST_DIR = Path("data/wildfires/forecasts")
 OUTPUT_DIR = Path("data/wildfires/gis")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -38,22 +41,10 @@ if output.exists():
 with forecast_file.open(encoding="utf-8", newline="") as f:
     forecasts = list(csv.DictReader(f))
 
-dates = sorted({r["date"] for r in forecasts})
-names = {r["commune"] for r in forecasts}
-keys = [(r["commune"], r["date"]) for r in forecasts]
-
-if len(forecasts) != 33 or len(dates) != 3:
-    raise ValueError("Expected 33 records across 3 dates")
-
-if len(names) != 11 or len(set(keys)) != 33:
-    raise ValueError("Incomplete or duplicate commune-date records")
-
-if any(Counter(r["date"] for r in forecasts)[d] != 11 for d in dates):
-    raise ValueError("Incomplete date coverage")
-
-if any(r["model_status"] != "PROVISIONAL_RESEARCH"
-       for r in forecasts):
-    raise ValueError("Unexpected model status")
+names = {row["commune"] for row in load_locations()}
+dates = [day.isoformat() for day in validate_forecast(forecasts, names)]
+if any(r["model_status"] != "PROVISIONAL_RESEARCH" or r["forecast_run"] != run_id for r in forecasts):
+    raise ValueError("Unexpected model status or forecast run")
 
 lookup = {(r["commune"], r["date"]): r for r in forecasts}
 
@@ -97,7 +88,7 @@ try:
                 lambda b, i=index: bound(b, i)
             )
 
-        table = "communes_11_fixed"
+        table = "communes_26191"
 
         original = conn.execute(
             f'SELECT * FROM "{table}"'

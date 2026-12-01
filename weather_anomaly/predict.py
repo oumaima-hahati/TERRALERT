@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import os
+import tempfile
 from pathlib import Path
 
 import joblib
@@ -39,7 +41,7 @@ OUTPUT_COLUMNS = [
 ]
 
 
-def predict(start_year=2024, end_year=2025):
+def predict(start_year=2024, end_year=2025, *, output_dir=None, observed_extension=None):
     if start_year > end_year:
         raise ValueError("Start year must not exceed end year")
 
@@ -51,13 +53,15 @@ def predict(start_year=2024, end_year=2025):
         raise ValueError("Model feature configuration mismatch")
 
     manifest_path = LOCAL / "model_manifest.json"
-    if manifest_path.exists():
-        verify_manifest(manifest_path)
+    verify_manifest(manifest_path)
 
     model = joblib.load(MODEL_PATH)
     threshold = float(metadata["anomaly_threshold"])
 
     weather = load_weather()
+    if observed_extension is not None:
+        import pandas as pd
+        weather = pd.concat((weather, observed_extension), ignore_index=True).sort_values(["commune", "date"])
     prepared, _ = prepare_features(weather)
 
     # Score every commune-day, not only deduplicated observations.
@@ -85,13 +89,22 @@ def predict(start_year=2024, end_year=2025):
     if results.duplicated(["commune", "date"]).any():
         raise ValueError("Duplicate output records")
 
-    LOCAL.mkdir(parents=True, exist_ok=True)
+    destination = Path(output_dir) if output_dir is not None else LOCAL
+    destination.mkdir(parents=True, exist_ok=True)
 
-    output = LOCAL / (
+    output = destination / (
         f"weather_anomalies_{start_year}_{end_year}.csv"
     )
 
-    results.to_csv(output, index=False)
+    with tempfile.NamedTemporaryFile(dir=destination, mode="w", encoding="utf-8", delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            results.to_csv(stream, index=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+            temporary.replace(output)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     print("=== COMMUNE-LEVEL PREDICTIONS ===")
     print("Period:", start_year, "-", end_year)

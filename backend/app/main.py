@@ -7,6 +7,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from .environment_routes import router as environment_router
+from .geoai_routes import router as geoai_router
+from .historical_layers import router as historical_layers_router
+
 app = FastAPI(title="TERRALERT API", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_credentials=True, allow_methods=["GET"], allow_headers=["*"])
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -47,6 +51,7 @@ def communes():
                                     )::json,
                                     'properties', json_build_object(
                                         'fid', fid,
+                                        'commune_code', iso,
                                         'nom_fr', nom_fr,
                                         'nom_ar', nom_ar,
                                         'population', p_ensemble,
@@ -161,3 +166,9 @@ def flood_indicators():
 # Weather and multi-hazard endpoints
 from .hazard_routes import router as hazard_router
 app.include_router(hazard_router)
+app.include_router(historical_layers_router)
+
+app.include_router(environment_router)
+app.include_router(geoai_router)
+from .analytics_routes import router as analytics_router
+app.include_router(analytics_router)

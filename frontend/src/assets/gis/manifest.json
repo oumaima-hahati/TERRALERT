@@ -1,0 +1,317 @@
+{
+  "elevation": {
+    "bounds": [
+      [
+        35.46954021747733,
+        -6.012077633086715
+      ],
+      [
+        35.827069828847215,
+        -5.689980170973352
+      ]
+    ],
+    "breaks": [
+      0,
+      50,
+      100,
+      200,
+      400
+    ],
+    "unit": "m",
+    "colors": [
+      "#ebf4d2",
+      "#bacf88",
+      "#85aa70",
+      "#517759",
+      "#694e45"
+    ],
+    "source_file": "elevation_11_communes.tif.tiff",
+    "sha256": "4e71e653f5ff3f606992fd0698dbd880a7807edfd217f36ce2ba38a2d9ad8534"
+  },
+  "slope": {
+    "bounds": [
+      [
+        35.46954021747733,
+        -6.012077633086715
+      ],
+      [
+        35.827069828847215,
+        -5.689980170973352
+      ]
+    ],
+    "breaks": [
+      0,
+      5,
+      15,
+      30,
+      45
+    ],
+    "unit": "\u00b0",
+    "colors": [
+      "#fff4c8",
+      "#f9d88d",
+      "#ed9a5b",
+      "#cd5c49",
+      "#8d3b49"
+    ],
+    "source_file": "slope_degrees_11_communes.tif.tiff",
+    "sha256": "fedb095a0e168fae04d414ae4a3851ef491f0a681630eb01a94020ca774d0fe7"
+  },
+  "river-distance": {
+    "bounds": [
+      [
+        35.3333780831599,
+        -6.179210414803414
+      ],
+      [
+        35.96243680693593,
+        -5.524589587586762
+      ]
+    ],
+    "breaks": [
+      0,
+      250,
+      500,
+      1000,
+      2000
+    ],
+    "unit": "m",
+    "colors": [
+      "#194e82",
+      "#397cb4",
+      "#6ba9cb",
+      "#a9cddc",
+      "#e1edf0"
+    ],
+    "source_file": "distance_to_rivers_11_communes.tif.tiff",
+    "sha256": "2fb57fc9353cd6f4f9252372c3c81303abbaf2ea24e12be2401a9eb07874dcad"
+  },
+  "mfd": {
+    "bounds": [
+      [
+        35.46954021747733,
+        -6.012077633086715
+      ],
+      [
+        35.827069828847215,
+        -5.689980170973352
+      ]
+    ],
+    "breaks": [
+      0,
+      0.01,
+      0.1,
+      1,
+      10,
+      100
+    ],
+    "unit": "km\u00b2",
+    "colors": [
+      "transparent",
+      "#bcded3",
+      "#87c4b4",
+      "#4a9e9c",
+      "#347b8e",
+      "#1c535b"
+    ],
+    "source_file": "flow_accumulation_mfd_11_communes_km2.tif.tiff",
+    "sha256": "89ce9ef9e81597a7ceeb939c64145ce135a6ed0560bdd6b9c0f396bb0f705f2b"
+  },
+  "watersheds": {
+    "count": 5,
+    "source_file": "bassin_versant_tanger.gpkg",
+    "sha256": "513c608a18d694687c9bb5b00e43c4dc70db54c986958c060f5fa09e83590cfa"
+  },
+  "facilities": {
+    "count": 393,
+    "source_file": "critical_infrastructure.gpkg",
+    "sha256": "0df1106e6c5376b20df453ab94f0f9e98cffb285c71e662ed4e6d275ed6a16d0"
+  },
+  "fire-archive": {
+    "count": 220,
+    "source_file": "historical_fires.gpkg",
+    "sha256": "6d64973fa8f9875a884b17878180cdfb6e27c01f98de520dc2c31c1f860ef4e6"
+  },
+  "landcover": {
+    "bounds": [
+      [
+        35.4703870149833,
+        -6.009693008840197
+      ],
+      [
+        35.82689059973501,
+        -5.690660008866612
+      ]
+    ],
+    "categories": [
+      {
+        "label": "Tree cover",
+        "color": "#006400",
+        "codes": [
+          10
+        ]
+      },
+      {
+        "label": "Shrubland",
+        "color": "#ffbb22",
+        "codes": [
+          20
+        ]
+      },
+      {
+        "label": "Grassland",
+        "color": "#ffff4c",
+        "codes": [
+          30
+        ]
+      },
+      {
+        "label": "Cropland",
+        "color": "#f096ff",
+        "codes": [
+          40
+        ]
+      },
+      {
+        "label": "Built-up areas",
+        "color": "#fa0000",
+        "codes": [
+          50
+        ]
+      },
+      {
+        "label": "Bare or sparse vegetation",
+        "color": "#b4b4b4",
+        "codes": [
+          60
+        ]
+      },
+      {
+        "label": "Water bodies",
+        "color": "#0064c8",
+        "codes": [
+          80
+        ]
+      },
+      {
+        "label": "Herbaceous wetland",
+        "color": "#0096a0",
+        "codes": [
+          90
+        ]
+      }
+    ],
+    "unit": "",
+    "source_file": "occupation_sol_TERRALERT_26191_FIXED.tif",
+    "sha256": "7a1597917c47f27c9ee25ec3cf3673f9279c0dac25e3c31c485605801086058a",
+    "projection": "EPSG:3857",
+    "source_resolution_m": 10,
+    "classification_status": "Provisional",
+    "classification_note": "WorldCover-compatible codes; original product version unconfirmed."
+  },
+  "urban-landcover": {
+    "bounds": [
+      [
+        35.4703870149833,
+        -6.009693008840197
+      ],
+      [
+        35.82689059973501,
+        -5.690660008866612
+      ]
+    ],
+    "categories": [
+      {
+        "label": "Built-up areas",
+        "color": "#fa0000",
+        "codes": [
+          50
+        ]
+      }
+    ],
+    "unit": "",
+    "source_file": "occupation_sol_TERRALERT_26191_FIXED.tif",
+    "sha256": "7a1597917c47f27c9ee25ec3cf3673f9279c0dac25e3c31c485605801086058a",
+    "projection": "EPSG:3857",
+    "source_resolution_m": 10,
+    "classification_status": "Provisional",
+    "classification_note": "WorldCover-compatible codes; original product version unconfirmed."
+  },
+  "tree-cover": {
+    "bounds": [
+      [
+        35.4703870149833,
+        -6.009693008840197
+      ],
+      [
+        35.82689059973501,
+        -5.690660008866612
+      ]
+    ],
+    "categories": [
+      {
+        "label": "Tree cover",
+        "color": "#006400",
+        "codes": [
+          10
+        ]
+      }
+    ],
+    "unit": "",
+    "source_file": "occupation_sol_TERRALERT_26191_FIXED.tif",
+    "sha256": "7a1597917c47f27c9ee25ec3cf3673f9279c0dac25e3c31c485605801086058a",
+    "projection": "EPSG:3857",
+    "source_resolution_m": 10,
+    "classification_status": "Provisional",
+    "classification_note": "WorldCover-compatible codes; original product version unconfirmed."
+  },
+  "vegetation-cover": {
+    "bounds": [
+      [
+        35.4703870149833,
+        -6.009693008840197
+      ],
+      [
+        35.82689059973501,
+        -5.690660008866612
+      ]
+    ],
+    "categories": [
+      {
+        "label": "Tree cover",
+        "color": "#006400",
+        "codes": [
+          10
+        ]
+      },
+      {
+        "label": "Shrubland",
+        "color": "#ffbb22",
+        "codes": [
+          20
+        ]
+      },
+      {
+        "label": "Grassland",
+        "color": "#a6d854",
+        "codes": [
+          30
+        ]
+      },
+      {
+        "label": "Cropland",
+        "color": "#e0b84c",
+        "codes": [
+          40
+        ]
+      }
+    ],
+    "unit": "",
+    "source_file": "occupation_sol_TERRALERT_26191_FIXED.tif",
+    "sha256": "7a1597917c47f27c9ee25ec3cf3673f9279c0dac25e3c31c485605801086058a",
+    "projection": "EPSG:3857",
+    "source_resolution_m": 10,
+    "classification_status": "Provisional",
+    "classification_note": "WorldCover-compatible codes; original product version unconfirmed."
+  }
+}

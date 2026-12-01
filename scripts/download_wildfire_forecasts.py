@@ -5,18 +5,22 @@ import csv
 import json
 import math
 import os
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.weather_transport import weather_session
+from backend.app.weather_products import OPEN_METEO_PARAMS, OPEN_METEO_URL, hourly_records
 
 BASE = Path("data/weather")
 LOCATIONS = BASE / "locations/commune_coordinates.csv"
 OUTPUT = BASE / "forecasts/open_meteo"
 OUTPUT.mkdir(parents=True, exist_ok=True)
 
-URL = "https://api.open-meteo.com/v1/forecast"
+URL = OPEN_METEO_URL
 
 FIELDS = [
     "commune",
@@ -43,7 +47,7 @@ run_time = datetime.now(timezone.utc)
 run_id = run_time.strftime("%Y%m%dT%H%M%SZ")
 retrieved_at = run_time.isoformat()
 
-session = requests.Session()
+session = weather_session()
 records = []
 daily_records = []
 metadata = []
@@ -54,84 +58,16 @@ for index, location in enumerate(communes, 1):
     name = location["commune"]
 
     params = {
+        **OPEN_METEO_PARAMS,
         "latitude": float(location["latitude"]),
         "longitude": float(location["longitude"]),
-        "hourly": (
-            "temperature_2m,relative_humidity_2m,"
-            "wind_speed_10m,precipitation"
-        ),
-        "daily": "temperature_2m_max,temperature_2m_min",
-        "wind_speed_unit": "kmh",
-        "precipitation_unit": "mm",
-        "temperature_unit": "celsius",
-        "timezone": "UTC",
-        "forecast_days": 4,
     }
-
     response = session.get(URL, params=params, timeout=45)
     response.raise_for_status()
     data = response.json()
-
-    hourly = data["hourly"]
-    fields = {
-        "temperature_2m": "temperature_c",
-        "relative_humidity_2m": "relative_humidity_pct",
-        "wind_speed_10m": "wind_speed_kmh",
-        "precipitation": "precipitation_mm",
-    }
-
-    times = hourly["time"]
-    if len(times) != 96:
-        raise ValueError(f"{name}: expected 96 hours, got {len(times)}")
-
-    if any(len(hourly[key]) != len(times) for key in fields):
-        raise ValueError(f"{name}: inconsistent hourly lengths")
-
-    parsed_times = [
-        datetime.fromisoformat(t).replace(tzinfo=timezone.utc)
-        for t in times
-    ]
-
-    if len(set(parsed_times)) != 96:
-        raise ValueError(f"{name}: duplicate forecast timestamps")
-
-    if any(
-        (b - a).total_seconds() != 3600
-        for a, b in zip(parsed_times, parsed_times[1:])
-    ):
-        raise ValueError(f"{name}: missing forecast hours")
-
-    for i, timestamp in enumerate(parsed_times):
-        record = {
-            "commune": name,
-            "forecast_time_utc": timestamp.isoformat(),
-            "retrieved_at_utc": retrieved_at,
-            "source": "Open-Meteo Forecast API",
-        }
-
-        for api_field, output_field in fields.items():
-            value = hourly[api_field][i]
-
-            if value is None:
-                raise ValueError(f"{name}: missing {api_field}")
-
-            value = float(value)
-
-            if not math.isfinite(value):
-                raise ValueError(f"{name}: invalid {api_field}")
-
-            record[output_field] = value
-
-        if not 0 <= record["relative_humidity_pct"] <= 100:
-            raise ValueError(f"{name}: humidity out of range")
-
-        if record["wind_speed_kmh"] < 0:
-            raise ValueError(f"{name}: negative wind")
-
-        if record["precipitation_mm"] < 0:
-            raise ValueError(f"{name}: negative rainfall")
-
-        records.append(record)
+    rows = hourly_records(data, name, run_time)
+    records.extend(rows)
+    parsed_times = [datetime.fromisoformat(row["forecast_time_utc"]) for row in rows]
 
     # Dedicated UTC daily extrema from the forecast provider; do not alter hourly FWI input.
     daily = data["daily"]
@@ -163,7 +99,7 @@ for index, location in enumerate(communes, 1):
         "longitude": params["longitude"],
         "model": data.get("model", "not_specified"),
         "timezone": data.get("timezone"),
-        "hours": len(times),
+        "hours": len(rows),
     })
 
     print(f"[{index}/11] {name}: 96 hours OK", flush=True)

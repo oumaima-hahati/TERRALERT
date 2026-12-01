@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""TERRALERT grounded chatbot prototype (no LLM yet)."""
+"""Compatibility interface for the original TERRALERT chatbot prototype."""
 
 import json
 import re
+import sqlite3
 import sys
+from pathlib import Path
 
-if __package__:
-    from .data_queries import query as query_data
-    from .retrieval import search as search_docs
-    from .llm_adapter import generate
-else:
-    from data_queries import query as query_data
-    from retrieval import search as search_docs
-    from llm_adapter import generate
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from ai_assistant.data_queries import query as query_data
+from ai_assistant.llm_adapter import generate
+from ai_assistant.retrieval import is_scientific_question, search as search_docs
 
 
 def normalize_question(question):
@@ -51,7 +51,7 @@ def answer(question):
             "answer": "Please enter a question."
         }
 
-    if is_methodology_question(question):
+    if is_scientific_question(question) or is_methodology_question(question):
         passages = search_docs(question, top_k=3)
 
         if not passages:
@@ -83,15 +83,13 @@ def answer(question):
                 }
                 for p in passages
             ],
-            "note": (
-                "Retrieved source passage, not an "
-                "AI-generated interpretation."
-            ),
+            "note": ("Generated from retrieved evidence." if generated["llm_used"]
+                     else "Passage retrieved from the scientific documentation."),
         }
 
     try:
         data = query_data(question)
-    except (FileNotFoundError, ValueError, KeyError) as exc:
+    except (OSError, sqlite3.Error, ValueError, KeyError) as exc:
         return {
             "status": "DATA_ERROR",
             "answer": str(exc),

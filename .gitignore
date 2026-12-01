@@ -2,11 +2,14 @@
 node_modules/
 dist/
 build/
+/frontend/test-results/
+/frontend/playwright-report/
 
 # Python
 __pycache__/
 *.py[cod]
 .venv/
+.venv-science/
 venv/
 # Secrets and local configuration
 .env
@@ -49,3 +52,20 @@ Thumbs.db
 # Local backups
 *.backup
 *.before_rivers
+
+# Scientific worker run artifacts
+/logs/science/
+/logs/forecast/
+/data/weather/forecasts/open_meteo/
+/data/weather/forecasts/fwi_inputs/
+/data/weather/forecasts/aggregated/
+/data/weather/forecasts/thermal_extremes/
+/data/wildfires/alerts/
+/data/wildfires/forecasts/fwi_all_*.csv
+/data/wildfires/forecasts/fwi_forecast_*.csv
+/data/wildfires/forecasts/_fwi_calculator_*.py
+/deploy/shared.env
+/deploy/compose.env
+.venv-mlflow/
+/logs/mlflow/
+/deploy/worker.env

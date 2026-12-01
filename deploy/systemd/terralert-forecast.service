@@ -1,9 +1,10 @@
 [Unit]
-Description=TERRALERT provisional wildfire forecast pipeline
-OnFailure=terralert-forecast-failure.service
+Description=TERRALERT research weather and science pipeline
 
 [Service]
 Type=oneshot
+Environment=TERRALERT_EXECUTION_TRIGGER=schedule
 WorkingDirectory=%h/Desktop/TERRALERT
-ExecStart=/usr/bin/flock -n %h/Desktop/TERRALERT/logs/forecast/.run.lock %h/Desktop/TERRALERT/.venv/bin/python %h/Desktop/TERRALERT/scripts/run_automated_forecast.py
-TimeoutStartSec=3600
+EnvironmentFile=-%h/.config/terralert/worker.env
+ExecStart=%h/Desktop/TERRALERT/.venv-science/bin/python -m scripts.run_scientific_pipeline
+TimeoutStartSec=3900
