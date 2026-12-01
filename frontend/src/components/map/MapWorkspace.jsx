@@ -47,7 +47,7 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
   const { communes, rivers } = datasets;
   const map = useRef(null);
   const [floodOpen, setFloodOpen] = useState(false);
-  const flood = useFloodForecast(visible && expanded && floodOpen);
+  const flood = useFloodForecast(visible && expanded && floodOpen, 'grid');
   const handledFocus = useRef(0);
   const [completedFocus, setCompletedFocus] = useState(null);
   const reduced = useReducedMotion();
@@ -186,7 +186,7 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
                 <span>Flood forecast</span>
               </button>
             </div>
-            
+
             {floodOpen && <div className="flood-map-controls"><FloodControls feed={flood} compact />
               {flood.data && <div className="flood-map-legend"><FloodLegend data={flood.data} /></div>}
               <p className="panel-note">Experimental screening · not inundation boundaries.</p></div>}

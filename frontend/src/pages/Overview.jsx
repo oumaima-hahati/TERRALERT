@@ -5,6 +5,8 @@ import { useApiQuery } from '../hooks/useApiQuery';
 import { studyArea } from '../data/studyArea';
 import { endpoints } from '../services/api';
 import { OverviewWeather } from './Monitoring';
+import { useFloodForecast } from '../components/map/FloodForecast';
+import { floodSummary } from '../components/map/flood-display.mjs';
 import { HazardSummary, RegionalWeather, dayLabel, hazardSummaries, stamp, useRegional } from './Regional';
 
 export function Overview({ entries, code, name, onChange, inspect }) {
@@ -13,7 +15,8 @@ export function Overview({ entries, code, name, onChange, inspect }) {
   const pipeline = useApiQuery(endpoints.pipeline, { pollMs: 60_000 });
   const all = outlook.data?.data ?? [];
   const rows = code ? all.filter(row => row.code === code) : all;
-  const reports = hazardSummaries(rows, outlook.data?.candidates);
+  const flood = useFloodForecast();
+  const reports = hazardSummaries(rows, outlook.data?.candidates, floodSummary(flood, code, stamp(flood.time)));
   const attention = [...(reports.heatwave.events ?? []).map(event => ({ ...event, topic: 'Potential heatwave' })),
     ...(reports.coldwave.events ?? []).map(event => ({ ...event, topic: 'Potential cold wave' })),
     ...(reports.wildfire.candidates ?? []).map(candidate => ({

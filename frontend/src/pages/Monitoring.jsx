@@ -2,6 +2,8 @@ import { m, useReducedMotion } from 'motion/react';
 import { MotionReading, rise, stage } from '../components/motion/transitions';
 import { useEffect, useState } from 'react';
 import { useMapState } from '../context/MapState';
+import { FloodForecastPanel, useFloodForecast } from '../components/map/FloodForecast';
+import { floodSummary } from '../components/map/flood-display.mjs';
 import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Snowflake, Sun, Thermometer, Wind } from 'lucide-react';
 import { LayerStatus } from '../components/common/LayerStatus';
 import { formatValue } from '../components/map/popups';
@@ -335,6 +337,7 @@ function HourlyOutlook({ data, comparison, name, otherName }) {
 }
 
 export function Forecasts({ entries, code, onChange, selectedCode, openAssistant }) {
+  const flood = useFloodForecast();
   const [compare, setCompare] = useState('');
   const [scope, setScope] = useState(() => selectedCode ? 'commune' : 'regional');
   const regional = useRegional();
@@ -370,7 +373,7 @@ export function Forecasts({ entries, code, onChange, selectedCode, openAssistant
           <RegionalWeather rows={regionRows} />}
       </m.section>
       <m.section variants={rise} className="regional-hazards" aria-label="Regional hazard outlook">
-        <HazardSummary summaries={hazardSummaries(regionRows, regional.data?.candidates)} detail onInvestigate={value => {
+        <HazardSummary summaries={hazardSummaries(regionRows, regional.data?.candidates, floodSummary(flood, null, localTime(flood.time)))} detail onInvestigate={value => {
           onChange(value); setScope('commune');
         }} />
       </m.section>
@@ -433,14 +436,13 @@ export function Forecasts({ entries, code, onChange, selectedCode, openAssistant
         <p className="muted">Rainfall totals are comparable when both forecast windows line up.</p>}
     </m.section>
     <ResearchForecasts code={code} name={name} compareCode={compare === code ? '' : compare} compareName={otherName} openAssistant={openAssistant} />
-    <m.section variants={rise} className="panel">
-      <h2>Flood assessment</h2><p className="quiet-state">A validated flood product is pending. The 24-hour and 72-hour charts report precipitation totals. Flood probability is unavailable.</p>
-    </m.section>
     </>}
+    <FloodForecastPanel entries={entries} feed={flood} />
   </m.div>;
 }
 
 export function Alerts({ inspect }) {
+  const flood = useFloodForecast();
   const alerts = useFeed(endpoints.alerts, { query: { status: 'active', limit: 100 }, read: readRecords, pollMs: refresh });
   const update = useFeed(endpoints.pipeline, { pollMs: publicationRefresh });
   const candidates = useFeed(endpoints.alertCandidates, { read: readRecords, pollMs: refresh });
@@ -473,7 +475,8 @@ export function Alerts({ inspect }) {
     <m.section variants={rise} aria-labelledby="alert-assessments">
       <div className="monitor-section-heading section-heading"><h2 id="alert-assessments">Forecast assessments</h2>
         <a className="inline-link" href="#/forecasts">View forecast details</a></div>
-      <HazardSummary summaries={hazardSummaries(regionalRows, candidates.data)} detail onInvestigate={code => inspect(code, 'forecasts')} />
+      <HazardSummary summaries={hazardSummaries(regionalRows, candidates.data, floodSummary(flood, null, localTime(flood.time)))} detail onInvestigate={code => inspect(code, 'forecasts')} />
+      <p className="hazard-color-note">Colors identify hazard types, not warning severity. Read each screening status; flood status refers to the selected forecast hour.</p>
     </m.section>
     <div className="operations-grid">
       <m.section variants={rise} className="monitor-card panel">

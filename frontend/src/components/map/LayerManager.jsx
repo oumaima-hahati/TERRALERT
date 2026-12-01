@@ -141,7 +141,7 @@ export function MapLegend({ activeLayers, datasets }) {
         const { breaks, colors, unit, categories } = rasters[layer.raster];
         return <div className="metric-legend" key={layer.id}>
           <p>{layer.label}</p>
-          
+
           <div className="legend-categories">
             {categories ? categories.map(category => (
               <span key={category.label}>
@@ -191,7 +191,7 @@ export function MapLegend({ activeLayers, datasets }) {
       {metric && !heatmap && (
         <div className="metric-legend">
           <p>{metric.label}</p>
-          
+
           {result?.status === 'ready' ? (
             <>
               {scheme.hasValues && <>

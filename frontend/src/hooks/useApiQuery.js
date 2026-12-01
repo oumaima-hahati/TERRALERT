@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { request } from '../services/api';
 
 const loading = { status: 'loading' };
+const idle = { status: 'idle' };
 const identity = (value) => value;
 
 export function useApiQuery(path, { query, read = identity, revision = 0, enabled = true, pollMs = 0 } = {}) {
@@ -37,5 +38,6 @@ export function useApiQuery(path, { query, read = identity, revision = 0, enable
     };
   }, [path, key, read, serializedQuery, enabled, pollMs]);
 
-  return enabled && result.key === key && result.read === read ? result : loading;
+  if (!enabled) return idle;
+  return result.key === key && result.read === read ? result : loading;
 }

@@ -76,7 +76,7 @@ function thermalSummary(rows, kind) {
   return { state: 'quiet', label: 'No threshold crossing', detail: 'Forecasts assessed ' + assessed.length + ' of ' + rows.length + ' communes in the published window.' };
 }
 
-export function hazardSummaries(rows, candidateFeed) {
+export function hazardSummaries(rows, candidateFeed, flood) {
   const assessed = rows.filter(row => row.wildfire?.data.length);
   const candidateRows = candidateFeed?.status === 'current'
     ? candidateFeed.data.filter(item => rows.some(row => row.name === item.commune)) : null;
@@ -88,7 +88,7 @@ export function hazardSummaries(rows, candidateFeed) {
       label: candidateRows?.length ? 'Research candidates' : above.length ? 'Potential conditions' : 'Below the High band',
       detail: 'Peak ' + format(peak.index) + ' FWI · ' + peak.level + ' · ' + peak.name + ' · ' + dayLabel(peak.date) + '.',
       candidates: candidateRows, peak, covered: assessed.length };
-  return { flood: { state: 'unavailable', label: 'Assessment pending', detail: 'A validated flood product is required. Rainfall totals describe precipitation only.' },
+  return { flood: flood ?? { state: 'unavailable', label: 'Forecast unavailable', detail: 'A current experimental forecast is required.' },
     wildfire: fire, heatwave: thermalSummary(rows, 'heatwave'), coldwave: thermalSummary(rows, 'coldwave') };
 }
 
@@ -96,7 +96,7 @@ export function HazardSummary({ summaries, onInvestigate, detail = false }) {
   return <div className="hazard-grid">{hazards.map(({ id, title, icon: Icon }) => {
     const item = summaries[id];
     const places = item.events ?? item.crossings ?? (id === 'wildfire' && item.state === 'signal' ? [item.peak] : []);
-    return <article className="hazard-tile" key={id} data-state={item.state}>
+    return <article className="hazard-tile" key={id} data-state={item.state} data-hazard={id}>
       <header><Icon aria-hidden="true" size={19} /><h3>{title}</h3></header>
       <strong>{item.label}</strong>
       <p>{item.detail}</p>
