@@ -5,6 +5,8 @@ import { rise, stage } from '../components/motion/transitions';
 import { format, stamp } from './Regional';
 
 const stageNames = {
+  daily_observation_collection: 'Daily observation collection',
+  continuous_model_monitor: 'Continuous model monitoring',
   daily_archive_and_anomalies: 'Historical weather & anomaly inference',
   weather_rainfall_thermal_fwi: 'Weather, rainfall & hazard outlooks',
   satellite_detections: 'Satellite detections',
@@ -30,6 +32,8 @@ export function ScienceOperations({ result }) {
   const runs = data.runs;
   const run = runs.find(item => item.run_id === selected) ?? runs[0];
   const predictions = data.predictions;
+  const monitor = run?.model_monitor;
+  const collection = run?.observation_collection;
   return <m.div variants={stage} className="operations-content">
     <m.section variants={rise} className="operations-hero panel" aria-labelledby="operations-status">
       <div className="monitor-section-heading"><div><p className="eyebrow">Operational worker</p><h2 id="operations-status">Latest execution</h2></div><Activity size={24} aria-hidden="true" /></div>
@@ -71,6 +75,20 @@ export function ScienceOperations({ result }) {
         {run.mlflow?.run_id && <p className="panel-note">Tracking run <code>{run.mlflow.run_id}</code></p>}
       </m.section>}
     </div>
+    <m.section variants={rise} className="panel" aria-labelledby="continuous-monitor-title">
+      <div className="monitor-section-heading"><div><p className="eyebrow">Research lifecycle</p><h2 id="continuous-monitor-title">Continuous model monitoring</h2></div>
+        <span className="data-badge">No automatic promotion</span></div>
+      {!monitor ? <p className="quiet-state">No continuous monitoring report for this execution. Enable the optional worker stage and run it.</p> : <>
+        <p className="panel-note">Model v{monitor.model_version} · data through {monitor.data_through} · {format(monitor.new_observations ?? 0, 0)} new commune-days</p>
+        <dl className="stage-list"><div><dt>Observation collection</dt><dd>{(collection?.status ?? 'External feed or unavailable').replaceAll('_', ' ')}</dd></div>
+          <div><dt>Monitoring decision</dt><dd>{monitor.status.replaceAll('_', ' ')}</dd></div>
+          <div><dt>Candidate model</dt><dd>{monitor.candidate ? monitor.candidate.status.replaceAll('_', ' ') : 'Not triggered'}</dd></div></dl>
+        {monitor.windows?.length > 0 && <div className="monitor-table"><table><thead><tr><th>Observation window</th><th>Reference flagged share</th><th>Current flagged share</th><th>Score KS</th><th>Screening</th></tr></thead>
+          <tbody>{monitor.windows.map(window => <tr key={window.start}><th scope="row">{window.start} – {window.end}</th><td>{format(window.reference.flagged_share * 100, 2)}%</td><td>{format(window.current.flagged_share * 100, 2)}%</td><td>{format(window.score_ks, 3)}</td><td>{window.drift_detected ? 'Shift detected' : 'No trigger'}</td></tr>)}</tbody></table></div>}
+        {monitor.candidate?.reasons?.length > 0 && <ul>{monitor.candidate.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
+        <p className="panel-note">Drift is a statistical screening signal, not measured accuracy. Independent performance validation remains unavailable. The approved model is unchanged.</p>
+      </>}
+    </m.section>
     <m.section variants={rise} className="panel" aria-labelledby="training-title">
       <div className="monitor-section-heading"><div><p className="eyebrow">Sanitized MLflow experiment</p><h2 id="training-title">Historical model evaluation</h2></div>
         {data.model && <span className="data-badge">Cutoff {format(data.model.anomaly_threshold, 6)}</span>}</div>

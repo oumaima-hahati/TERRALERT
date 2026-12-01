@@ -106,7 +106,24 @@ def execute(args, run_id):
         return status
 
     if not args.satellite_only:
+        continuous = os.getenv("TERRALERT_CONTINUOUS_MLOPS") == "1"
+        if continuous:
+            from scripts.collect_daily_observations import collect
+
+            def observations():
+                report["observation_collection"] = collect(ROOT)
+                return report["observation_collection"]["status"]
+
+            stage("daily_observation_collection", observations)
         stage("daily_archive_and_anomalies", historical_inference)
+        if continuous and report["stages"]["daily_archive_and_anomalies"]["status"] != "failed":
+            from weather_anomaly.continuous_monitor import run_monitor
+
+            def model_monitor():
+                report["model_monitor"] = run_monitor(ROOT, run_id)
+                return report["model_monitor"]["status"]
+
+            stage("continuous_model_monitor", model_monitor)
     if args.apply_archive:
         from scripts.ingest_weather_archive import ingest
 

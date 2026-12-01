@@ -31,6 +31,21 @@ def track(report, root):
                 params[f"stage.{stage}"] = item["status"]
             metrics = {name: report[name] for name in ("archive_records", "inserted_archive_records") if name in report}
             metrics.update(stages_failed=sum(item["status"] == "failed" for item in report["stages"].values()))
+            monitor = report.get("model_monitor", {})
+            if monitor:
+                params.update({"model_monitor_status": monitor["status"], "observation_data_through": monitor["data_through"],
+                               "candidate_promotion": "disabled"})
+                metrics["new_observations"] = monitor.get("new_observations", 0)
+                for index, window in enumerate(monitor.get("windows", [])):
+                    prefix = f"drift.window{index + 1}."
+                    metrics.update({prefix + "score_ks": window["score_ks"],
+                                    prefix + "flagged_share": window["current"]["flagged_share"],
+                                    prefix + "reference_flagged_share": window["reference"]["flagged_share"],
+                                    prefix + "flagged_share_shift": window["flagged_share_shift"]})
+                    metrics.update({prefix + name + ".ks": value for name, value in window["feature_ks"].items()})
+                if monitor.get("candidate"):
+                    params["candidate_status"] = monitor["candidate"]["status"]
+                    params["candidate_sha256"] = monitor["candidate"]["model_sha256"]
             client.log_batch(run_id, params=[Param(key, str(value)) for key, value in params.items()],
                              metrics=[Metric(key, float(value), run.info.start_time, 0) for key, value in metrics.items()])
             client.log_dict(run_id, report, "worker-report.json")

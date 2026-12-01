@@ -430,6 +430,7 @@ def science_runs(limit: int = Query(12, ge=1, le=50)):
                 continue
             runs.append({key: report.get(key) for key in (
                 "run_id", "status", "trigger", "started_at_utc", "finished_at_utc", "stages", "mlflow",
+                "observation_collection", "model_monitor",
             )})
         except DATA_ERRORS:
             continue
