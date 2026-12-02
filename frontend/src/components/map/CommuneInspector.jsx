@@ -49,8 +49,8 @@ export function CommuneInspector({ entry, result, historical, onClose }) {
         <section className="inspector-section" aria-label={historical.title}>
           <h3>{historical.title}</h3>
           <IndicatorValues values={historical.values} fields={historical.fields} />
-          {historical.status && <span className="data-badge">{historical.status}</span>}
-          {historical.provisional && <span className="data-badge provisional">Provisional</span>}
+          {historical.status && historical.status !== "Provisional" && <span className="data-badge">{historical.status}</span>}
+
         </section>
       )}
       {profile && (
@@ -63,7 +63,7 @@ export function CommuneInspector({ entry, result, historical, onClose }) {
           ))}
           <section className="inspector-section" aria-label="MFD contributing area">
             <h3>MFD contributing area</h3>
-            <span className="data-badge provisional">Provisional</span>
+
             <IndicatorValues values={profile} fields={mfdLayers} />
           </section>
         </>

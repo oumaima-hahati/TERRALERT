@@ -174,7 +174,7 @@
   background: color-mix(in srgb, var(--hazard-hue) 12%, var(--color-surface));
 }
 .hazard-tile[data-hazard][data-state='signal'] > strong { color: var(--hazard-hue); }
-.hazard-tile[data-state='unavailable'] { border-top-style: dashed; }
+.hazard-tile[data-state='unavailable'] { border-top-style: solid; }
 .hazard-tile[data-state='unavailable'] > strong { color: var(--color-muted); }
 .alerts-view .hazard-color-note { font-size: 12px; color: var(--color-muted); margin: 10px 0 0; }
 

@@ -108,7 +108,7 @@ def execute(args, run_id):
         report["archive_records"] = records
         return status
 
-    if not args.satellite_only:
+    if not args.satellite_only and not args.forecasts_only:
         continuous = os.getenv("TERRALERT_CONTINUOUS_MLOPS") == "1"
         if continuous:
             from scripts.collect_daily_observations import collect
@@ -127,6 +127,14 @@ def execute(args, run_id):
                 return report["model_monitor"]["status"]
 
             stage("continuous_model_monitor", model_monitor)
+    if not args.satellite_only and not args.forecasts_only and os.getenv("TERRALERT_SYNC_DAILY_POSTGIS") == "1":
+        from scripts.sync_daily_observations import sync
+
+        def sync_daily_postgis():
+            report["daily_postgis"] = sync(ROOT, apply=True)
+            return "published"
+
+        stage("postgis_daily_extension", sync_daily_postgis)
     if args.apply_archive:
         from scripts.ingest_weather_archive import ingest
 
@@ -143,7 +151,7 @@ def execute(args, run_id):
 
         stage("weather_rainfall_thermal_fwi", forecasts, retries=1)
         def flood_forecasts():
-            subprocess.run([sys.executable, str(ROOT / "complete_flood_pipeline.py"), "--forecast-only", "--reuse-static"],
+            subprocess.run([os.getenv("TERRALERT_FLOOD_PYTHON") or sys.executable, str(ROOT / "complete_flood_pipeline.py"), "--forecast-only", "--reuse-static"],
                            cwd=ROOT, check=True, timeout=1800)
             from backend.app.flood_forecast_routes import load_run, metadata
             meta = metadata(load_run())
@@ -206,7 +214,12 @@ def execute(args, run_id):
     report["finished_at_utc"] = now().isoformat()
     report["mlflow"] = track(report, ROOT)
     publish(RUNS / f"run_{run_id}.json", report)
-    publish(RUNS / "satellite_status.json" if args.satellite_only else LATEST, report)
+    publish(
+        RUNS / "satellite_status.json" if args.satellite_only
+        else RUNS / "forecast_status.json" if args.forecasts_only
+        else LATEST,
+        report
+    )
     print(f"{run_id}: {report['status']}", flush=True)
     return 0 if report["status"] == "SUCCESS" else 1
 
@@ -215,8 +228,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skip-forecasts", action="store_true", help="Verify the daily archive and anomaly results without requesting a new forecast")
     parser.add_argument("--apply-archive", action="store_true", help="Explicitly enable PostGIS ingestion for this run")
+    parser.add_argument("--forecasts-only", action="store_true",
+                        help="Refresh forecasts without daily observation processing")
     parser.add_argument("--satellite-only", action="store_true", help="Refresh only the validated FIRMS product")
     args = parser.parse_args()
+    if args.forecasts_only and (args.satellite_only or args.skip_forecasts or args.apply_archive):
+        parser.error("--forecasts-only cannot be combined with other execution modes")
     if args.satellite_only and args.apply_archive:
         parser.error("--satellite-only cannot ingest the weather archive")
     if args.apply_archive and not os.getenv("TERRALERT_ARCHIVE_DATABASE_URL"):

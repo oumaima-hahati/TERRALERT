@@ -8,7 +8,7 @@ const initialState = {
   layers: { communes: true, rivers: true },
   opacity: { rivers: 75 },
   basemap: 'topographic',
-  territoryFocus: false,
+  territoryFocus: true,
   bounds: null,
   dateRange: { start: null, end: null },
 };
