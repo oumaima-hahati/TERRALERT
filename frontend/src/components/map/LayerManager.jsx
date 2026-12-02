@@ -86,10 +86,6 @@ export function LayerManager({ datasets, open, onClose }) {
         <button type="button" aria-pressed={!catalog} onClick={() => setCatalog(false)}>Active layers</button>
         <button type="button" aria-pressed={catalog} onClick={() => setCatalog(true)}>Catalog</button>
       </div>
-      {catalog && <label className="opacity-control">
-        <span>Advanced statistical and observation layers</span>
-        <input type="checkbox" aria-label="Show advanced layers" checked={advanced} onChange={event => setAdvanced(event.target.checked)} />
-      </label>}
       <div className="layer-list">
         {groups.length === 0 && <p className="muted">No active layers. Open the catalog to add one.</p>}
         {groups.map(group => (
@@ -112,6 +108,10 @@ export function LayerManager({ datasets, open, onClose }) {
         )}
         {result && result.status !== 'idle' && (selected.vector !== 'firms' || state.layers.firms) && <LayerStatus label={selected.label.toLowerCase()} result={result} onRetry={result.retry} />}
       </div>}
+      {catalog && <label className="advanced-layer-toggle">
+        <input type="checkbox" aria-label="Show advanced layers" checked={advanced} onChange={event => setAdvanced(event.target.checked)} />
+        <span>Advanced statistical and observation layers</span>
+      </label>}
     </m.aside>
   );
 }
