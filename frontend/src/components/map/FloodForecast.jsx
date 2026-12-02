@@ -157,8 +157,8 @@ export function FloodForecastPanel({ entries = [], feed }) {
     </MapContainer><FloodLegend data={data} />
     <p className="panel-note">11 monitored communes · {feed.meta.commune_predictions} commune-hour predictions. Hybrid hazard index combines rainfall and static GIS susceptibility. Static susceptibility is not current hazard. Experimental screening, not inundation boundaries or flood probabilities. No rainfall trigger does not mean no flood risk. No public warnings.</p>
     <div className="monitor-table"><table><thead><tr><th>Area</th>
-<th>Hybrid hazard index (0?1)</th>
-<th>Static susceptibility (0?1)</th>
+<th>Hybrid hazard index (0–1)</th>
+<th>Static susceptibility (0–1)</th>
 <th>Screening status</th>
 <th>Coverage</th></tr></thead>
       <tbody>{data.features.map(f => { const p = f.properties; const id = p.commune_code; return <tr key={id}><th scope="row">{names.get(id) ?? id}</th><td>{number(p.experimental_hazard_index, 3)}</td>
