@@ -137,12 +137,13 @@ function rings(geometry) {
 }
 
 export function WeatherHeatmap({
-  metric, data, opacity = 0.84
+  metric, data, opacity = 0.84,
+  fixedRange = null, clipBoundaries = null, preserveZero = false
 }) {
   const map = useMap();
 
   const overlay = useMemo(() => {
-    const range = heatmapRange(metric, data);
+    const range = fixedRange ?? heatmapRange(metric, data);
 
     if (!range || !data?.features?.length) return null;
 
@@ -227,6 +228,64 @@ export function WeatherHeatmap({
       }
     }
 
+    if (clipBoundaries) {
+      const clip = document.createElement('canvas');
+      clip.width = width;
+      clip.height = height;
+
+      const ctx = clip.getContext('2d');
+
+      for (const feature of clipBoundaries.features ?? []) {
+        if (!feature.geometry) continue;
+
+        for (const polygon of rings(feature.geometry)) {
+          ctx.beginPath();
+
+          for (const ring of polygon) {
+            ring.forEach(([lng, lat], i) => {
+              const p = project([lat, lng]);
+
+              if (i === 0) ctx.moveTo(p.x, p.y);
+              else ctx.lineTo(p.x, p.y);
+            });
+
+            ctx.closePath();
+          }
+
+          ctx.fill('evenodd');
+        }
+      }
+
+      maskContext.globalCompositeOperation = 'destination-in';
+      maskContext.drawImage(clip, 0, 0);
+    }
+
+    // Preserve explicitly zero-valued source polygons. Do not spread
+    // an activated hazard into a cell whose underlying index is zero.
+    let zeroMask = null;
+    if (preserveZero) {
+      const zero = document.createElement('canvas');
+      zero.width = width;
+      zero.height = height;
+      const zctx = zero.getContext('2d');
+      for (const feature of validFeatures) {
+        if (numericValue(feature.properties[metric.field]) !== 0) continue;
+        for (const polygon of rings(feature.geometry)) {
+          zctx.beginPath();
+          for (const ring of polygon) {
+            ring.forEach(([lng, lat], i) => {
+              const p = project([lat, lng]);
+              if (i === 0) zctx.moveTo(p.x, p.y);
+              else zctx.lineTo(p.x, p.y);
+            });
+            zctx.closePath();
+          }
+          zctx.fill('evenodd');
+        }
+      }
+      zeroMask = zctx.getImageData(0, 0, width, height).data;
+    }
+
     const alpha = maskContext.getImageData(
       0, 0, width, height
     ).data;
@@ -261,7 +320,7 @@ export function WeatherHeatmap({
           weights += weight;
         }
 
-        const value = sum / weights;
+        const value = zeroMask?.[index + 3] >= 128 ? 0 : sum / weights;
         const t = spread
           ? (value - range.min) / spread
           : 0.5;
@@ -282,7 +341,7 @@ export function WeatherHeatmap({
       bounds,
     };
 
-  }, [metric, data, map]);
+  }, [metric, data, map, fixedRange, clipBoundaries, preserveZero]);
 
   if (!overlay) return null;
 

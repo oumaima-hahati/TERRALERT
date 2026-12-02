@@ -1,6 +1,5 @@
 """Run TERRALERT's validated daily research workflows without issuing alerts."""
 import argparse
-import fcntl
 import json
 import time
 import os
@@ -9,6 +8,10 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+from backend.app.local_config import load_local_config
+
+load_local_config()
 
 from backend.app.scientific_archive import ANOMALY_START, MODEL_HASH, ROOT, WEATHER_HASH, anomaly_archive, weather_archive
 from backend.app.scientific_publication import ANOMALY_REPORT, artifact, file_digest, publish, resolve_artifact
@@ -139,7 +142,66 @@ def execute(args, run_id):
             return "published"
 
         stage("weather_rainfall_thermal_fwi", forecasts, retries=1)
+        def flood_forecasts():
+            subprocess.run([sys.executable, str(ROOT / "complete_flood_pipeline.py"), "--forecast-only", "--reuse-static"],
+                           cwd=ROOT, check=True, timeout=1800)
+            from backend.app.flood_forecast_routes import load_run, metadata
+            meta = metadata(load_run())
+            if meta["freshness"] != "fresh" or meta["grid_predictions"] != 1368 or meta["commune_predictions"] != 792:
+                raise ValueError("Incomplete flood publication")
+            report["flood_forecast"] = {k: meta[k] for k in ("run_id", "model_version", "grid_predictions", "commune_predictions", "public_alerts_enabled")}
+            return "published"
+
+        if os.getenv("TERRALERT_ENABLE_EXPERIMENTAL_FLOOD") == "1":
+            stage("experimental_flood_forecast", flood_forecasts, retries=1)
     stage("satellite_detections", lambda: satellite(run_id), retries=1)
+
+    if os.getenv("TERRALERT_ARCHIVE_DATABASE_URL"):
+        from scripts.ingest_operational_forecasts import (
+            ingest_forecasts, ingest_satellite,
+        )
+
+        def store_forecasts():
+            report["operational_database"] = ingest_forecasts(
+                os.environ["TERRALERT_ARCHIVE_DATABASE_URL"],
+                include_flood=os.getenv(
+                    "TERRALERT_ENABLE_EXPERIMENTAL_FLOOD"
+                ) == "1",
+            )
+            return "verified"
+
+        def store_satellite():
+            report["satellite_database"] = ingest_satellite(
+                os.environ["TERRALERT_ARCHIVE_DATABASE_URL"]
+            )
+            return "verified"
+
+        stages = report["stages"]
+
+        weather_ready = stages.get(
+            "weather_rainfall_thermal_fwi", {}
+        ).get("status") == "published"
+
+        flood_ready = (
+            os.getenv("TERRALERT_ENABLE_EXPERIMENTAL_FLOOD") != "1"
+            or stages.get(
+                "experimental_flood_forecast", {}
+            ).get("status") == "published"
+        )
+
+        if (
+            not args.satellite_only
+            and not args.skip_forecasts
+            and weather_ready
+            and flood_ready
+        ):
+            stage("postgis_operational_forecasts", store_forecasts)
+
+        if stages.get(
+            "satellite_detections", {}
+        ).get("status") == "published":
+            stage("postgis_satellite_detections", store_satellite)
+
     report["status"] = "FAILED" if any(item["status"] == "failed" for item in report["stages"].values()) else "SUCCESS"
     report["finished_at_utc"] = now().isoformat()
     report["mlflow"] = track(report, ROOT)
@@ -162,8 +224,18 @@ def main():
     RUNS.mkdir(parents=True, exist_ok=True)
     with (RUNS / ".run.lock").open("a") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            if os.name == "nt":
+                import msvcrt
+                lock.seek(0, os.SEEK_END)
+                if lock.tell() == 0:
+                    lock.write("0")
+                    lock.flush()
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (BlockingIOError, PermissionError, OSError):
             parser.error("A scientific worker run is already active")
         return execute(args, now().strftime("%Y%m%dT%H%M%S%fZ"))
 

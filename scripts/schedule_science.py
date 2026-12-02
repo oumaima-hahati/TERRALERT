@@ -7,6 +7,10 @@ import sys
 import time as clock
 from datetime import datetime, time, timedelta
 
+from backend.app.local_config import load_local_config
+
+load_local_config()
+
 from backend.app.scientific_archive import ROOT
 from backend.app.scientific_publication import publish
 from backend.app.weather_products import MOROCCO

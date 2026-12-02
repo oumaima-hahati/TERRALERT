@@ -5,6 +5,7 @@ import csv
 import os
 import shutil
 import sqlite3
+from contextlib import closing
 import sys
 from pathlib import Path
 
@@ -71,7 +72,7 @@ def bound(blob, index):
     return float(geom.bounds[index])
 
 try:
-    with sqlite3.connect(temporary) as conn:
+    with closing(sqlite3.connect(temporary)) as conn:
         conn.row_factory = sqlite3.Row
 
         # Required by GeoPackage spatial-index triggers.

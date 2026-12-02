@@ -96,14 +96,16 @@ def predict(start_year=2024, end_year=2025, *, output_dir=None, observed_extensi
         f"weather_anomalies_{start_year}_{end_year}.csv"
     )
 
-    with tempfile.NamedTemporaryFile(dir=destination, mode="w", encoding="utf-8", delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
-            results.to_csv(stream, index=False)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=destination, mode="w", encoding="utf-8", newline="", delete=False) as stream:
+            temporary = Path(stream.name)
+            results.to_csv(stream, index=False, lineterminator="\n")
             stream.flush()
             os.fsync(stream.fileno())
-            temporary.replace(output)
-        finally:
+        temporary.replace(output)
+    finally:
+        if temporary is not None:
             temporary.unlink(missing_ok=True)
 
     print("=== COMMUNE-LEVEL PREDICTIONS ===")

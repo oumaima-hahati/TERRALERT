@@ -1,3 +1,4 @@
+import { FLOOD_LAYERS } from './FloodHeatmap';
 import { floodScoreClass, floodScoreColor } from './flood-score.mjs';
 import { useRef, useState } from 'react';
 import { GeoJSON, MapContainer, TileLayer } from 'react-leaflet';
@@ -51,7 +52,44 @@ export function FloodControls({ feed, compact = false }) {
   </div>;
 }
 
-export function FloodLegend({ data }) {
+export function FloodLegend({
+  data,
+  layer,
+  showGrid = false
+}) {
+  if (layer && !showGrid) {
+    const metric = FLOOD_LAYERS[layer];
+    const available = (data?.features ?? []).filter(f => {
+      const value = f.properties?.[metric.field];
+      return typeof value === 'number' &&
+        Number.isFinite(value) && value >= 0 && value <= 1;
+    }).length;
+
+    return <div className="flood-legend">
+      <strong>{metric.label}</strong>
+      <div style={{
+        width: '100%',
+        height: 12,
+        borderRadius: 3,
+        background: 'linear-gradient(to right,' +
+          metric.colors.join(',') + ')'
+      }} />
+      <div style={{
+        display: 'flex',
+        justifyContent: 'space-between'
+      }}>
+        <small>0</small>
+        <small>0.5</small>
+        <small>1</small>
+      </div>
+      <small>{available} of {data?.features?.length ?? 0}
+        {' '}cells available</small>
+      <small>Transparent areas: unavailable or outside coverage.</small>
+      <small>IDW visualization. Not flood probability
+        or inundation extent.</small>
+    </div>;
+  }
+
   const grid = data?.features?.some(
     f => f.properties?.grid_id != null
   );

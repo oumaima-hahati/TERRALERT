@@ -2,6 +2,10 @@
 import argparse
 import os
 
+from backend.app.local_config import load_local_config
+
+load_local_config()
+
 from backend.app.scientific_archive import SOURCE, SOURCE_VERSION, WEATHER_FIELDS, WEATHER_HASH, WEATHER_PATH, weather_archive
 
 

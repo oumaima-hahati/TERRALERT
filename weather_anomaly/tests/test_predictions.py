@@ -2,6 +2,7 @@
 
 import json
 import unittest
+import tempfile
 from pathlib import Path
 
 import joblib
@@ -23,7 +24,10 @@ class TestWeatherAnomalies(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.results = predict(2024, 2025)
+        directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(directory.cleanup)
+        cls.output_dir = Path(directory.name)
+        cls.results = predict(2024, 2025, output_dir=cls.output_dir)
         cls.metadata = json.loads(
             (LOCAL / "model_metadata.json").read_text()
         )
@@ -105,7 +109,7 @@ class TestWeatherAnomalies(unittest.TestCase):
         )
 
     def test_csv_export(self):
-        path = LOCAL / "weather_anomalies_2024_2025.csv"
+        path = self.output_dir / "weather_anomalies_2024_2025.csv"
 
         self.assertTrue(path.exists())
 

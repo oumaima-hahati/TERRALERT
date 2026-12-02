@@ -9,6 +9,7 @@ import { numericValue, overlayPopup, riverPopup } from './popups';
 import { rasters, vectors } from '../../data/mapOverlays';
 import { classification } from '../../data/map-classifications.mjs';
 import { FloodOverlay } from './FloodForecast';
+import { FloodHeatmap } from './FloodHeatmap';
 import { outsideMaskPath } from './flood-display.mjs';
 import 'leaflet/dist/leaflet.css';
 
@@ -220,7 +221,17 @@ export function StudyAreaMap({ datasets, entries, visible, basemap, metric, acti
         {state.layers.rivers && rivers.status === 'ready' &&
           <GeoJSON key={rivers.revision} data={rivers.data} style={riverStyle} onEachFeature={bindRiver} />}
       </Pane>
-      {flood && <Pane name="flood-forecast" style={{ zIndex: 412 }}><FloodOverlay feed={flood} entries={entries} onSelect={onSelect} selectedCode={state.selectedCommuneCode} /></Pane>}
+      {flood && <Pane name="flood-forecast" style={{ zIndex: 412 }}>
+        {flood.showGrid
+          ? <FloodOverlay feed={flood} entries={entries}
+              onSelect={onSelect}
+              selectedCode={state.selectedCommuneCode} />
+          : <FloodHeatmap data={flood.data}
+              boundaries={communes.data}
+              layer={flood.layer}
+            />
+        }
+      </Pane>}
       <Pane name="observations" className="map-observations-pane" style={{ zIndex: 415 }}>
         {activeLayers.filter(layer => layer.vector).map(layer => (
           <ObservationOverlay key={layer.id} layer={layer} feed={datasets[layer.dataset]?.data} range={state.dateRange}

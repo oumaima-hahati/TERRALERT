@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT))
 from flood_ml.config import FEATURES, GIS_FEATURES, RAIN_FEATURES
 from flood_ml.versioning import verify_model
 from flood_ml.predict import validate_inputs
+from flood_ml.hybrid import weighted_assessment
 import joblib
 
 VERSION = '20261130T134859779149Z'
@@ -219,12 +220,25 @@ def commune_summary(g,run):
     code=next((x for x in communes.columns if x.lower()=='iso'),None)
     if not code: raise ValueError('Commune iso field missing')
     # Intersect grid with communes; report maximum score, not an invented probability.
-    inter=gpd.overlay(g[['grid_id','valid_at_utc','flood_score','meteorological_activation','rainfall_screening_level','alert_candidate','geometry']],communes[[code,'geometry']],how='intersection',keep_geom_type=True)
+    hybrid_fields=['gis_susceptibility','rainfall_indicator','experimental_hazard_index']
+    communes=communes.rename(columns={code:'commune_code'})
+    code='commune_code'
+    inter=gpd.overlay(g[['grid_id','valid_at_utc','flood_score','meteorological_activation','rainfall_screening_level','alert_candidate','geometry']+hybrid_fields],communes[[code,'geometry']],how='intersection',keep_geom_type=True)
     inter=inter.to_crs(32629); inter['area']=inter.area; inter=inter[inter.area>0]
     inter['valid_area']=inter.area.where(inter.flood_score.notna(),0)
     s=inter.groupby([code,'valid_at_utc'],dropna=False).agg(flood_score=('flood_score','max'),area=('area','sum'),valid_area=('valid_area','sum'),cells=('grid_id','nunique')).reset_index()
     flags=inter.assign(unavailable=inter.rainfall_screening_level.lt(0),candidate_level=inter.rainfall_screening_level.where(inter.alert_candidate,-1)).groupby([code,'valid_at_utc'],dropna=False).agg(rainfall_screening_level=('rainfall_screening_level','max'),unavailable=('unavailable','any'),candidate_level=('candidate_level','max')).reset_index()
     s=s.merge(flags,on=[code,'valid_at_utc'],validate='one_to_one')
+    for field in hybrid_fields:
+        inter['_valid_hybrid_area']=inter.area.where(inter[field].notna(),0)
+        h=inter.groupby([code,'valid_at_utc']).agg(**{field:(field,'max'),field+'_valid_area':('_valid_hybrid_area','sum')}).reset_index()
+        s=s.merge(h,on=[code,'valid_at_utc'],validate='one_to_one')
+        coverage=field+'_coverage_pct'
+        s[coverage]=100*s[field+'_valid_area']/s.area
+        s.loc[s[coverage]<99.999,field]=np.nan
+        s=s.drop(columns=[field+'_valid_area'])
+    s['hybrid_aggregation']='maximum_intersecting_cell_index'
+    s['hybrid_status']=np.select([s.experimental_hazard_index.isna(),s.experimental_hazard_index.eq(0)],['UNAVAILABLE_OR_REVIEW','NO_RAINFALL_TRIGGER'],default='EXPERIMENTAL_REVIEW_REQUIRED')
     level=s.rainfall_screening_level.where(~s.unavailable,-1)
     s['rainfall_screening_level']=level
     s['meteorological_activation']=level.map({-1:'UNAVAILABLE',0:'NO_RAINFALL_TRIGGER',1:'LIGHT_RAINFALL',2:'MONITORING',3:'HEAVY_RAINFALL',4:'EXTREME_RAINFALL'})
@@ -343,7 +357,7 @@ def main():
     stage('threshold_diagnostics',lambda:threshold_report(run))
     if static is not None:
         def forecast():
-            inputs=live_inputs(static,run); save_csv(inputs,run/'forecast_inputs.csv'); d=infer(inputs,model,manifest); g=export_maps(d,grid,run,'flood_forecast'); save_csv(d[d.alert_candidate],run/'experimental_alert_candidates.csv')
+            inputs=live_inputs(static,run); save_csv(inputs,run/'forecast_inputs.csv'); d=infer(inputs,model,manifest); d=weighted_assessment(d,static,rainfall_weight=0.60); g=export_maps(d,grid,run,'flood_forecast'); save_csv(d[d.alert_candidate],run/'experimental_alert_candidates.csv')
             log('Forecast rows',len(d),'available',d.flood_score.notna().sum())
             log('Meteorological activation:',d.meteorological_activation.value_counts().to_dict())
             log('Experimental alert candidates:',int(d.alert_candidate.sum()))
