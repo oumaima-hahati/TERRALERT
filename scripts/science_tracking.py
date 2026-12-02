@@ -46,6 +46,16 @@ def track(report, root):
                 if monitor.get("candidate"):
                     params["candidate_status"] = monitor["candidate"]["status"]
                     params["candidate_sha256"] = monitor["candidate"]["model_sha256"]
+            daily = report.get("daily_postgis")
+            if daily:
+                params.update({
+                    "daily_postgis_data_through": daily["data_through"],
+                    "daily_postgis_feed_sha256": daily["feed_sha256"]
+                })
+                metrics.update({
+                    "daily_postgis_records": daily["records"],
+                    "daily_postgis_inserted": daily["inserted"]
+                })
             client.log_batch(run_id, params=[Param(key, str(value)) for key, value in params.items()],
                              metrics=[Metric(key, float(value), run.info.start_time, 0) for key, value in metrics.items()])
             client.log_dict(run_id, report, "worker-report.json")

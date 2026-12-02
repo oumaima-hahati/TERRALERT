@@ -37,15 +37,25 @@ def resolve_artifact(root, item):
 
 def publish(path, content):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False) as handle:
-        temporary = Path(handle.name)
-        try:
+    temporary = None
+
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            dir=path.parent,
+            encoding="utf-8",
+            delete=False
+        ) as handle:
+            temporary = Path(handle.name)
             json.dump(content, handle, indent=2, allow_nan=False)
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
-            temporary.replace(path)
-        finally:
+
+        temporary.replace(path)
+
+    finally:
+        if temporary is not None:
             temporary.unlink(missing_ok=True)
 
 

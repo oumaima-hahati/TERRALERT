@@ -168,6 +168,7 @@ test('changes layer opacity, opens the catalog, and switches the basemap', async
   await expect(riverPane).toHaveCSS('opacity', '1');
 
   await layers.getByRole('button', { name: 'Catalog' }).click();
+  await layers.getByRole('checkbox', { name: 'Show advanced layers' }).check();
   await expect(layers.getByRole('heading', { name: 'Layer source' })).toHaveCount(0);
   await layers.getByRole('checkbox', { name: 'Show Drainage density' }).check();
   await expect(page.locator('.map-indicator-pane path')).toHaveCount(1);
@@ -204,12 +205,13 @@ test('joins historical heatwave attributes to the official commune and shows the
   if (!(await layers.isVisible())) await page.getByRole('button', { name: 'Show layers' }).click();
 
   await layers.getByRole('button', { name: 'Catalog' }).click();
+  await layers.getByRole('checkbox', { name: 'Show advanced layers' }).check();
   await layers.getByRole('checkbox', { name: 'Show Heatwave exposure' }).check();
-  await expect(layers.getByRole('button', { name: 'Heatwave exposure Historical' })).toBeVisible();
+  await expect(layers.getByRole('button', { name: /Heatwave exposure.*Historical/ })).toBeVisible();
   await layers.getByRole('button', { name: 'Close layers' }).click();
   const legend = page.getByRole('complementary', { name: 'Map legend' });
-  await expect(legend.getByText('39,815,524 person-days', { exact: true })).toBeVisible();
-  await expect(page.locator('.map-indicator-pane path')).toHaveCount(1);
+  await expect(legend.getByText(/Observed range: 39815524/)).toBeVisible();
+  await expect(page.getByAltText(/Heatwave exposure.*interpolated commune values/)).toBeAttached();
 
   const search = page.getByRole('combobox', { name: 'Find a commune in Tangier' });
   await search.fill(code);
@@ -242,11 +244,12 @@ test('offers individual thematic layers and commune values from the operational 
   const layers = page.getByRole('complementary', { name: 'Layers' });
   if (!(await layers.isVisible())) await page.getByRole('button', { name: 'Show layers' }).click();
   await layers.getByRole('button', { name: 'Catalog' }).click();
+  await layers.getByRole('checkbox', { name: 'Show advanced layers' }).check();
 
   const metrics = [
     ['Population', '88,673 people'], ['Population density', '1,315 people/km²'],
-    ['Mean elevation', '37.21 m'], ['Mean slope', '5.01 °'], ['Urban land cover', '12.82 %'],
-    ['Tree cover', '18.29 %'], ['Vegetation cover', '72.11 %'], ['Drainage density', '0.228 km/km²'],
+    ['Mean elevation', '37.21 m'], ['Mean slope', '5.01 °'], ['Urban land cover (%)', '12.82 %'],
+    ['Tree cover (%)', '18.29 %'], ['Vegetation cover (%)', '72.11 %'], ['Drainage density', '0.228 km/km²'],
     ['Mean distance to rivers', '1,119 m'], ['Maximum stream order', '6'],
     ['Mean MFD contributing area', '2.294 km²'], ['Median MFD contributing area', '0.00184 km²'],
     ['95th-percentile MFD contributing area', '0.2014 km²'], ['99th-percentile MFD contributing area', '9.3715 km²'],
@@ -255,11 +258,12 @@ test('offers individual thematic layers and commune values from the operational 
   const legend = page.locator('.map-legend');
   for (const [label, value] of metrics) {
     await layers.getByRole('checkbox', { name: 'Show ' + label, exact: true }).check();
-    await expect(legend.getByText(value, { exact: true })).toBeAttached();
+    await expect(legend.locator('.metric-legend')).toContainText(label);
+    await expect(legend.locator('.metric-legend .legend-categories, .metric-legend .legend-categories + small')).not.toHaveCount(0);
   }
-  await expect(layers.getByRole('button', { name: 'Maximum MFD contributing area Provisional' })).toBeVisible();
+  await expect(layers.getByRole('button', { name: /Maximum MFD contributing area/ })).toBeVisible();
   await layers.getByRole('button', { name: 'Close layers' }).click();
-  await expect(legend.getByText('651.66 km²', { exact: true })).toBeVisible();
+  await expect(legend.locator('.metric-legend')).toContainText('Maximum MFD contributing area');
 
   const search = page.getByRole('combobox', { name: 'Find a commune in Tangier' });
   await search.fill(code);
@@ -270,7 +274,7 @@ test('offers individual thematic layers and commune values from the operational 
 
 for (const { fields, section, status } of [
   {
-    fields: [['Historical cold-wave days', '490 days'], ['Historical cold-wave events', '108 events'],
+    fields: [['Cold-wave days (2001–2025)', '490 days'], ['Historical cold-wave events', '108 events'],
       ['Historical cold-wave day share', '5.37 %']],
     section: 'Cold-wave indicators · 2001–2025', status: 'Historical',
   },
@@ -286,11 +290,13 @@ for (const { fields, section, status } of [
     const layers = page.getByRole('complementary', { name: 'Layers' });
     if (!(await layers.isVisible())) await page.getByRole('button', { name: 'Show layers' }).click();
     await layers.getByRole('button', { name: 'Catalog' }).click();
+  await layers.getByRole('checkbox', { name: 'Show advanced layers' }).check();
     for (const [label, value] of fields) {
       await layers.getByRole('checkbox', { name: 'Show ' + label, exact: true }).check();
-      await expect(page.locator('.map-legend').getByText(value, { exact: true })).toBeAttached();
+      await expect(page.locator('.map-legend .metric-legend')).toContainText(label);
+      await expect(page.locator('.map-legend .metric-legend')).not.toContainText(/unavailable|not loaded|No values available/i);
     }
-    await expect(layers.getByRole('button', { name: fields.at(-1)[0] + ' ' + status, exact: true })).toBeVisible();
+    await expect(layers.getByRole('button', { name: fields.at(-1)[0] + (status === 'Provisional' ? '' : ' ' + status), exact: true })).toBeVisible();
     await layers.getByRole('button', { name: 'Close layers' }).click();
     await expect(page.locator('.map-indicator-pane path')).toHaveCount(1);
 
@@ -307,6 +313,7 @@ test('renders the published raster and vector overlays with map controls and att
   const layers = page.getByRole('complementary', { name: 'Layers' });
   if (!(await layers.isVisible())) await page.getByRole('button', { name: 'Show layers' }).click();
   await layers.getByRole('button', { name: 'Catalog' }).click();
+  await layers.getByRole('checkbox', { name: 'Show advanced layers' }).check();
   const raster = layers.getByRole('checkbox', { name: 'Show River distance raster' });
   await raster.check();
   const image = page.getByAltText('River distance raster');

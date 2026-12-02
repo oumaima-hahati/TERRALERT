@@ -69,3 +69,8 @@ Thumbs.db
 .venv-mlflow/
 /logs/mlflow/
 /deploy/worker.env
+
+/mlruns/
+/outputs/flood_delivery/runs/
+/outputs/flood_delivery/local_static_before_mfd_*.csv
+/outputs/hybrid_maps/

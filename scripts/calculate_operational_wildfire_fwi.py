@@ -64,8 +64,8 @@ with TemporaryDirectory(dir=OUTPUT_DIR) as scratch:
 
     code = base_script.read_text(encoding="utf-8")
     replacements = {
-        "data/weather/processed/fwi_weather_historical.csv": str(calculator_input),
-        "data/wildfires/processed/wildfire_fwi_historical.csv": str(all_output),
+        "data/weather/processed/fwi_weather_historical.csv": calculator_input.as_posix(),
+        "data/wildfires/processed/wildfire_fwi_historical.csv": all_output.as_posix(),
     }
     for old, new in replacements.items():
         if code.count(old) != 1:

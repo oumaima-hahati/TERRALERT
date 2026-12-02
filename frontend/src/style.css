@@ -365,6 +365,10 @@ h3 { font-size: 15px; }
 .opacity-control span { display: flex; justify-content: space-between; }
 .opacity-control output { color: var(--color-accent); font: 500 12px/1.5 var(--font-data); }
 .opacity-control input { width: 100%; min-height: 44px; margin: 0; }
+.advanced-layer-toggle { display: flex; align-items: center; flex: none; gap: 7px; margin-top: 8px; padding: 6px 2px 0; font-size: 11px; line-height: 1.35; font-weight: 400; color: inherit; cursor: pointer; }
+.advanced-layer-toggle input { width: 13px; height: 13px; min-width: 13px; margin: 0; accent-color: var(--color-accent); }
+.advanced-layer-toggle span { opacity: .75; }
+
 .layer-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding: var(--space-2); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-muted); font-size: 12px; }
 
 .inspector, .geoai {

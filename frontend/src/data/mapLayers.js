@@ -257,7 +257,18 @@ export const layerGroups = completeLayerGroups
   }))
   .filter(group => group.layers.length);
 
-export const mapLayers = layerGroups.flatMap(
+export const advancedLayerGroups = completeLayerGroups
+  .map(group => ({
+    ...group,
+    label: 'Advanced: ' + group.label,
+    layers: group.layers.filter(layer =>
+      (group.label === 'Observations' || hiddenMapLayerIds.has(layer.id)) &&
+      (layer.dataset || layer.raster || layer.vector)
+    ),
+  }))
+  .filter(group => group.layers.length);
+
+export const mapLayers = [...layerGroups, ...advancedLayerGroups].flatMap(
   ({ layers }) => layers
 );
 

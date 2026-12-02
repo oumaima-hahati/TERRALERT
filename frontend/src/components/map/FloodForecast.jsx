@@ -1,4 +1,4 @@
-import { floodScoreClass, floodScoreColor } from './flood-score.mjs';
+import { FLOOD_LAYERS } from './FloodHeatmap';
 import { useRef, useState } from 'react';
 import { GeoJSON, MapContainer, TileLayer } from 'react-leaflet';
 import { useApiQuery } from '../../hooks/useApiQuery';
@@ -51,34 +51,42 @@ export function FloodControls({ feed, compact = false }) {
   </div>;
 }
 
-export function FloodLegend({ data }) {
-  const grid = data?.features?.some(
-    f => f.properties?.grid_id != null
-  );
+export function FloodLegend({
+  data,
+  layer,
+  showGrid = false
+}) {
+  if (layer && !showGrid) {
+    const metric = FLOOD_LAYERS[layer];
+    const available = (data?.features ?? []).filter(f => {
+      const value = f.properties?.[metric.field];
+      return typeof value === 'number' &&
+        Number.isFinite(value) && value >= 0 && value <= 1;
+    }).length;
 
-  if (grid) {
-    return (
-      <div className="flood-legend">
-        <strong>Raw flood model score</strong>
-        <div style={{
-          width: '100%',
-          height: 12,
-          borderRadius: 3,
-          background: 'linear-gradient(to right,#2ca25f,#99d594,#e9cc45,#f28e2b,#d73027)'
-        }} />
-        <div style={{
-          width: '100%',
-          display: 'flex',
-          justifyContent: 'space-between'
-        }}>
-          <small>0</small>
-          <small>0.5</small>
-          <small>1</small>
-        </div>
-        <small>Very low → Very high</small>
-        <small>Experimental model score, not probability or an active flood warning.</small>
+    return <div className="flood-legend">
+      <strong>{metric.label}</strong>
+      <div style={{
+        width: '100%',
+        height: 12,
+        borderRadius: 3,
+        background: 'linear-gradient(to right,' +
+          metric.colors.join(',') + ')'
+      }} />
+      <div style={{
+        display: 'flex',
+        justifyContent: 'space-between'
+      }}>
+        <small>0</small>
+        <small>0.5</small>
+        <small>1</small>
       </div>
-    );
+      <small>{available} of {data?.features?.length ?? 0}
+        {' '}cells available</small>
+      <small>Transparent areas: unavailable or outside coverage.</small>
+      <small>IDW visualization. Not flood probability
+        or inundation extent.</small>
+    </div>;
   }
 
   const present = new Set(data?.features.map(f => f.properties?.hazard_display_status) ?? []);
@@ -94,8 +102,9 @@ function bindFlood(feature, layer, names) {
   const fields = [
     ['Commune', names.get(p.commune_code) ?? p.commune_code], ['Status', floodClass(p.hazard_display_status)[0]],
     ['Grid ID', p.grid_id],
-    ['Raw model score', number(p.flood_score, 3)],
-    ['Model score level', floodScoreClass(p.flood_score).label],
+    ['Hybrid hazard index', number(p.experimental_hazard_index, 3)],
+    ['Static GIS susceptibility', number(p.gis_susceptibility, 3)],
+    ['Rainfall indicator', number(p.rainfall_indicator, 3)],
     ['Valid time', local(p.valid_at_utc)],
     ['Coverage', Number.isFinite(p.coverage_pct) ? `${number(p.coverage_pct, 1)}%` : null],
     ...[1,3,6,12,24,48,72].map(h => [`${h} h accumulated rain`, Number.isFinite(p[`rainfall_${h}h_mm`]) ? `${number(p[`rainfall_${h}h_mm`])} mm` : null]),
@@ -116,9 +125,7 @@ export function FloodOverlay({ feed, entries = [], onSelect, selectedCode }) {
   const previewSelection = useRef(null);
   if (!feed?.data) return null;
   return <GeoJSON key={`${feed.data.run_id}:${feed.time}`} data={feed.data}
-    style={f => ({ color: selectedCode === f.properties?.commune_code ? '#9de3c5' : '#42564e', weight: selectedCode === f.properties?.commune_code ? 3 : 1.2, fillColor: feed.level === 'grid'
-        ? floodScoreColor(f.properties?.flood_score)
-        : floodClass(f.properties?.hazard_display_status)[1], fillOpacity: .64,
+    style={f => ({ color: selectedCode === f.properties?.commune_code ? '#9de3c5' : '#42564e', weight: selectedCode === f.properties?.commune_code ? 3 : 1.2, fillColor: floodClass(f.properties?.hazard_display_status)[1], fillOpacity: .64,
       dashArray: f.properties?.hazard_display_status === 'UNAVAILABLE' ? '4 4' : undefined, bubblingMouseEvents: false })}
     onEachFeature={(feature, layer) => {
       const code = feature.properties.commune_code;
@@ -148,24 +155,14 @@ export function FloodForecastPanel({ entries = [], feed }) {
     {data && <><MapContainer className="flood-preview-map" center={[35.65,-5.83]} zoom={10} scrollWheelZoom={true} touchZoom={true} zoomSnap={0.5} zoomDelta={0.5} aria-label="Experimental flood forecast map">
       <TileLayer url={basemap.url} attribution={basemap.attribution} /><FloodOverlay feed={feed} entries={entries} />
     </MapContainer><FloodLegend data={data} />
-    <p className="panel-note">11 monitored communes · {feed.meta.commune_predictions} commune-hour predictions. Experimental screening, not inundation boundaries or flood probabilities. No rainfall trigger does not mean no flood risk. No public warnings.</p>
+    <p className="panel-note">11 monitored communes · {feed.meta.commune_predictions} commune-hour predictions. Hybrid hazard index combines rainfall and static GIS susceptibility. Static susceptibility is not current hazard. Experimental screening, not inundation boundaries or flood probabilities. No rainfall trigger does not mean no flood risk. No public warnings.</p>
     <div className="monitor-table"><table><thead><tr><th>Area</th>
-<th>Raw score</th>
-<th>Model score level</th>
+<th>Hybrid hazard index (0?1)</th>
+<th>Static susceptibility (0?1)</th>
 <th>Screening status</th>
 <th>Coverage</th></tr></thead>
-      <tbody>{data.features.map(f => { const p = f.properties; const id = p.commune_code; return <tr key={id}><th scope="row">{names.get(id) ?? id}</th><td>{number(p.flood_score, 3)}</td>
-<td>
-  <span style={{
-    display: 'inline-block',
-    width: 9,
-    height: 9,
-    marginRight: 6,
-    borderRadius: '50%',
-    background: floodScoreClass(p.flood_score).color
-  }} />
-  {floodScoreClass(p.flood_score).label}
-</td>
-<td>{floodClass(p.hazard_display_status)[0]}</td><td>{Number.isFinite(p.coverage_pct) ? number(p.coverage_pct,1) + '%' : 'Unavailable'}</td></tr>; })}</tbody></table></div></>}
+      <tbody>{data.features.map(f => { const p = f.properties; const id = p.commune_code; return <tr key={id}><th scope="row">{names.get(id) ?? id}</th><td>{number(p.experimental_hazard_index, 3)}</td>
+<td>{number(p.gis_susceptibility, 3)}</td>
+<td><span style={{display: 'inline-block', width: 9, height: 9, marginRight: 6, borderRadius: '50%', background: floodClass(p.hazard_display_status)[1]}} />{floodClass(p.hazard_display_status)[0]}</td><td>{Number.isFinite(p.experimental_hazard_index_coverage_pct) ? number(p.experimental_hazard_index_coverage_pct,1) + '%' : 'Unavailable'}</td></tr>; })}</tbody></table></div></>}
   </section>;
 }

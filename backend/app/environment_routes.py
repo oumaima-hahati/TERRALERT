@@ -229,7 +229,7 @@ def commune_at(lon, lat, boundaries):
     return None
 
 
-def firms_detections(rows, now, boundaries):
+def firms_detections(rows, now, boundaries, window_hours=24):
     features = {}
     for row in rows:
         lon, lat = float(row["longitude"]), float(row["latitude"])
@@ -239,7 +239,7 @@ def firms_detections(rows, now, boundaries):
         if not row["acq_time"]:
             raise ValueError("Missing detection time")
         stamp = datetime.strptime(f'{row["acq_date"]} {acquisition}', "%Y-%m-%d %H%M").replace(tzinfo=timezone.utc)
-        if not now - timedelta(hours=24) <= stamp <= now:
+        if not now - timedelta(hours=window_hours) <= stamp <= now:
             continue
         code = commune_at(lon, lat, boundaries)
         if code is None:
@@ -256,6 +256,7 @@ def firms_detections(rows, now, boundaries):
             "properties": {
                 "detected_at": stamp.isoformat(), "commune_code": code, "source": FIRMS_SOURCE,
                 "satellite": satellite, "confidence_label": confidence, "frp_mw": frp,
+                "instrument": (row.get("instrument") or "").strip() or None,
             },
         }
     return [features[key] for key in sorted(features, reverse=True)]

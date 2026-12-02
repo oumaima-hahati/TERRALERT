@@ -47,6 +47,8 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
   const { communes, rivers } = datasets;
   const map = useRef(null);
   const [floodOpen, setFloodOpen] = useState(false);
+  const [floodLayer, setFloodLayer] = useState('hazard');
+  const [showFloodGrid, setShowFloodGrid] = useState(false);
   const flood = useFloodForecast(visible && expanded && floodOpen, 'grid');
   const handledFocus = useRef(0);
   const [completedFocus, setCompletedFocus] = useState(null);
@@ -148,7 +150,11 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
       hidden={!visible} aria-labelledby="map-title">
       <StudyAreaMap datasets={datasets} entries={entries} visible={visible} basemap={basemap}
         metric={expanded && floodOpen ? undefined : metric} activeLayers={activeLayers} mapRef={map} onSelect={selectCommune}
-        flood={expanded && floodOpen ? flood : null} />
+        flood={expanded && floodOpen ? {
+          ...flood,
+          layer: floodLayer,
+          showGrid: showFloodGrid
+        } : null} />
       {expanded ? (
         <>
           <m.div className="map-toolbar" variants={rise} initial={reduced ? false : "initial"} animate="enter">
@@ -188,7 +194,30 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
             </div>
 
             {floodOpen && <div className="flood-map-controls"><FloodControls feed={flood} compact />
-              {flood.data && <div className="flood-map-legend"><FloodLegend data={flood.data} /></div>}
+              <label>
+                Flood visualization
+                <select value={floodLayer}
+                  onChange={e => setFloodLayer(e.target.value)}
+                  disabled={showFloodGrid}>
+                  <option value="hazard">Weighted hazard index</option>
+                  <option value="susceptibility">GIS susceptibility</option>
+                  <option value="xgboost">Raw XGBoost score</option>
+                  <option value="rainfall">Rainfall indicator</option>
+                </select>
+              </label>
+
+              <label>
+                <input type="checkbox"
+                  checked={showFloodGrid}
+                  onChange={e => setShowFloodGrid(e.target.checked)} />
+                Inspect original XGBoost grid
+              </label>
+
+              {flood.data && <div className="flood-map-legend">
+                <FloodLegend data={flood.data}
+                  layer={floodLayer}
+                  showGrid={showFloodGrid} />
+              </div>}
               <p className="panel-note">Experimental screening · not inundation boundaries.</p></div>}
             {!floodOpen && temporal && <form className="active-map-period" key={metric.dataset + state.dateRange.start + state.dateRange.end}
                 onSubmit={event => {

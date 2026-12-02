@@ -4,7 +4,7 @@ import { panel, quietPanel } from '../motion/transitions';
 import { useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { useMapState } from '../../context/MapState';
-import { layerById, layerGroups, mapLayers } from '../../data/mapLayers';
+import { layerById, layerGroups, advancedLayerGroups, mapLayers } from '../../data/mapLayers';
 import { rasters, vectors } from '../../data/mapOverlays';
 import { IconButton } from '../common/IconButton';
 import { LayerStatus } from '../common/LayerStatus';
@@ -36,11 +36,12 @@ export function LayerManager({ datasets, open, onClose }) {
   const reduced = useReducedMotion();
   const { state, setState } = useMapState();
   const [catalog, setCatalog] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
   const [detailId, setDetailId] = useState('rivers');
   const selected = layerById[detailId];
   const result = datasets[selected.dataset];
   const opacity = state.opacity[detailId] ?? (selected.raster ? 74 : 100);
-  const groups = layerGroups
+  const groups = [...layerGroups, ...advancedLayerGroups.map(group => ({ ...group, layers: group.layers.filter(layer => advanced || state.layers[layer.id]) }))]
     .map(group => ({ ...group, layers: group.layers.filter(layer =>
       (layer.dataset || layer.raster || layer.vector) && (catalog || state.layers[layer.id]),
     ) }))
@@ -107,6 +108,10 @@ export function LayerManager({ datasets, open, onClose }) {
         )}
         {result && result.status !== 'idle' && (selected.vector !== 'firms' || state.layers.firms) && <LayerStatus label={selected.label.toLowerCase()} result={result} onRetry={result.retry} />}
       </div>}
+      {catalog && <label className="advanced-layer-toggle">
+        <input type="checkbox" aria-label="Show advanced layers" checked={advanced} onChange={event => setAdvanced(event.target.checked)} />
+        <span>Advanced statistical and observation layers</span>
+      </label>}
     </m.aside>
   );
 }

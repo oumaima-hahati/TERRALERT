@@ -1,0 +1,6 @@
+{
+  "source": "upstream_area_mfd_extended_km2.tif",
+  "sha256": "5759067e1af84816245ef3b32459e54183e055d64c18cb92bacbbfd271885700",
+  "method": "nearest resampling to EPSG:32629 at 30 m, existing land mask; all 19 cells",
+  "scientific_status": "provisional"
+}

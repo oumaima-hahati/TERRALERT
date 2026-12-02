@@ -7,6 +7,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from backend.app.local_config import load_local_config
+
+load_local_config()
+
 from .environment_routes import router as environment_router
 from .geoai_routes import router as geoai_router
 from .historical_layers import router as historical_layers_router
@@ -172,3 +176,7 @@ app.include_router(environment_router)
 app.include_router(geoai_router)
 from .analytics_routes import router as analytics_router
 app.include_router(analytics_router)
+
+
+from .flood_forecast_routes import router as flood_forecast_router
+app.include_router(flood_forecast_router)

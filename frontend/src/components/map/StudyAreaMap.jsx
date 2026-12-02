@@ -9,6 +9,7 @@ import { numericValue, overlayPopup, riverPopup } from './popups';
 import { rasters, vectors } from '../../data/mapOverlays';
 import { classification } from '../../data/map-classifications.mjs';
 import { FloodOverlay } from './FloodForecast';
+import { FloodHeatmap } from './FloodHeatmap';
 import { outsideMaskPath } from './flood-display.mjs';
 import 'leaflet/dist/leaflet.css';
 
@@ -131,6 +132,49 @@ function ObservationOverlay({ layer, feed, opacity, range }) {
     onEachFeature={(feature, path) => path.bindPopup(() => overlayPopup(layer.vector, feature.properties))} />;
 }
 
+
+function ForegroundPopupPanes() {
+  const map = useMap();
+
+  useEffect(() => {
+    const container = map.getContainer();
+    const mapPane = map.getPane('mapPane');
+    const panes = [
+      map.getPane('popupPane'),
+      map.getPane('tooltipPane'),
+    ].filter(Boolean);
+
+    function syncPosition() {
+      const transform = mapPane.style.transform;
+      for (const pane of panes) {
+        pane.style.transform = transform;
+      }
+    }
+
+    for (const pane of panes) {
+      container.appendChild(pane);
+    }
+
+    const observer = new MutationObserver(syncPosition);
+    observer.observe(mapPane, {
+      attributes: true,
+      attributeFilter: ['style'],
+    });
+
+    syncPosition();
+
+    return () => {
+      observer.disconnect();
+      for (const pane of panes) {
+        pane.style.transform = '';
+        mapPane.appendChild(pane);
+      }
+    };
+  }, [map]);
+
+  return null;
+}
+
 function TerritoryMask({ boundaries }) {
   const map = useMap();
   const [path, setPath] = useState(null);
@@ -184,6 +228,7 @@ export function StudyAreaMap({ datasets, entries, visible, basemap, metric, acti
       <MapViewport visible={visible} boundaries={communes.data} mapRef={mapRef} />
       <Basemap key={basemap.id} basemap={basemap} />
       {state.territoryFocus && <TerritoryMask boundaries={communes.data} />}
+      <ForegroundPopupPanes />
       <Pane name="terrain-overlays" style={{ zIndex: 390, pointerEvents: 'none' }}>
         {activeLayers.filter(layer => layer.raster).map(layer => (
           <ImageOverlay key={layer.id} url={rasters[layer.raster].url} bounds={rasters[layer.raster].bounds}
@@ -220,7 +265,17 @@ export function StudyAreaMap({ datasets, entries, visible, basemap, metric, acti
         {state.layers.rivers && rivers.status === 'ready' &&
           <GeoJSON key={rivers.revision} data={rivers.data} style={riverStyle} onEachFeature={bindRiver} />}
       </Pane>
-      {flood && <Pane name="flood-forecast" style={{ zIndex: 412 }}><FloodOverlay feed={flood} entries={entries} onSelect={onSelect} selectedCode={state.selectedCommuneCode} /></Pane>}
+      {flood && <Pane name="flood-forecast" style={{ zIndex: 412 }}>
+        {flood.showGrid
+          ? <FloodOverlay feed={flood} entries={entries}
+              onSelect={onSelect}
+              selectedCode={state.selectedCommuneCode} />
+          : <FloodHeatmap data={flood.data}
+              boundaries={communes.data}
+              layer={flood.layer}
+            />
+        }
+      </Pane>}
       <Pane name="observations" className="map-observations-pane" style={{ zIndex: 415 }}>
         {activeLayers.filter(layer => layer.vector).map(layer => (
           <ObservationOverlay key={layer.id} layer={layer} feed={datasets[layer.dataset]?.data} range={state.dateRange}
