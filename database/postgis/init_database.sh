@@ -39,12 +39,14 @@ if [ "$existing" != "0" ]; then
     exit 1
 fi
 
-read -rsp "PostGIS password: " PGPASSWORD
+if [[ -z "${PGPASSWORD:-}" ]]; then
+    read -rsp "PostGIS password: " PGPASSWORD
+fi
 export PGPASSWORD
 echo
 trap 'unset PGPASSWORD' EXIT
 
-CONN="PG:host=127.0.0.1 port=5433 dbname=$DB_NAME user=terralert"
+CONN="PG:host=127.0.0.1 port=${TERRALERT_DB_PORT:-5433} dbname=$DB_NAME user=terralert"
 
 DATA="database/postgis/data"
 

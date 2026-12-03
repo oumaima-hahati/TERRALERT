@@ -1,21 +1,29 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUNTIME="$ROOT/.terralert-runtime"
+
 for name in frontend backend; do
-  pidfile="$RUNTIME/$name.pid"
-  if [[ -f "$pidfile" ]]; then
+    pidfile="$RUNTIME/$name.pid"
+    startfile="$RUNTIME/$name.start"
+
+    [[ -f "$pidfile" ]] || continue
     pid="$(cat "$pidfile")"
-    if kill -0 "$pid" 2>/dev/null; then
-      kill "$pid" || true
-      echo "Stopped $name (PID $pid)."
+
+    if [[ "$pid" =~ ^[0-9]+$ ]] &&
+       [[ -r "/proc/$pid/stat" ]] &&
+       [[ -f "$startfile" ]] &&
+       [[ "$(awk '{print $22}' "/proc/$pid/stat")" = "$(cat "$startfile")" ]] &&
+       [[ "$(readlink "/proc/$pid/cwd")" = "$ROOT"* ]]; then
+
+        kill "$pid"
+        echo "Stopped $name (PID $pid)"
     else
-      echo "$name was not running."
+        echo "$name is not running or PID ownership cannot be verified."
     fi
-    rm -f "$pidfile"
-  else
-    echo "No PID file for $name."
-  fi
+
+    rm -f "$pidfile" "$startfile"
 done
-echo "PostGIS container left running to preserve availability and data."
-echo "To stop it separately: docker compose stop db"
+
+echo "PostGIS remains running. Database preserved."
