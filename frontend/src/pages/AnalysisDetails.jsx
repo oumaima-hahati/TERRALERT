@@ -97,7 +97,7 @@ export function AnomalyFrequency({ start, end, selectChart, selected }) {
           <option value="months">Month</option><option value="years">Year</option></select></label>
           <button className="text-button align-end" type="button" onClick={() => explain(period)}>Use as assistant context</button></div></div>
       <AnalyticsChart label={period === 'months' ? 'Anomaly frequency by month' : 'Anomaly frequency by year'}
-        option={analyticalSeries(periods.map(([key]) => key), [{ type: 'bar', name: 'Flagged commune-days',
+        option={analyticalSeries(periods.map(([key]) => key), [{ type: 'bar', name: 'Commune-days flagged as unusual',
           data: periods.map(([, item]) => number(item.flagged, 0)) }], 'commune-days', 'flagged', { zoom: periods.length > 18 })}>
         The same date can contribute one flagged score per commune. These counts describe statistical anomalies.
       </AnalyticsChart>

@@ -157,7 +157,9 @@ def publication(folder):
         return index_publication(folder, publication_signature(folder))
 
 
-def metadata(folder, indexed):
+def metadata(folder, indexed=None):
+    if indexed is None:
+        indexed = publication(folder)
     _, times, version, counts = indexed
 
     generated = datetime.strptime(

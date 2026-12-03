@@ -108,7 +108,7 @@ def load_documents():
                 content = "\n".join(buffer).strip()
                 if any(line.strip() and not line.startswith("#") for line in buffer):
                     chunks.append({
-                        "source": str(path.relative_to(ROOT)),
+                        "source": path.relative_to(ROOT).as_posix(),
                         "section": section,
                         "line": start_line,
                         "text": content,

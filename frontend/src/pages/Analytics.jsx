@@ -14,15 +14,15 @@ import { AnalyticsChart, AnalyticsHeatmap, HazardCompanion, ObservationExtremes,
 import './analytics-workspace.css';
 
 const modes = {
-  climate: 'Climate averages', observations: 'Weather trends', indicators: 'Commune indicators', detections: 'Fire archive', anomalies: 'Weather anomalies',
+  climate: 'Climate averages', observations: 'Weather trends', indicators: 'Commune statistics', detections: 'Fire archive', anomalies: 'Weather anomalies',
 };
 const workspaces = {
-  climate: ['Climate & trends', 'climate', 'Compare the 2001–2025 climate baseline with observed annual and seasonal trends.'],
+  climate: ['Climate averages and trends', 'climate', 'Explore average weather conditions from 2001 to 2025 and compare them with past weather trends.'],
   history: ['Historical weather', 'observations', 'Explore daily observations and how rainfall and temperature are distributed.'],
   comparisons: ['Commune comparisons', 'indicators', 'Rank monitored communes or align observed time series for a shared period.'],
-  anomalies: ['Weather anomalies', 'anomalies', 'Inspect Isolation Forest scores, flagged readings and regional frequency.'],
-  hazards: ['Historical hazards', 'indicators', 'Explore flood-related terrain, historical fire weather and detections, and observed heat and cold indicators.'],
-  operations: ['Scientific operations', 'operations', 'Follow worker executions and review the approved model and historical evaluation.'],
+  anomalies: ['Weather anomalies', 'anomalies', 'Explore unusual combinations of weather readings detected by the Isolation Forest model, and how often they occur.'],
+  hazards: ['Past hazard indicators', 'indicators', 'Explore flood-related terrain, historical fire weather and detections, and observed heat and cold indicators.'],
+  operations: ['System and model monitoring', 'operations', 'Check automated monitoring updates, the approved model and its historical evaluation.'],
 };
 const initialWorkspace = () => {
   const query = new URLSearchParams(window.location.hash.split('?')[1]);
@@ -41,25 +41,25 @@ export const measures = {
   },
   indicators: {
     population: ['Population', 'people'], density: ['Population density', 'people/km²'],
-    area: ['Area', 'km²'], elevation: ['Mean elevation', 'm'], slope: ['Mean slope', '°'],
+    area: ['Area', 'km²'], elevation: ['Average altitude', 'm'], slope: ['Average terrain steepness', '°'],
     vegetation: ['Vegetation cover', '%'], urban: ['Urban land cover', '%'], tree: ['Tree cover', '%'],
-    drainage: ['Drainage density', 'km/km²'], river_length: ['Total mapped river length', 'km'], distance: ['Mean river distance', 'm'], stream: ['Maximum stream order', 'order'],
-    mfd_mean: ['Mean MFD contributing area', 'km²'], mfd_median: ['Median MFD contributing area', 'km²'],
-    mfd_p95: ['95th-percentile MFD contributing area', 'km²'], mfd_p99: ['99th-percentile MFD contributing area', 'km²'],
-    mfd_max: ['Maximum MFD contributing area', 'km²'], mfd_coverage: ['MFD valid pixel coverage', '%'],
+    drainage: ['River network density', 'km/km²'], river_length: ['Total mapped river length', 'km'], distance: ['Mean river distance', 'm'], stream: ['Maximum stream order', 'order'],
+    mfd_mean: ['Average upstream water collection area (MFD)', 'km²'], mfd_median: ['Median upstream water collection area (MFD)', 'km²'],
+    mfd_p95: ['95th percentile of upstream water collection area (MFD)', 'km²'], mfd_p99: ['99th percentile of upstream water collection area (MFD)', 'km²'],
+    mfd_max: ['Largest upstream water collection area (MFD)', 'km²'], mfd_coverage: ['Upstream area data coverage (MFD)', '%'],
     heatwave_events: ['Heatwave events', 'events'],
     heatwave_days: ['Heatwave days', 'days'], potential_person_days_2024: ['Potential heatwave exposure', 'person-days'],
     coldwave_events: ['Cold-wave events', 'events'], coldwave_days: ['Cold-wave days', 'days'],
-    coldwave_pct: ['Cold-wave day share', '%'], fwi_mean: ['Historical mean FWI', 'index'],
-    fwi_max: ['Historical maximum FWI', 'index'], high_days: ['High-or-higher FWI days', 'days'],
-    high_pct: ['High-or-higher FWI day share', '%'], extreme_days: ['Extreme FWI days', 'days'],
+    coldwave_pct: ['Cold-wave day share', '%'], fwi_mean: ['Average historical fire danger index (FWI)', 'index'],
+    fwi_max: ['Highest historical fire danger index (FWI)', 'index'], high_days: ['Days with high or higher fire danger', 'days'],
+    high_pct: ['Share of days with high or higher fire danger', '%'], extreme_days: ['Days with extreme fire danger', 'days'],
   },
-  detections: { detections: ['Archived thermal detections', 'detections'] },
-  anomalies: { score: ['Weather anomaly score', 'score'], flagged: ['Flagged anomaly days', 'days'] },
+  detections: { detections: ['Past heat sources detected by satellite', 'detections'] },
+  anomalies: { score: ['Weather anomaly score', 'score'], flagged: ['Days flagged as unusual', 'days'] },
 };
 const hazardFilters = {
   flood: ['Flooding', /^(?:drainage$|river_length$|distance$|stream$|mfd_|elevation$|slope$|area$)/, 'drainage',
-    'Drainage and terrain describe physical conditions related to flooding. Experimental susceptibility and rainfall screening are shown separately in Forecasts.'],
+    'Explore how rivers and terrain influence flooding. See Forecasts for experimental flood assessments.'],
   fire: ['Forest and vegetation fires', /^(?:fwi_|high_|extreme_)/, 'fwi_mean',
     'Historical FWI describes the weather’s potential for vegetation fires. Satellite detections are thermal observations, and may have other causes.'],
   heat: ['Heatwaves', /^(?:heatwave_|potential_person_days)/, 'heatwave_days',
@@ -324,7 +324,7 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
           {Object.entries(hazardFilters).map(([key, [name]]) => <option value={key} key={key}>{name}</option>)}
         </select>
       </label>}
-      {mode === 'indicators' && <label className="monitor-control">Ranking scope<select aria-label="Ranking scope" value={rankAll ? 'all' : 'selected'}
+      {mode === 'indicators' && <label className="monitor-control">Communes to include<select aria-label="Communes to include" value={rankAll ? 'all' : 'selected'}
         onChange={event => setRankAll(event.target.value === 'all')}>
         <option value="all">All monitored communes</option><option value="selected">Selected communes</option>
       </select></label>}
@@ -364,13 +364,13 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
     <m.section variants={rise} className="monitor-card analytics-chart" data-expanded={expanded} data-ranked={bars}>
       <div className="monitor-section-heading">
         <div><h2>{title}</h2>
-          {mode === 'climate' && <p className="muted">2001–2025 climate baseline · date controls apply to observed trends below</p>}
+          {mode === 'climate' && <p className="muted">Average weather for 2001–2025. The selected dates apply only to the rainfall trends below.</p>}
           {mode === 'anomalies' && result.data?.model_version && <p className="muted">
             Statistical anomalies · Isolation Forest {result.data.model_version}. Lower scores are more unusual. A flag identifies an unusual combination of weather readings, and cannot establish a natural disaster.
           </p>}
-          {mode === 'indicators' && (/^(?:mfd|fwi|high_|extreme_)/).test(measure) && <span className="data-badge provisional">Provisional</span>}
+          {mode === 'indicators' && (/^(?:mfd|fwi|high_|extreme_)/).test(measure) && <span className="data-badge provisional">Preliminary results</span>}
           {mode === 'observations' && <p className="panel-note">Historical observations · {start} to {end}</p>}
-          {mode === 'detections' && <p className="panel-note">Historical satellite thermal detections · {start} to {end}</p>}
+          {mode === 'detections' && <p className="panel-note">Past heat sources detected by satellite · {start} to {end}</p>}
           {mode === 'indicators' && <p className="panel-note">{regional ? 'All monitored communes' : 'Selected communes'} · ranked by available values
             {selectedName && ' · Focus: ' + selectedName}{measure === 'population' && ' · Top three highlighted'}</p>}
         </div>
@@ -410,7 +410,7 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
           {mode === 'anomalies' && measure === 'score' ? Number.isFinite(result.data?.threshold)
               ? 'The shaded region is below the published cutoff (' + result.data.threshold.toFixed(6) + '). Larger red points mark the lowest flagged scores.'
               : 'The published cutoff is unavailable. Red points show observations flagged in the data.' :
-            mode === 'anomalies' ? 'Counts of flagged observations for the selected periods.' :
+            mode === 'anomalies' ? 'Number of weather observations flagged as unusual in the selected periods.' :
             canLog && logarithmic ? 'The logarithmic axis displays positive values. Exact counts remain in the ranking table.' :
             mode === 'detections' ? 'Archive detections by acquisition date.' : mode === 'observations' && measure === 'rainfall_mm' &&
             period !== 'daily' ? 'Rainfall totals require a complete period.' : null}
@@ -425,7 +425,7 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
           </tr>)}</tbody>
         </table></div>
       </details>}
-      {mode === 'anomalies' && hasData && <details className="advanced-analysis"><summary>Flagged days and weather readings</summary><UnusualObservations rows={rows} /></details>}
+      {mode === 'anomalies' && hasData && <details className="advanced-analysis"><summary>Detected anomalies and their weather readings</summary><UnusualObservations rows={rows} /></details>}
     </m.section>
     <div className="analytics-assistant">
       <div><strong>Explore with GeoAI</strong><p className="panel-note">{assistantTarget ?
@@ -436,9 +436,9 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
         onClick={askAbout}><Sparkles size={16} aria-hidden="true" /> Ask GeoAI</button>
     </div>
     {workspace === 'hazards' && mode === 'indicators' && <HazardCompanion hazard={hazard} rows={rows} selected={selectedName} />}
-    {mode === 'climate' && <AnalyticsDisclosure label="Observed rainfall trend"><ClimateDetails codes={codes} start={start} end={end} selectChart={selectContext} /></AnalyticsDisclosure>}
+    {mode === 'climate' && <AnalyticsDisclosure label="Rainfall over time"><ClimateDetails codes={codes} start={start} end={end} selectChart={selectContext} /></AnalyticsDisclosure>}
     {mode === 'observations' && !updating && <AnalyticsDisclosure label="Weather distributions"><WeatherDistributions rows={rows} start={start} end={end} selectChart={selectContext} /></AnalyticsDisclosure>}
-    {mode === 'anomalies' && <AnalyticsDisclosure label="Regional anomaly frequency"><AnomalyFrequency start={start} end={end}
+    {mode === 'anomalies' && <AnalyticsDisclosure label="How often weather anomalies occur across communes"><AnomalyFrequency start={start} end={end}
       selectChart={selectContext} selected={selectedName} /></AnalyticsDisclosure>}
     </>}
   </m.div>;

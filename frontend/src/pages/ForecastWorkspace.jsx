@@ -24,13 +24,13 @@ function statusColor(hazard, category) {
   return palettes[hazard][category] ?? noDataColor;
 }
 const legendLabels = {
-  flood: { inactive: 'No rain trigger', low: 'Light rain', crossing: 'Watch rainfall', heavy: 'Heavy rain · below flood cutoff', triggered: 'High', high: 'Extreme' },
+  flood: { inactive: 'Rain below flood threshold', low: 'Light rain', crossing: 'Rainfall requires monitoring', heavy: 'Heavy rain · below flood model threshold', triggered: 'High', high: 'Extreme' },
   fire: { veryLow: 'Very low', low: 'Low', crossing: 'Moderate', triggered: 'High', heavy: 'Very high', high: 'Extreme' },
   heatwave: { inactive: 'Not unusually hot', crossing: 'Unusually hot', triggered: 'Possible heatwave' },
   coldwave: { inactive: 'Not unusually cold', crossing: 'Unusually cold', triggered: 'Possible cold wave' },
 };
 const basis = {
-  flood: 'Hourly flood screening checks rainfall and local susceptibility. High and extreme are experimental screening levels.',
+  flood: 'See hourly flood assessments based on forecast rainfall and local terrain. High and extreme levels are experimental, not official warnings.',
   fire: 'Weather for vegetation fires (FWI), published once per day for Tangier local noon. Commune shading gives the weather rating across the area. It does not map vegetation, fires, or risk to buildings.',
   heatwave: 'Unusually hot means above the usual range for this month. A possible heatwave must also meet the multi-day rule.',
   coldwave: 'Unusually cold means below the usual range for this month. A possible cold wave must also meet the multi-day rule.',
@@ -155,9 +155,9 @@ export function ThermalRangeBars({ days }) {
 
 function FloodScience({ record }) {
   return <details>
-    <summary>Inspect flood scores (0–1)</summary>
+    <summary>View flood model scores (0–1)</summary>
     <ul className="forecast-stat-lines">
-      <li>Static GIS susceptibility <strong>{formatValue(record.gis_susceptibility, 3)}</strong></li>
+      <li>Areas naturally prone to flooding <strong>{formatValue(record.gis_susceptibility, 3)}</strong></li>
       <li>Rainfall indicator <strong>{formatValue(record.rainfall_indicator, 3)}</strong></li>
       <li>Hybrid hazard index <strong>{formatValue(record.experimental_hazard_index, 3)}</strong></li>
       <li>Hybrid index coverage <strong>{formatValue(record.experimental_hazard_index_coverage_pct, 1, '%')}</strong></li>
@@ -215,7 +215,7 @@ function ForecastDrawer({ hazard, entry, row, time, flood, status, onClose, onIn
     <section aria-label="Experimental flood screening">
       <h3>Flood screening</h3>
       {flood ? <><p><strong>Final screening:</strong> {communeStatus('flood', time, null, flood).label}</p>
-        <p><strong>Rainfall trigger:</strong> {flood.meteorological_activation === 'NO_RAINFALL_TRIGGER' ? 'No rainfall trigger' :
+        <p><strong>Rainfall threshold:</strong> {flood.meteorological_activation === 'NO_RAINFALL_TRIGGER' ? 'Rain below screening threshold' :
           flood.meteorological_activation ? String(flood.meteorological_activation).replaceAll('_', ' ').toLowerCase() : 'Unavailable'}.</p>
         <FloodScience record={flood} /></> : <p>No verified flood screening is available for this hour.</p>}
     </section>
@@ -228,8 +228,8 @@ function ForecastDrawer({ hazard, entry, row, time, flood, status, onClose, onIn
       {thermal && <p className="forecast-meta">Thermal run {stamp(thermal.retrieved_at)} · Tangier time{thermal.freshness === 'stale' ? ' · Delayed' : ''}</p>}
       {research.status === 'loading' && (!wildfire || !thermal) && <p className="forecast-meta" role="status">Checking research forecasts…</p>}
     </section>
-    <section aria-label="Historical conditions and population exposure">
-      <h3>Historical conditions and population exposure</h3>
+    <section aria-label="Past conditions and potentially exposed population">
+      <h3>Past conditions and potentially exposed population</h3>
       {historyLoading ? <div className="chart-skeleton" role="status" aria-label="Loading historical indicators" /> :
         <ul className="forecast-stat-lines">
           <li>Reference population ({historicalHeat?.reference_year ?? 'profile'}) <strong>{formatValue(historicalHeat?.population_2024 ?? entry.profile?.population, 0)}</strong></li>
@@ -324,7 +324,7 @@ export function ForecastWorkspace({ entries, boundaryFeed, active, flood, region
         <p className="forecast-meta">{rangeStart && <>Window <time dateTime={rangeStart}>{stamp(rangeStart)}</time> – <time dateTime={rangeEnd}>{stamp(rangeEnd)}</time></>}
           {updated ? <>{rangeStart && ' · '}Updated <time dateTime={updated}>{stamp(updated)}</time> · Tangier time</> : !loadingPublication && regional.status !== 'loading' ? (rangeStart ? ' · Update time unavailable' : 'Update time unavailable') : null}
           {delayed && ' · Delayed publication'}</p>
-        <button className="forecast-control" type="button" onClick={() => fitRef.current?.()} disabled={!hasBoundaries}><Crosshair size={16} aria-hidden="true" /> Fit communes</button>
+        <button className="forecast-control" type="button" onClick={() => fitRef.current?.()} disabled={!hasBoundaries}><Crosshair size={16} aria-hidden="true" /> Show all communes</button>
       </div>
       {hazard === 'flood' && waiting && (time || slowHour && slowHour.time === time) && <p role="status" className="forecast-meta">
         {slowHour && slowHour.time === time ? <>The flood service is taking longer than expected.{' '}
@@ -363,13 +363,13 @@ export function ForecastWorkspace({ entries, boundaryFeed, active, flood, region
           else close();
         }}><option value="">Choose a commune</option>
           {entries.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
-      <label className="monitor-control">Basemap<select value={basemap.id} onChange={event => setBasemap(basemaps.find(item => item.id === event.target.value))}>
+      <label className="monitor-control">Map style<select value={basemap.id} onChange={event => setBasemap(basemaps.find(item => item.id === event.target.value))}>
         {basemaps.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
       </div>
-      <p className="panel-note">Experimental flood screening. Static GIS susceptibility describes where flooding is more plausible; rainfall provides the weather trigger, and the published screening status combines that evidence. No rainfall trigger does not mean no flood risk. These results do not show inundation extent or flood probability. No public warnings are issued.</p>
-      {floodData && <details><summary>Commune flood results and scientific scores (0–1)</summary>
-        <p className="panel-note">{floodData.features.length} communes · {flood.meta.commune_predictions} commune-hour predictions in the published run.</p>
-        <div className="monitor-table"><table><thead><tr><th>Commune</th><th>Screening status</th><th>Coverage</th><th>Scientific inspection</th></tr></thead>
+      <p className="panel-note">The flood assessment combines forecast rainfall with how prone the terrain is to flooding. Rain below the threshold does not guarantee safety. These experimental results do not predict flood extent or probability and are not official warnings.</p>
+      {floodData && <details><summary>Flood assessments and model scores (0–1)</summary>
+        <p className="panel-note">{floodData.features.length} communes · {flood.meta.commune_predictions} hourly assessments across all communes in the latest forecast.</p>
+        <div className="monitor-table"><table><thead><tr><th>Commune</th><th>Flood assessment</th><th>Data coverage</th><th>Model details</th></tr></thead>
           <tbody>{floodData.features.map(feature => { const record = feature.properties; return <tr key={record.commune_code}>
             <th scope="row">{entries.find(item => item.code === record.commune_code)?.name ?? record.commune_code}</th>
             <td>{communeStatus('flood', time, null, record).label}</td><td>{formatValue(record.experimental_hazard_index_coverage_pct, 1, '%')}</td>

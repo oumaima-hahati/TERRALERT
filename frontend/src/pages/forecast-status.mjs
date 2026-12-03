@@ -8,10 +8,10 @@ export const forecastHazards = {
 };
 
 const floodLabels = {
-  NO_RAINFALL_TRIGGER: 'No rain trigger',
+  NO_RAINFALL_TRIGGER: 'Rain below flood threshold',
   LIGHT_RAINFALL: 'Light rain',
-  MONITORING: 'Watch rainfall',
-  HEAVY_RAIN_BELOW_MODEL_THRESHOLD: 'Heavy rain · below flood cutoff',
+  MONITORING: 'Rainfall requires monitoring',
+  HEAVY_RAIN_BELOW_MODEL_THRESHOLD: 'Heavy rain · below flood model threshold',
   ELEVATED_EXPERIMENTAL: 'High screening level',
   EXTREME_EXPERIMENTAL: 'Extreme screening level',
 };

@@ -130,7 +130,7 @@ export function MapLegend({ activeLayers, datasets }) {
       {activeLayers.some(layer => layer.id === 'communes') &&
         <p><i className="legend-line boundary" aria-hidden="true" />Commune boundaries</p>}
       {activeLayers.some(layer => layer.id === 'rivers') &&
-        <p><i className="legend-line drainage" aria-hidden="true" />MERIT drainage</p>}
+        <p><i className="legend-line drainage" aria-hidden="true" />River and stream network</p>}
       {activeLayers.filter(layer => layer.vector).map(layer => (
         <p key={layer.id}><i className={'legend-symbol ' + (vectors[layer.vector].symbol ?? 'dot')}
           style={{ background: vectors[layer.vector].color }} aria-hidden="true" />{layer.label}

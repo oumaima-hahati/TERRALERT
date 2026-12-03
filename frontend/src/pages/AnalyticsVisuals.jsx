@@ -137,7 +137,7 @@ export function ObservationExtremes({ rows, code, measure, label, unit }) {
 }
 
 const relationships = {
-  flood: ['Drainage and river proximity', 'drainage', 'Drainage density', 'km/km²', 'distance', 'Mean distance to river', 'm',
+  flood: ['Drainage and river proximity', 'drainage', 'River network density', 'km/km²', 'distance', 'Average distance to rivers', 'm',
     'Each point is one commune. These are physical indicators, with separate units.'],
   heat: ['Historical heatwave days and potential exposure', 'heatwave_days', 'Heatwave days', 'days',
     'potential_person_days_2024', 'Potential exposure', 'person-days',
