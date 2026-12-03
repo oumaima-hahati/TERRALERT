@@ -13,3 +13,6 @@ requests==2.34.2
 shapely==2.2.0
 # Existing CHIRPS raster regression suite.
 rasterio==1.5.2
+
+# Earth Engine client used by the verified CHIRPS collector.
+earthengine-api==1.7.53

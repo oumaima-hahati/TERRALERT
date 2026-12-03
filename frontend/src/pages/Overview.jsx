@@ -27,13 +27,18 @@ export function Overview({ entries, code, name, onChange, inspect }) {
   const pipelineStatus = { completed: 'Forecasts published', failed: 'Update failed', stale: 'Update delayed', unavailable: 'Awaiting publication' };
 
   return <>
-    <m.header variants={stage} initial={reduced ? false : 'initial'} animate="enter" className="overview-intro">
-      <div>
-        <m.p variants={rise} className="eyebrow">Environmental monitoring</m.p>
-        <m.h1 variants={rise} id="overview-heading">{studyArea.name}</m.h1>
-        <m.p variants={rise} className="overview-scope">{studyArea.scope}</m.p>
+    <m.header variants={stage} initial={reduced ? false : 'initial'} animate="enter" className="overview-intro horizon-intro">
+      <div className="overview-brand">
+        <m.p variants={rise} className="eyebrow">Intelligent environmental monitoring</m.p>
+        <m.h1 variants={rise} id="overview-heading">TERRALERT</m.h1>
+        <m.div variants={rise} className="overview-location"><Map size={16} aria-hidden="true"/> {studyArea.name} · {studyArea.scope}</m.div>
+      </div>
+      <div className="overview-brand-copy">
+        <m.p variants={rise} className="overview-tagline">Understand the territory. Anticipate natural hazards.</m.p>
+        <m.p variants={rise} className="overview-description">An intelligent monitoring and forecasting platform combining artificial intelligence, geographic information systems and environmental data to assess flood, wildfire, heatwave and cold-wave conditions.</m.p>
       </div>
       <m.div variants={rise} className="overview-actions">
+        <span className="overview-workspace-label">Explore the study area</span>
         <label className="monitor-control">Monitoring area
           <select aria-label="Monitoring area" value={code ?? ''} onChange={event => onChange(event.target.value || null)}>
             <option value="">All monitored communes</option>

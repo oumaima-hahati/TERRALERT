@@ -38,7 +38,7 @@ export function floodSummary(feed, code, timeLabel) {
   if (features.length !== (code ? 1 : 11) || ranks.some(rank => rank < 0)) return unavailable;
   const maximum = Math.max(...ranks);
   const triggered = ranks.filter(rank => rank > 0).length;
-  return { state: maximum > 0 ? 'signal' : 'quiet', label: floodClass(statusOrder[maximum])[0],
+  return { state: maximum > 0 ? 'signal' : 'quiet', screeningStatus: statusOrder[maximum], totalCommunes: features.length, places: features.filter(f=>statusOrder.indexOf(f.properties.hazard_display_status)>0).map(f=>({code:f.properties.commune_code,name:f.properties.commune_name??f.properties.commune??f.properties.commune_code,screeningStatus:f.properties.hazard_display_status,date:f.properties.valid_at_utc??feed.time})), label: floodClass(statusOrder[maximum])[0],
     detail: `${timeLabel} · ${triggered} of ${features.length} communes meeting rainfall criteria for further assessment. Experimental result, not a flood probability.` };
 }
 

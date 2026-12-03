@@ -6,6 +6,7 @@ x-science-volumes: &science-volumes
   - wildfire-results:/app/data/wildfires/forecasts
   - wildfire-alerts:/app/data/wildfires/alerts
   - wildfire-gis:/app/data/wildfires/gis
+  - flood-runs:/app/outputs/flood_delivery/runs
 
 services:
   web:
@@ -27,11 +28,14 @@ services:
     env_file: ./shared.env
     environment:
       TERRALERT_REQUIRE_PUBLICATION: "1"
+      TERRALERT_SCIENCE_SCHEDULE_AT: "07:10"
     volumes:
       - science-logs:/app/logs:ro
       - weather-forecasts:/app/data/weather/forecasts:ro
       - wildfire-results:/app/data/wildfires/forecasts:ro
       - wildfire-alerts:/app/data/wildfires/alerts:ro
+      - wildfire-gis:/app/data/wildfires/gis:ro
+      - flood-runs:/app/outputs/flood_delivery/runs:ro
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
       interval: 15s
@@ -45,14 +49,35 @@ services:
       dockerfile: deploy/containers/Dockerfile.python
       target: worker
     image: terralert-scientific-worker
+    command: ["python", "-m", "scripts.schedule_science", "--at", "07:10", "--catch-up", "--daily-only"]
     env_file:
       - path: ./worker.env
         required: false
     environment:
       TERRALERT_MLFLOW_TRACKING_URI: http://mlflow:5000
-    volumes: *science-volumes
+    volumes:
+      - science-logs:/app/logs
+      - weather-forecasts:/app/data/weather/forecasts
+      - wildfire-results:/app/data/wildfires/forecasts
+      - wildfire-alerts:/app/data/wildfires/alerts
+      - wildfire-gis:/app/data/wildfires/gis
+      - flood-runs:/app/outputs/flood_delivery/runs
+      - ./credentials:/run/terralert-credentials:ro
     depends_on:
       - mlflow
+    restart: unless-stopped
+
+  forecasts:
+    image: terralert-scientific-worker
+    env_file:
+      - path: ./worker.env
+        required: false
+    environment:
+      TERRALERT_MLFLOW_TRACKING_URI: http://mlflow:5000
+    command: ["python", "-m", "scripts.schedule_science", "--forecast-interval", "180", "--offset", "5"]
+    volumes: *science-volumes
+    depends_on:
+      - worker
     restart: unless-stopped
 
   satellite:
@@ -61,7 +86,9 @@ services:
     env_file:
       - path: ./worker.env
         required: false
-    command: ["python", "-m", "scripts.schedule_science", "--satellite-interval", "15"]
+    environment:
+      TERRALERT_MLFLOW_TRACKING_URI: http://mlflow:5000
+    command: ["python", "-m", "scripts.schedule_science", "--satellite-interval", "60", "--offset", "35"]
     volumes: *science-volumes
     depends_on:
       - worker
@@ -109,5 +136,6 @@ volumes:
   wildfire-results:
   wildfire-alerts:
   wildfire-gis:
+  flood-runs:
   mlflow:
   models:

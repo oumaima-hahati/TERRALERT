@@ -21,16 +21,34 @@ RUN printf '%s\n' \
     '680c04989b0ea6b5c30a48a7812805736731c9f11d8bc0a0d68eee4d2ef8445b  weather_anomaly/.local/isolation_forest.joblib' \
     | sha256sum -c - \
     && install -d -o 10001 -g 10001 logs data/weather/forecasts data/wildfires/forecasts \
-       data/wildfires/alerts data/wildfires/gis
+       data/wildfires/alerts data/wildfires/gis outputs/flood_delivery/runs
 
 FROM sources AS api
 USER terralert
 CMD ["python", "-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--host", "0.0.0.0", "--port", "8000"]
 
+FROM base AS flood-dependencies
+COPY flood_ml/requirements.txt /tmp/flood-requirements.txt
+COPY deploy/requirements-flood-extra.txt /tmp/flood-extra.txt
+RUN python -m venv /opt/flood-venv \
+    && /opt/flood-venv/bin/pip install --no-cache-dir -r /tmp/flood-requirements.txt -r /tmp/flood-extra.txt \
+    && /opt/flood-venv/bin/pip check
+
 FROM sources AS worker
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+COPY --from=flood-dependencies /opt/flood-venv /opt/flood-venv
+COPY --chown=10001:10001 flood_ml flood_ml
+COPY --chown=10001:10001 complete_flood_pipeline.py .
+COPY --chown=10001:10001 outputs/models outputs/models
+COPY --chown=10001:10001 outputs/evaluation outputs/evaluation
+COPY --chown=10001:10001 outputs/local_prediction outputs/local_prediction
+COPY --chown=10001:10001 outputs/flood_delivery/local_static_EXPERIMENTAL.csv outputs/flood_delivery/local_static_EXPERIMENTAL.csv
+RUN install -d -o 10001 -g 10001 outputs/training outputs/predictions \
+    && chown 10001:10001 outputs/flood_delivery \
+    && /opt/flood-venv/bin/python -m flood_ml.versioning
+ENV TERRALERT_FLOOD_PYTHON=/opt/flood-venv/bin/python
 COPY requirements-science.txt .
 RUN pip install --no-cache-dir -r requirements-science.txt -c backend/requirements-deploy.lock \
     && pip check

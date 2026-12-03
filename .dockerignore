@@ -24,3 +24,8 @@ deploy/compose.env
 frontend/public/simulation
 **/.git
 TERRALERT/
+
+deploy/credentials
+
+outputs/flood_delivery/runs
+outputs/hybrid_maps

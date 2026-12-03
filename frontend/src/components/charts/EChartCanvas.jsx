@@ -10,7 +10,7 @@ import { CanvasRenderer } from 'echarts/renderers';
 use([BarChart, HeatmapChart, LineChart, ScatterChart, AriaComponent, DataZoomComponent, GridComponent,
   LegendComponent, MarkLineComponent, TooltipComponent, VisualMapComponent, CanvasRenderer]);
 
-const palette = ['#288c71', '#7e70c8', '#bf7436', '#387eb9', '#bd5f83'];
+const palette = ['#357d66', '#776ca2', '#b57942', '#397e9b', '#ad647c'];
 
 export default function EChartCanvas({ label, option, children }) {
   const node = useRef(null);
@@ -35,7 +35,7 @@ export default function EChartCanvas({ label, option, children }) {
       const isDark = document.documentElement.dataset.theme === 'dark';
       const axes = { axisLine: { lineStyle: { color: line } }, axisLabel: { color: ink },
         splitLine: { lineStyle: { color: line, opacity: .42 } }, axisTick: { show: false } };
-      const colors = isDark ? ['#70cfad', '#bca8ff', '#efa464', '#79b9eb', '#f491b0'] : palette;
+      const colors = isDark ? ['#a2d1b1', '#bbb2df', '#e4b17a', '#89c4d9', '#dca0b7'] : palette;
       chart.current?.setOption({
         color: colors, textStyle: { color: ink, fontFamily: 'Geist, sans-serif' },
         backgroundColor: 'transparent',

@@ -164,7 +164,7 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
       {expanded ? (
         <>
           <m.div className="map-toolbar" variants={rise} initial={reduced ? false : "initial"} animate="enter">
-            <h1 className="map-title" id="map-title">{studyArea.label}</h1>
+            <h1 className="map-title" id="map-title"><span>{studyArea.label}</span></h1>
             <div className="map-toolbar-actions">
               <IconButton icon={Layers} label={showLayers ? 'Hide layers' : 'Show layers'} id="layers-button"
                 aria-controls="layer-manager" aria-expanded={showLayers}

@@ -1,3 +1,4 @@
+import { oldestForecastUpdate } from './hazard-danger.mjs';
 // TERRALERT thermal timeline
 import { m, useReducedMotion } from 'motion/react';
 import { MotionReading, rise, stage } from '../components/motion/transitions';
@@ -5,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMapState } from '../context/MapState';
 import { useFloodForecast } from '../components/map/FloodForecast';
 import { ForecastWorkspace, ThermalRangeBars } from './ForecastWorkspace';
+import { AlertAdvisories } from './AlertAdvisories';
 import { forecastHours, selectedFlood } from './forecast-status.mjs';
 import { floodSummary } from '../components/map/flood-display.mjs';
 import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Snowflake, Sun, Thermometer, Wind } from 'lucide-react';
@@ -493,6 +495,11 @@ export function Alerts({ inspect }) {
   const candidates = useFeed(endpoints.alertCandidates, { read: readRecords, pollMs: refresh });
   const region = useRegional();
   const regionalRows = region.data?.data ?? [];
+  const assessmentUpdate = oldestForecastUpdate([
+    ...regionalRows.flatMap(row=>[row.wildfire?.freshness==='fresh'?row.wildfire.retrieved_at:null,row.thermal?.retrieved_at]),
+    flood.meta?.freshness==='fresh'?(flood.meta.generated_at_utc??flood.meta.retrieved_at_utc):null
+  ]);
+
   const science = useFeed(endpoints.scienceRuns, { read: readRecords, pollMs: publicationRefresh });
   const dataStages = [
     ['daily_observation_collection', 'Daily observation collection'],
@@ -527,14 +534,26 @@ export function Alerts({ inspect }) {
   const lastSuccessful = runs.filter(run => run.status === 'SUCCESS' && run.finished_at_utc).sort((a,b) => Date.parse(b.finished_at_utc) - Date.parse(a.finished_at_utc))[0];
   const lastUpdate = update.data?.finished_at ?? null;
   const stageKeys = [...dataStages, ...Object.keys(stageData).filter(key => !dataStages.some(([known]) => known === key)).map(key => [key, key.replaceAll('_', ' ')])];
+  // Opt-in local build only. Never publish simulated records or mix them with live alerts.
+  const demo = import.meta.env.VITE_TERRALERT_LOCAL_ALERT_TEST === '1' &&
+    ['127.0.0.1', 'localhost'].includes(window.location.hostname)
+    ? new URLSearchParams(window.location.search).get('alertTest') : null;
+  const testing = ['all', 'wildfire', 'below-threshold'].includes(demo);
+  const day = new Date(Date.now() + 86400000).toISOString().slice(0,10);
+  const end = new Date(Date.now() + 3*86400000).toISOString().slice(0,10);
+  const testRows = [
+    {code:'test-fire',name:'Dar Chaoui',wildfire:{freshness:'fresh',data:[{date:day,index:demo==='below-threshold'?12:42.5,level:demo==='below-threshold'?'Moderate':'Very High'}]}},
+    ...(demo==='below-threshold'?[]:[
+      {code:'test-flood',name:'Gueznaia'},
+      {code:'test-heat',name:'Al Manzla',thermal:{freshness:'fresh',events:[{hazard:'heatwave',start_date_utc:day,end_date_utc:end,duration_days:3,prospective_assessment:'UPCOMING_FULLY_FUTURE'}]}},
+      {code:'test-cold',name:'Sebt Azzinate',thermal:{freshness:'fresh',events:[{hazard:'coldwave',start_date_utc:day,end_date_utc:end,duration_days:3,prospective_assessment:'UPCOMING_FULLY_FUTURE'}]}}
+    ])
+  ];
+  const testFlood = demo==='below-threshold'?null:{meta:{freshness:'fresh'},data:{freshness:'fresh',features:[{properties:{commune_code:'test-flood',hazard_display_status:'ELEVATED_EXPERIMENTAL',valid_at_utc:day+'T12:00:00Z'}}]}};
   return <div className="alerts-view">
-    <m.section variants={rise} className="panel alert-banner">
-      <div className="monitor-section-heading">
-        <div><p className="eyebrow">Emergency communications</p><h2>Official emergency alerts</h2></div>
-        <span className="data-badge">Automatic alerts disabled</span>
-      </div>
-      {alerts.status === 'empty' ? <p className="muted">No active alerts were reported.</p> : <FeedStatus label="active alerts" result={alerts} />}
-      <p className="panel-note">No alerts does not mean there is no danger. Follow official emergency warnings.</p>
+    <AlertAdvisories rows={testing?testRows:regionalRows} flood={testing?testFlood:flood} inspect={inspect} regionStatus={testing?'ready':region.status} simulated={testing} />
+    {!testing && alerts.status === 'ready' && alerts.data.data.length > 0 && <section className="panel alert-banner">
+      <h2>Issued alerts</h2>
       {alerts.status === 'ready' && <ul className="monitor-list alert-list">{alerts.data.data.map(row => (
         <li key={row.id}>
           <div className="monitor-section-heading"><h3>{row.title}</h3><span className="data-badge">{row.severity}</span>
@@ -543,14 +562,14 @@ export function Alerts({ inspect }) {
           <p className="muted">{row.commune_name} · <time dateTime={row.issued_at}>{localTime(row.issued_at)}</time></p>
         </li>
       ))}</ul>}
-    </m.section>
+    </section>}
     <m.section variants={rise} aria-labelledby="alert-assessments">
-      <div className="monitor-section-heading section-heading"><h2 id="alert-assessments">Forecast assessments</h2>
+      <div className="monitor-section-heading section-heading"><div><h2 id="alert-assessments">Forecast assessments</h2>{assessmentUpdate&&<p className="panel-note">Oldest available forecast update · {localTime(assessmentUpdate)}</p>}</div>
         <a className="inline-link" href="#/forecasts">View forecast details</a></div>
-      <HazardSummary summaries={hazardSummaries(regionalRows, candidates.data, floodSummary(flood, null, localTime(flood.time)))} detail onInvestigate={code => inspect(code, 'forecasts')} />
+      <HazardSummary summaries={hazardSummaries(regionalRows, candidates.data, floodSummary(flood, null, localTime(flood.time)))} detail dangerLevels onInvestigate={code => inspect(code, 'forecasts')} />
       <p className="hazard-color-note">Colors distinguish hazard types, not danger levels. Flood assessments apply to the selected forecast hour.</p>
     </m.section>
-    <div className="operations-grid alert-operations-grid">
+    <section aria-labelledby="alert-monitoring-title"><div className="monitor-section-heading section-heading"><h2 id="alert-monitoring-title">Technical monitoring and fire danger diagnostics{testing ? " · Live data" : ""}</h2></div><div className="operations-grid alert-operations-grid">
       <div className="alert-left-column">
       <m.section variants={rise} className="monitor-card panel">
         <div className="monitor-section-heading"><h2>High fire danger forecasts</h2><span className="data-badge provisional">Research only</span></div>
@@ -599,6 +618,7 @@ export function Alerts({ inspect }) {
         <p className="panel-note">Each step shows the result of its latest recorded attempt. No report does not mean the step failed.</p>
         <a className="inline-link" href="#/analytics?workspace=operations">View system and model monitoring</a>
       </m.section>
-    </div>
+    </div></section>
+
   </div>;
 }

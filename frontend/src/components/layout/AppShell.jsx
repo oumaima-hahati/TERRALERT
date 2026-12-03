@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { rise, stage } from '../motion/transitions';
-import { Moon, Sparkles, Sun } from 'lucide-react';
+import { Moon, Sparkles, Sun, LayoutDashboard, Map, ChartNoAxesCombined, CloudSun, Box, Bell } from 'lucide-react';
 import { studyArea } from '../../data/studyArea';
 import { useStudyAreaData } from '../../hooks/useStudyAreaData';
 import { Overview } from '../../pages/Overview';
@@ -17,12 +17,12 @@ import { useApiQuery } from '../../hooks/useApiQuery';
 import { endpoints, readRecords } from '../../services/api';
 
 const pages = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'explore-map', label: 'Explore Map' },
-  { id: 'analytics', label: 'Analytics' },
-  { id: 'forecasts', label: 'Forecasts' },
-  { id: 'simulation', label: '3D Simulation' },
-  { id: 'alerts', label: 'Alerts' },
+  { id: 'overview', icon: LayoutDashboard, label: 'Overview' },
+  { id: 'explore-map', icon: Map, label: 'Explore Map' },
+  { id: 'analytics', icon: ChartNoAxesCombined, label: 'Analytics' },
+  { id: 'forecasts', icon: CloudSun, label: 'Forecasts' },
+  { id: 'simulation', icon: Box, label: '3D Simulation' },
+  { id: 'alerts', icon: Bell, label: 'Alerts' },
 ];
 
 function readRoute() {
@@ -118,8 +118,8 @@ export function AppShell() {
         <div className="header-content">
           <Wordmark />
           <nav className="top-nav" aria-label="Tangier dashboard navigation">
-            {pages.map(({ id, label }) => (
-              <a key={id} href={'#/' + id} aria-current={page.id === id ? 'page' : undefined}>{label}</a>
+            {pages.map(({ id, label, icon: NavIcon }) => (
+              <a key={id} href={'#/' + id} aria-current={page.id === id ? 'page' : undefined}><NavIcon size={16} aria-hidden="true"/><span>{label}</span></a>
             ))}
           </nav>
           <div className="header-actions">
@@ -145,7 +145,7 @@ export function AppShell() {
                 analytics: 'Explore past weather, compare communes and understand hazard patterns.',
                 forecasts: 'See upcoming weather and possible natural hazards across the 11 communes.',
                 simulation: 'Explore flood mechanisms through an interactive 3D environment in Dar Chaoui.',
-                alerts: 'Check possible hazards, official alerts and the latest data updates.',
+                alerts: 'Review qualifying hazard forecasts and monitoring status.',
               }[page.id]}</p>
             </m.header>
             {page.id === 'analytics' && <Analytics {...locationProps} />}
