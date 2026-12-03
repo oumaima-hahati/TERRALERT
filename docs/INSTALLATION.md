@@ -153,3 +153,35 @@ bash scripts/check_health.sh
 This checks the Compose database health, API health, PostGIS connectivity and frontend response. It also reports whether the core spatial tables exist.
 
 A successful health check confirms service connectivity, not scientific model validity, dataset completeness, forecast freshness, GeoAI quota availability, or production readiness.
+
+## Configurable service ports
+
+Default ports are PostgreSQL 5433, API 8000 and frontend 5173.
+
+For an isolated installation:
+
+    export COMPOSE_PROJECT_NAME=terralert_install_test
+    export TERRALERT_DB_PORT=5434
+    export TERRALERT_API_PORT=8020
+    export TERRALERT_WEB_PORT=5180
+
+Use matching DATABASE_URL and archive database settings.
+Use a separate Compose project and database volume.
+
+## Installation validation — 2026-12-03
+
+Validated on Ubuntu using Python 3.12.3, Node.js 24.21.0,
+Docker Compose 2.40.3 and GDAL 3.8.4.
+
+- Fresh PostGIS database initialization passed.
+- All 354 spatial records validated.
+- Backend and frontend dependencies installed successfully.
+- Main frontend and 3D production builds passed.
+- All ten API integration tests passed.
+- Configurable startup and shutdown scripts passed.
+- Application health checks passed.
+- Database preserved after application shutdown.
+- Existing independent installation remained unaffected.
+
+External hosting, production container deployment and complete
+scientific dataset restoration require separate validation.

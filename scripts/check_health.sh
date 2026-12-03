@@ -1,29 +1,27 @@
 #!/usr/bin/env bash
-set -u
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT"
-failed=0
+set -Eeuo pipefail
 
-check() {
-  label="$1"; shift
-  if "$@"; then echo "[OK]   $label"; else echo "[FAIL] $label"; failed=1; fi
-}
+cd "$(dirname "$0")/.."
 
-check "Docker Compose database container" bash -c 'docker compose ps --status running --services | grep -qx db'
-check "PostGIS accepts connections" docker compose exec -T db pg_isready -U terralert -d terralert
-check "FastAPI health endpoint" curl --fail --silent --show-error http://127.0.0.1:8000/api/health
-echo
-check "FastAPI PostGIS endpoint" curl --fail --silent --show-error http://127.0.0.1:8000/api/db-health
-check "Frontend responds" curl --fail --silent --show-error http://127.0.0.1:5173/
+API="http://127.0.0.1:${TERRALERT_API_PORT:-8000}"
+WEB="http://127.0.0.1:${TERRALERT_WEB_PORT:-5173}"
 
-echo
-echo "Core table counts:"
-docker compose exec -T db psql -U terralert -d terralert -c \
-"SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('communes','rivers','flood_commune_indicators','weather_daily','weather_forecasts','fire_detections','hazard_assessments','hazard_alerts') ORDER BY table_name;" \
-|| failed=1
+docker compose exec -T db pg_isready -U terralert -d terralert
 
-if [[ "$failed" -ne 0 ]]; then
-  echo "One or more service checks failed. Review .terralert-runtime/*.log and docker compose logs db."
-  exit 1
-fi
-echo "Connectivity checks passed. This does not validate scientific accuracy or data freshness."
+for url in "$API/api/health" "$API/api/db-health" "$WEB/" "$WEB/api/health" "$WEB/simulation/index.html"; do
+    curl -fsS --max-time 20 "$url" >/dev/null
+    echo "[PASS] $url"
+done
+
+for entry in communes:11 rivers:321 flood_commune_indicators_raw:11 flood_commune_indicators:11; do
+    table="${entry%:*}"
+    expected="${entry#*:}"
+    actual="$(docker compose exec -T db psql -U terralert -d terralert -v ON_ERROR_STOP=1 -Atc "SELECT COUNT(*) FROM public.$table;" </dev/null)"
+    test "$actual" = "$expected"
+    echo "[PASS] $table: $actual/$expected"
+done
+
+TERRALERT_API_URL="$WEB" backend/.venv/bin/python backend/tests/api_smoke.py
+
+echo "ALL APPLICATION HEALTH CHECKS PASSED"
+echo "Scientific accuracy and freshness require separate validation."

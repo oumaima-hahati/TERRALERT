@@ -36,8 +36,8 @@ if [[ ! -f .env ]]; then
   DB_PASSWORD="$(openssl rand -hex 24)"
   cat > .env <<EOF
 POSTGRES_PASSWORD=${DB_PASSWORD}
-DATABASE_URL=postgresql://terralert:${DB_PASSWORD}@127.0.0.1:5433/terralert
-TERRALERT_ARCHIVE_DATABASE_URL=postgresql://terralert:${DB_PASSWORD}@127.0.0.1:5433/terralert
+DATABASE_URL=postgresql://terralert:${DB_PASSWORD}@127.0.0.1:${TERRALERT_DB_PORT:-5433}/terralert
+TERRALERT_ARCHIVE_DATABASE_URL=postgresql://terralert:${DB_PASSWORD}@127.0.0.1:${TERRALERT_DB_PORT:-5433}/terralert
 TERRALERT_MLFLOW_TRACKING_URI=sqlite:///logs/science/worker_mlflow.db
 TERRALERT_ENABLE_EXPERIMENTAL_FLOOD=0
 TERRALERT_SYNC_DAILY_POSTGIS=0
@@ -80,7 +80,7 @@ echo "Checking backend import..."
 PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" backend/.venv/bin/python -c 'from backend.app.main import app; print("FastAPI import OK:", app.title)' \
   || fail "Backend import failed. Review the missing dependency/error above before proceeding."
 
-TABLE_COUNT="$(docker compose exec -T db psql -U terralert -d terralert -Atc "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('communes','rivers','flood_commune_indicators');" | tr -d '[:space:]')"
+TABLE_COUNT="$(docker compose exec -T db psql -U terralert -d terralert -Atc "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('communes','rivers','flood_commune_indicators_raw','flood_commune_indicators');" | tr -d '[:space:]')"
 
 if [[ "$TABLE_COUNT" == "0" ]]; then
   echo
@@ -89,12 +89,15 @@ if [[ "$TABLE_COUNT" == "0" ]]; then
   if [[ "$answer" =~ ^[Yy]$ ]]; then
     DB_PASSWORD="$(sed -n 's/^POSTGRES_PASSWORD=//p' .env | head -n1)"
     [[ -n "$DB_PASSWORD" ]] || fail "POSTGRES_PASSWORD is missing from root .env."
-    printf '%s\n' "$DB_PASSWORD" | bash database/postgis/init_database.sh
+    PGPASSWORD="$DB_PASSWORD" bash database/postgis/init_database.sh
   else
     echo "Skipped GIS initialization. API spatial endpoints will remain unavailable until initialized."
   fi
 else
-  echo "Found $TABLE_COUNT core database tables; refusing to rerun the GIS initializer."
+  if [[ "$TABLE_COUNT" != "4" ]]; then
+    fail "Partial GIS schema detected. Inspect the database before continuing."
+  fi
+  echo "All four core GIS tables exist; preserving existing data."
 fi
 
 echo
