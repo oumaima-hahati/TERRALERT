@@ -15,7 +15,7 @@ services:
       - pgdata:/var/lib/postgresql/data
 
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U terralert -d terralert"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U terralert -d terralert"]
       interval: 5s
       timeout: 5s
       retries: 10
