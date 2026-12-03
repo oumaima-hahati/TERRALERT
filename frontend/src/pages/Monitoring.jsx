@@ -444,13 +444,23 @@ export function Alerts({ inspect }) {
   const candidates = useFeed(endpoints.alertCandidates, { read: readRecords, pollMs: refresh });
   const region = useRegional();
   const regionalRows = region.data?.data ?? [];
-  const updateText = { completed: 'Completed', failed: 'Failed', stale: 'Delayed update', unavailable: 'Unavailable' };
   const dataStages = [
+    ['daily_observation_collection', 'Daily observation collection'],
+    ['continuous_model_monitor', 'Continuous model monitoring'],
     ['daily_archive_and_anomalies', 'Historical weather and anomalies'],
     ['weather_rainfall_thermal_fwi', 'Weather, rainfall and hazard outlooks'],
     ['satellite_detections', 'Satellite detections'],
+    ['postgis_archive', 'PostGIS archive ingestion'],
   ];
-  const stageLabels = { verified: 'Verified', published: 'Published', failed: 'Update failed', credentials_required: 'Credentials required' };
+  const stageLabels = { verified: 'Verified', published: 'Published', failed: 'Failed', credentials_required: 'Credentials required' };
+  const freshnessLabel = status => ({ completed: 'Fresh', fresh: 'Fresh', verified: 'Fresh', published: 'Fresh', stale: 'Delayed update', expired: 'Stale', unavailable: 'Unavailable', missing: 'Missing', failed: 'Processing failed', credentials_required: 'Credentials required' }[status] ?? 'Not reported');
+  const candidateRows = candidates.data?.data ?? [];
+  const candidateSummary = candidates.data?.summary ?? {};
+  const bands = ['Low', 'Moderate', 'High', 'Very High', 'Extreme'];
+  const bandCounts = candidateSummary.counts_by_level ?? Object.fromEntries(bands.map(level => [level, candidateRows.filter(row => row.danger_level === level).length]));
+  const maxFwi = candidateSummary.max_fwi ?? (candidateRows.length ? Math.max(...candidateRows.map(row => Number(row.fwi)).filter(Number.isFinite)) : null);
+  const stageData = update.data?.science ?? {};
+  const lastUpdate = update.data?.finished_at ?? null;
   return <div className="alerts-view">
     <m.section variants={rise} className="panel alert-banner">
       <div className="monitor-section-heading">
@@ -478,23 +488,35 @@ export function Alerts({ inspect }) {
       <m.section variants={rise} className="monitor-card panel">
         <div className="monitor-section-heading"><h2>Fire-weather candidates</h2><span className="data-badge provisional">Research only</span></div>
         <p className="panel-note">The published rule selects forecast FWI in the High, Very High or Extreme bands. These candidates describe conditions at local noon.</p>
-        {candidates.data?.status === 'current' ? candidates.data.data.length ? <div className="monitor-table"><table>
+        <div className="alert-metrics">
+          <div><span>Maximum forecast FWI</span><strong>{maxFwi === null || !Number.isFinite(Number(maxFwi)) ? 'Unavailable' : format(Number(maxFwi), 1)}</strong></div>
+          <div><span>Communes monitored</span><strong>{regionalRows.length || 'Unavailable'}</strong></div>
+          <div><span>High-or-higher candidates</span><strong>{candidates.data?.status === 'current' ? candidateSummary.candidate_count ?? candidateRows.length : 'Unavailable'}</strong></div>
+        </div>
+        <p className="panel-note">Danger bands in the published candidate set (High, Very High and Extreme are the screening bands).</p>
+        <div className="alert-band-counts">{bands.map(level => <div key={level}><span>{level}</span><strong>{bandCounts[level] ?? '—'}</strong></div>)}</div>
+        {candidates.data?.status === 'current' ? candidateRows.length ? <div className="monitor-table"><table>
           <thead><tr><th>Commune</th><th>Forecast date</th><th>Danger band</th><th>FWI</th></tr></thead>
-          <tbody>{candidates.data.data.map(row => <tr key={row.commune + row.forecast_date}>
+          <tbody>{candidateRows.map(row => <tr key={row.commune + row.forecast_date}>
             <th scope="row">{row.commune}</th><td>{dayLabel(row.forecast_date)}</td><td>{row.danger_level}</td><td>{format(row.fwi)}</td>
-          </tr>)}</tbody></table></div> : <p className="quiet-state">The current run produced no High-or-higher candidates.</p> :
-          <p className="quiet-state">{candidates.status === 'loading' ? 'Loading candidate publication…' : 'No current candidate publication is available.'}</p>}
+          </tr>)}</tbody></table></div> : <p className="quiet-state">No High-or-higher candidates in this current publication. This is a research screening result, not an official warning.</p> :
+          <p className="quiet-state">{candidates.status === 'loading' ? 'Loading candidate publication…' : `Candidate publication: ${freshnessLabel(candidates.data?.status ?? 'unavailable')}. Metrics are not inferred from old forecast files.`}</p>}
       </m.section>
       <m.section variants={rise} className="monitor-card panel">
         <h2>Forecast updates</h2>
-        <FeedStatus label="forecast update status" result={update} />
-        {update.data && <p className="panel-note">{updateText[update.data.status] ?? 'Unavailable'}
-          {update.data.finished_at && <> · <time dateTime={update.data.finished_at}>{localTime(update.data.finished_at)}</time></>}
-        </p>}
-        {update.data?.science && <dl className="stage-list">
-          {dataStages.filter(([key]) => update.data.science[key]).map(([key, label]) =>
-            <div key={key}><dt>{label}</dt><dd>{stageLabels[update.data.science[key].status]}</dd></div>)}
-        </dl>}
+        <div className="alert-update-summary">
+          <span className={`data-badge ${update.data?.status === 'completed' ? 'operational' : 'provisional'}`}>{freshnessLabel(update.data?.status ?? update.status)}</span>
+          <span>{lastUpdate ? <>Last execution · <time dateTime={lastUpdate}>{localTime(lastUpdate)}</time></> : 'Last execution timestamp unavailable'}</span>
+        </div>
+        <dl className="stage-list alert-stage-list">
+          {dataStages.map(([key, label]) => {
+            const item = stageData[key];
+            const status = item?.status ?? 'missing';
+            const stamp = item?.finished_at_utc ?? item?.completed_at_utc ?? item?.updated_at ?? null;
+            return <div key={key}><dt>{label}</dt><dd><strong>{freshnessLabel(status)}</strong><span>{stamp ? localTime(stamp) : item ? 'Timestamp not reported' : 'No stage report'}</span></dd></div>;
+          })}
+        </dl>
+        <p className="panel-note">Missing means the latest report did not include that stage; it does not mean the stage failed.</p>
         <a className="inline-link" href="#/analytics?workspace=operations">Open scientific operations</a>
       </m.section>
     </div>
