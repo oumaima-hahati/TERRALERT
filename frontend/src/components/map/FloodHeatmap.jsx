@@ -13,7 +13,7 @@ export const FLOOD_LAYERS = {
   hazard: {
     id: 'flood-weighted',
     field: 'experimental_hazard_index',
-    label: 'Experimental weighted flood index',
+    label: 'Hybrid flood hazard index',
     colors: hazardColors,
   },
   susceptibility: {

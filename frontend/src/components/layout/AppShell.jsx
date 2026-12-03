@@ -6,6 +6,7 @@ import { studyArea } from '../../data/studyArea';
 import { useStudyAreaData } from '../../hooks/useStudyAreaData';
 import { Overview } from '../../pages/Overview';
 import { Analytics } from '../../pages/Analytics';
+import { Simulation } from '../../pages/Simulation';
 import { useMapState } from '../../context/MapState';
 import { mapLayers } from '../../data/mapLayers';
 import { IconButton } from '../common/IconButton';
@@ -20,6 +21,7 @@ const pages = [
   { id: 'explore-map', label: 'Explore Map' },
   { id: 'analytics', label: 'Analytics' },
   { id: 'forecasts', label: 'Forecasts' },
+  { id: 'simulation', label: '3D Simulation' },
   { id: 'alerts', label: 'Alerts' },
 ];
 
@@ -60,10 +62,14 @@ export function AppShell() {
   const page = useSyncExternalStore(subscribeToRoute, readRoute);
   const isOverview = page.id === 'overview';
   const isExplore = page.id === 'explore-map';
+  const isSimulation = page.id === 'simulation';
   const [theme, setTheme] = useState(initialTheme);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const data = useStudyAreaData();
   const { state, setState } = useMapState();
+  useEffect(() => {
+    if (['light','dark'].includes(state.geoAiTheme?.value)) setTheme(state.geoAiTheme.value);
+  }, [state.geoAiTheme]);
   const selected = data.entries.find(entry => entry.code === state.selectedCommuneCode);
   const official = useApiQuery(endpoints.monitoringCommunes, { read: readRecords });
   const locations = official.data?.data ?? data.entries;
@@ -125,11 +131,12 @@ export function AppShell() {
           </div>
         </div>
       </header>
-      <main className={isOverview ? 'overview-layout' : isExplore ? 'explore-layout' : 'monitor-layout'}
+      <main className={isOverview ? 'overview-layout' : isExplore ? 'explore-layout' : isSimulation ? 'simulation-layout' : 'monitor-layout'}
         id="main-content" tabIndex={-1}>
         {isOverview && <Overview entries={locations} code={state.selectedCommuneCode} name={location?.name}
           onChange={selectLocation} inspect={inspect} />}
-        {!isOverview && !isExplore && (
+        {isSimulation && <Simulation />}
+        {!isOverview && !isExplore && !isSimulation && (
           <m.section key={page.id} variants={stage} initial={reduced ? false : "initial"} animate="enter" aria-labelledby="page-title">
             <m.header variants={rise} className="page-masthead">
               <p className="eyebrow">{studyArea.label}</p>
@@ -137,6 +144,7 @@ export function AppShell() {
               <p className="masthead-description">{{
                 analytics: 'Explore observed weather, historical hazards, and the evidence behind the models.',
                 forecasts: 'Look ahead across the monitored communes and inspect the conditions behind research forecasts.',
+                simulation: 'Explore flood mechanisms through an interactive 3D environment in Dar Chaoui.',
                 alerts: 'Review forecast signals and see how they differ from issued emergency alerts.',
               }[page.id]}</p>
             </m.header>
@@ -154,7 +162,7 @@ export function AppShell() {
             onClose={closeAssistant} />}
         </AnimatePresence>
       </div>}
-      {!isExplore && <footer className="app-footer">
+      {!isExplore && !isSimulation && <footer className="app-footer">
         <span>{studyArea.label}</span>
         <span>For emergency warnings, follow official channels.</span>
       </footer>}

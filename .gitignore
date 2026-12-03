@@ -74,3 +74,6 @@ Thumbs.db
 /outputs/flood_delivery/runs/
 /outputs/flood_delivery/local_static_before_mfd_*.csv
 /outputs/hybrid_maps/
+
+# Generated 3D frontend bundle
+/frontend/public/simulation/
