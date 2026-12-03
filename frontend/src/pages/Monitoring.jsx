@@ -493,13 +493,40 @@ export function Alerts({ inspect }) {
   const candidates = useFeed(endpoints.alertCandidates, { read: readRecords, pollMs: refresh });
   const region = useRegional();
   const regionalRows = region.data?.data ?? [];
-  const updateText = { completed: 'Completed', failed: 'Failed', stale: 'Delayed update', unavailable: 'Unavailable' };
+  const science = useFeed(endpoints.scienceRuns, { read: readRecords, pollMs: publicationRefresh });
   const dataStages = [
+    ['daily_observation_collection', 'Daily observation collection'],
+    ['continuous_model_monitor', 'Continuous model monitoring'],
     ['daily_archive_and_anomalies', 'Historical weather and anomalies'],
     ['weather_rainfall_thermal_fwi', 'Weather, rainfall and hazard outlooks'],
+    ['experimental_flood_forecast', 'Experimental flood outlook'],
     ['satellite_detections', 'Satellite detections'],
+    ['postgis_daily_extension', 'PostGIS daily archive'],
+    ['postgis_operational_forecasts', 'PostGIS forecast ingestion'],
+    ['postgis_satellite_detections', 'PostGIS satellite ingestion'],
   ];
-  const stageLabels = { verified: 'Verified', published: 'Published', failed: 'Update failed', credentials_required: 'Credentials required' };
+  const freshnessLabel = status => ({ completed: 'Fresh', fresh: 'Fresh', stale: 'Delayed update', expired: 'Stale', unavailable: 'Unavailable', error: 'Unavailable', loading: 'Loading…', missing: 'Missing', failed: 'Processing failed', credentials_required: 'Credentials required' }[status] ?? 'Not reported');
+  const stageLabels = { verified: 'Verified', published: 'Published', failed: 'Failed', credentials_required: 'Credentials required', up_to_date: 'Up to date', no_persistent_drift: 'No persistent drift', missing: 'Not reported' };
+  const bands = ['Very Low', 'Low', 'Moderate', 'High', 'Very High', 'Extreme'];
+  const assessed = regionalRows.filter(row => row.wildfire?.data?.some(day => Number.isFinite(day.index) && bands.includes(day.level)));
+  const readings = assessed.flatMap(row => row.wildfire.data.filter(day => Number.isFinite(day.index) && bands.includes(day.level)));
+  const bandCounts = Object.fromEntries(bands.map(level => [level, readings.filter(day => day.level === level).length]));
+  const maxFwi = readings.length ? Math.max(...readings.map(day => day.index)) : null;
+  const fwiFreshness = !readings.length ? 'unavailable' : assessed.some(row => row.wildfire.freshness !== 'fresh') ? 'stale' : 'fresh';
+  const candidateRows = candidates.data?.status === 'current' ? candidates.data.data : [];
+  const stageData = {};
+  const recordStage = (key, item) => {
+    if (!item) return;
+    const timestamp = item.attempts?.at(-1)?.finished_at ?? item.finished_at_utc ?? item.finished_at ?? null;
+    const previous = stageData[key];
+    if (!previous || (timestamp && (!previous.timestamp || Date.parse(timestamp) > Date.parse(previous.timestamp)))) stageData[key] = { ...item, timestamp };
+  };
+  for (const [key, item] of Object.entries(update.data?.science ?? {})) recordStage(key, item);
+  const runs = science.data?.data ?? [];
+  for (const run of runs) for (const [key, item] of Object.entries(run.stages ?? {})) recordStage(key, item);
+  const lastSuccessful = runs.filter(run => run.status === 'SUCCESS' && run.finished_at_utc).sort((a,b) => Date.parse(b.finished_at_utc) - Date.parse(a.finished_at_utc))[0];
+  const lastUpdate = update.data?.finished_at ?? null;
+  const stageKeys = [...dataStages, ...Object.keys(stageData).filter(key => !dataStages.some(([known]) => known === key)).map(key => [key, key.replaceAll('_', ' ')])];
   return <div className="alerts-view">
     <m.section variants={rise} className="panel alert-banner">
       <div className="monitor-section-heading">
@@ -523,27 +550,53 @@ export function Alerts({ inspect }) {
       <HazardSummary summaries={hazardSummaries(regionalRows, candidates.data, floodSummary(flood, null, localTime(flood.time)))} detail onInvestigate={code => inspect(code, 'forecasts')} />
       <p className="hazard-color-note">Colors identify hazard types, not warning severity. Read each screening status; flood status refers to the selected forecast hour.</p>
     </m.section>
-    <div className="operations-grid">
+    <div className="operations-grid alert-operations-grid">
+      <div className="alert-left-column">
       <m.section variants={rise} className="monitor-card panel">
         <div className="monitor-section-heading"><h2>Fire-weather candidates</h2><span className="data-badge provisional">Research only</span></div>
         <p className="panel-note">The published rule selects forecast FWI in the High, Very High or Extreme bands. These candidates describe conditions at local noon.</p>
-        {candidates.data?.status === 'current' ? candidates.data.data.length ? <div className="monitor-table"><table>
+        <div className="alert-metrics">
+          <div><span>Maximum forecast FWI</span><strong>{maxFwi === null || !Number.isFinite(Number(maxFwi)) ? 'Unavailable' : format(Number(maxFwi), 1)}</strong></div>
+          <div><span>Communes assessed</span><strong>{regionalRows.length ? assessed.length + ' / ' + regionalRows.length : 'Unavailable'}</strong></div>
+          <div><span>High-or-higher candidates</span><strong>{candidates.data?.status === 'current' ? candidateRows.length : 'Unavailable'}</strong></div>
+        </div>
+        <p className="panel-note">Danger-band distribution across available forecast commune-days. High or higher qualifies for research screening.</p>
+        <p className="panel-note">FWI outlook · {freshnessLabel(fwiFreshness)} · {readings.length || 'No'} available commune-day readings.</p>
+        <div className="alert-band-counts">{bands.map(level => <div key={level}><span>{level}</span><strong>{readings.length ? bandCounts[level] : '—'}</strong></div>)}</div>
+        {candidates.data?.status === 'current' ? candidateRows.length ? <div className="monitor-table"><table>
           <thead><tr><th>Commune</th><th>Forecast date</th><th>Danger band</th><th>FWI</th></tr></thead>
-          <tbody>{candidates.data.data.map(row => <tr key={row.commune + row.forecast_date}>
+          <tbody>{candidateRows.map(row => <tr key={row.commune + row.forecast_date}>
             <th scope="row">{row.commune}</th><td>{dayLabel(row.forecast_date)}</td><td>{row.danger_level}</td><td>{format(row.fwi)}</td>
-          </tr>)}</tbody></table></div> : <p className="quiet-state">The current run produced no High-or-higher candidates.</p> :
-          <p className="quiet-state">{candidates.status === 'loading' ? 'Loading candidate publication…' : 'No current candidate publication is available.'}</p>}
+          </tr>)}</tbody></table></div> : <p className="quiet-state">No High-or-higher candidates in this current publication. This is a research screening result, not an official warning.</p> :
+          <p className="quiet-state">{candidates.status === 'loading' ? 'Loading candidate publication…' : `Candidate publication: ${freshnessLabel(candidates.data?.status ?? 'unavailable')}. Metrics are not inferred from old forecast files.`}</p>}
       </m.section>
-      <m.section variants={rise} className="monitor-card panel">
-        <h2>Forecast updates</h2>
-        <FeedStatus label="forecast update status" result={update} />
-        {update.data && <p className="panel-note">{updateText[update.data.status] ?? 'Unavailable'}
-          {update.data.finished_at && <> · <time dateTime={update.data.finished_at}>{localTime(update.data.finished_at)}</time></>}
-        </p>}
-        {update.data?.science && <dl className="stage-list">
-          {dataStages.filter(([key]) => update.data.science[key]).map(([key, label]) =>
-            <div key={key}><dt>{label}</dt><dd>{stageLabels[update.data.science[key].status]}</dd></div>)}
-        </dl>}
+      <m.section variants={rise} className="monitor-card panel alert-freshness-card">
+        <h2>Data freshness</h2>
+        <p className="panel-note">Publication and processing status, not hazard severity.</p>
+        <dl className="alert-freshness-list">
+          <div><dt>Fire-weather outlook</dt><dd>{freshnessLabel(fwiFreshness)}</dd></div>
+          <div><dt>Candidate publication</dt><dd>{candidates.data?.status === 'current' ? 'Current' : freshnessLabel(candidates.data?.status ?? candidates.status)}</dd></div>
+          <div><dt>Forecast pipeline</dt><dd>{freshnessLabel(update.data?.status ?? update.status)}</dd></div>
+          <div><dt>Scientific execution reports</dt><dd>{science.status === 'error' ? 'Unavailable' : runs.length ? (runs[0].status === 'SUCCESS' ? 'Latest run succeeded' : ['FAILED','FAILURE'].includes(runs[0].status) ? 'Processing failed' : runs[0].status) : 'No reports available'}</dd></div>
+        </dl>
+      </m.section>
+      </div>
+      <m.section variants={rise} className="monitor-card panel alert-updates-card" aria-labelledby="alert-updates-title">
+        <h2 id="alert-updates-title">Forecast updates</h2>
+        <div className="alert-update-summary">
+          <span className={`data-badge ${update.data?.status === 'completed' ? 'operational' : 'provisional'}`}>{freshnessLabel(update.data?.status ?? update.status)}</span>
+          <span>{lastUpdate ? <>Last execution · <time dateTime={lastUpdate}>{localTime(lastUpdate)}</time></> : 'Last execution timestamp unavailable'}</span>
+        </div>
+        <p className="panel-note">Last successful scientific execution: {lastSuccessful ? localTime(lastSuccessful.finished_at_utc) : 'Unavailable in recent history'}</p>
+        <dl className="stage-list alert-stage-list" tabIndex={0} aria-label="Pipeline stages; scroll for additional stages">
+          {stageKeys.map(([key, label]) => {
+            const item = stageData[key];
+            const status = item?.status ?? 'missing';
+            const stamp = item?.timestamp;
+            return <div key={key}><dt>{label}</dt><dd><strong>{stageLabels[status] ?? status.replaceAll('_', ' ')}</strong><span>{stamp ? localTime(stamp) : item ? 'Timestamp not reported' : 'No stage report'}</span></dd></div>;
+          })}
+        </dl>
+        <p className="panel-note">Each stage shows its latest reported attempt across available execution history. Not reported does not mean failed.</p>
         <a className="inline-link" href="#/analytics?workspace=operations">Open scientific operations</a>
       </m.section>
     </div>

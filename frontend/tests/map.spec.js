@@ -336,10 +336,14 @@ test('renders the published raster and vector overlays with map controls and att
   await expect(page.getByRole('link', { name: 'NASA FIRMS' }).first()).toBeAttached();
 });
 
-test('uses the five monitoring views and keeps GeoAI on the current page', async ({ page }) => {
+test('uses the six monitoring views and keeps GeoAI on the current page', async ({ page }) => {
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: 'Tangier dashboard navigation' });
-  await expect(nav.getByRole('link')).toHaveCount(5);
+  await expect(nav.getByRole('link')).toHaveCount(6);
+  for (const name of ['Overview', 'Explore Map', 'Analytics',
+    'Forecasts', '3D Simulation', 'Alerts']) {
+    await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
+  }
   await expect(nav.getByRole('link', { name: 'Methodology' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Local weather forecast' }).getByText('17.8 °C')).toBeVisible();
   await expect(page.getByText('PostGIS')).toHaveCount(0);
@@ -374,7 +378,9 @@ test('uses the five monitoring views and keeps GeoAI on the current page', async
 
   await nav.getByRole('link', { name: 'Alerts' }).click();
   await expect(page.getByText('No active alerts were reported.')).toBeVisible();
-  await expect(page.getByText(/Delayed update/)).toBeVisible();
+  await expect(page.locator('.alert-update-summary').getByText('Delayed update', { exact: true })).toBeVisible();
+  await expect(page.locator('.alert-stage-list')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Data freshness' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
 });
 
@@ -458,6 +464,11 @@ test('applies the full GeoAI batch and blocks partially invalid actions', async 
   await panel.getByRole('textbox', { name: 'Ask GeoAI' }).fill('Apply the verified batch');
   await panel.getByRole('button', { name: 'Send question' }).click();
   await expect(page).toHaveURL(/#\/explore-map$/);
+  await expect(page.getByRole('combobox', {
+    name: 'Find a commune in Tangier'
+  })).toHaveValue('Gueznaia');
+  await expect(panel.getByText('View updated', { exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: 'Close GeoAI' }).click();
   await expect(page.getByRole('complementary', { name: 'Gueznaia' })).toBeVisible();
   await expect(page.getByAltText('Elevation raster')).toBeAttached();
   await expect(page.locator('.map-river-pane path')).toHaveCount(1);
