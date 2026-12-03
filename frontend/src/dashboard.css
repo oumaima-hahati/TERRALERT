@@ -727,3 +727,17 @@ main:is(.overview-layout,.monitor-layout) .science-update strong {color:var(--ta
         flex: 1 1 140px;
     }
 }
+
+/* Alert operations: compact metrics and explicit per-stage freshness. */
+.alert-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:18px 0 14px; }
+.alert-metrics > div { min-width:0; display:grid; gap:5px; padding:12px; border:1px solid var(--color-line); border-radius:13px; background:var(--color-subtle); }
+.alert-metrics span, .alert-band-counts span, .alert-update-summary { color:var(--color-muted); font-size:12px; }
+.alert-metrics strong { font:600 clamp(20px,2.5vw,29px)/1.1 var(--font-display); overflow-wrap:anywhere; }
+.alert-band-counts { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:7px; margin:10px 0 14px; }
+.alert-band-counts > div { display:flex; justify-content:space-between; gap:5px; border-bottom:2px solid var(--color-line); padding:8px 3px; }
+.alert-band-counts strong { font-variant-numeric:tabular-nums; }
+.alert-update-summary { display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin:12px 0; }
+.alert-stage-list { max-height:330px; overflow:auto; padding-right:6px; }
+.alert-stage-list dd { min-width:105px; }
+.alert-stage-list dd strong { font-size:12px; }
+@media (max-width:740px) { .alert-metrics { grid-template-columns:1fr 1fr; } .alert-band-counts { grid-template-columns:1fr 1fr; } }
