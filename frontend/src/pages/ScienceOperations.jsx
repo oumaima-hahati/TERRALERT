@@ -26,8 +26,9 @@ export function ScienceOperations({ result }) {
   const [selected, setSelected] = useState(null);
   const data = result.data;
   if (!data) return <section className="panel operation-empty" aria-label="Scientific operations">
-    <h2>Scientific operations</h2><p className="quiet-state" role="status">{result.status === 'loading' ? 'Loading published worker reports…' :
-      'Execution reports are unavailable. Check that the API can read the worker logs and approved model release.'}</p>
+    <h2>Scientific operations</h2>{result.status === 'loading' ? <div className="chart-skeleton" role="status" aria-label="Loading published worker reports" /> :
+      <div className="quiet-state" role="status"><p>Execution reports are unavailable. Check that the API can read the worker logs and approved model release.</p>
+        <button className="text-button" type="button" onClick={result.retry}>Retry reports</button></div>}
   </section>;
   const runs = data.runs;
   const run = runs.find(item => item.run_id === selected) ?? runs[0];
@@ -75,7 +76,8 @@ export function ScienceOperations({ result }) {
         {run.mlflow?.run_id && <p className="panel-note">Tracking run <code>{run.mlflow.run_id}</code></p>}
       </m.section>}
     </div>
-    <m.section variants={rise} className="panel" aria-labelledby="continuous-monitor-title">
+    <details className="analytics-disclosure analytics-expert"><summary>Continuous model monitoring</summary>
+    <section className="analytics-expert-body" aria-labelledby="continuous-monitor-title">
       <div className="monitor-section-heading"><div><p className="eyebrow">Research lifecycle</p><h2 id="continuous-monitor-title">Continuous model monitoring</h2></div>
         <span className="data-badge">No automatic promotion</span></div>
       {!monitor ? <p className="quiet-state">No continuous monitoring report for this execution. Enable the optional worker stage and run it.</p> : <>
@@ -86,10 +88,11 @@ export function ScienceOperations({ result }) {
         {monitor.windows?.length > 0 && <div className="monitor-table"><table><thead><tr><th>Observation window</th><th>Reference flagged share</th><th>Current flagged share</th><th>Score KS</th><th>Screening</th></tr></thead>
           <tbody>{monitor.windows.map(window => <tr key={window.start}><th scope="row">{window.start} – {window.end}</th><td>{format(window.reference.flagged_share * 100, 2)}%</td><td>{format(window.current.flagged_share * 100, 2)}%</td><td>{format(window.score_ks, 3)}</td><td>{window.drift_detected ? 'Shift detected' : 'No trigger'}</td></tr>)}</tbody></table></div>}
         {monitor.candidate?.reasons?.length > 0 && <ul>{monitor.candidate.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
-        <p className="panel-note">Drift is a statistical screening signal, not measured accuracy. Independent performance validation remains unavailable. The approved model is unchanged.</p>
+        <p className="panel-note">Drift measures whether the distribution has shifted. Score KS compares the reference and current score distributions. Independent performance validation remains unavailable.</p>
       </>}
-    </m.section>
-    <m.section variants={rise} className="panel" aria-labelledby="training-title">
+    </section></details>
+    <details className="analytics-disclosure analytics-expert"><summary>Model validation and MLflow evaluation</summary>
+    <section className="analytics-expert-body" aria-labelledby="training-title">
       <div className="monitor-section-heading"><div><p className="eyebrow">Sanitized MLflow experiment</p><h2 id="training-title">Historical model evaluation</h2></div>
         {data.model && <span className="data-badge">Cutoff {format(data.model.anomaly_threshold, 6)}</span>}</div>
       <p className="panel-note">Training, validation and test rows count unique model feature records. Flagged shares describe the Isolation Forest score distribution.</p>
@@ -100,6 +103,6 @@ export function ScienceOperations({ result }) {
       </table></div> : <p className="quiet-state">The sanitized evaluation export could not be verified for this model release.</p>}
       {predictions && <p className="prediction-coverage"><strong>{format(predictions.predictions, 0)} commune-day predictions</strong>
         <span>{predictions.start} to {predictions.end} · {format(predictions.flagged, 0)} flagged. These published results include the expansion from model features to individual communes.</span></p>}
-    </m.section>
+    </section></details>
   </m.div>;
 }

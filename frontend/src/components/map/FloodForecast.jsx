@@ -20,7 +20,7 @@ export function useFloodForecast(enabled = true, level = 'commune') {
   const time = selectTime(meta, wanted);
   const map = useApiQuery(base + '/map', {
     enabled: enabled && Boolean(time && meta?.run_id) && meta?.freshness !== 'expired',
-    query: { level, valid_at: time, run_id: meta?.run_id }, revision, pollMs: 60_000,
+    query: { level, valid_at: time, run_id: meta?.run_id }, revision, pollMs: 60_000, cacheMs: 45_000,
   });
   const data = enabled ? verifiedMap(map.data, meta, level, time) : null;
   return { level, time, setWanted, meta, latest, map, data,

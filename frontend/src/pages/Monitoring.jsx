@@ -1,9 +1,11 @@
 // TERRALERT thermal timeline
 import { m, useReducedMotion } from 'motion/react';
 import { MotionReading, rise, stage } from '../components/motion/transitions';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMapState } from '../context/MapState';
-import { FloodForecastPanel, useFloodForecast } from '../components/map/FloodForecast';
+import { useFloodForecast } from '../components/map/FloodForecast';
+import { ForecastWorkspace, ThermalRangeBars } from './ForecastWorkspace';
+import { forecastHours, selectedFlood } from './forecast-status.mjs';
 import { floodSummary } from '../components/map/flood-display.mjs';
 import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Snowflake, Sun, Thermometer, Wind } from 'lucide-react';
 import { LayerStatus } from '../components/common/LayerStatus';
@@ -132,8 +134,9 @@ function ResearchForecasts({ code, name, compareCode, compareName, openAssistant
         </div></div>
       {thermal ? <>
         <WeatherUpdated data={thermal} />
-        <p className="panel-note">{name} · Daily maximum above the historical monthly P90 signals heat. Daily minimum below P10 signals cold.
+        <p className="panel-note">{name} · A seasonal anomaly means the forecast is unusually warm or cold for this commune and month. Heat screening compares the daily high with the historical 90th percentile (P90). Cold screening compares the daily low with the historical 10th percentile (P10).
           {thermal.consecutive_days_required && ' The duration rule requires ' + thermal.consecutive_days_required + ' consecutive days.'}</p>
+        <ThermalRangeBars days={thermal.data} />
         {thermal.events.length ? <ul className="monitor-list">{thermal.events.map(row => (
           <li key={row.hazard + row.start_date_utc}>
             <strong>{row.hazard === 'heatwave' ? 'Potential heatwave' : 'Potential cold wave'}</strong>
@@ -154,9 +157,9 @@ function ResearchForecasts({ code, name, compareCode, compareName, openAssistant
           <tbody>{thermal.data.map(row => <tr key={row.forecast_date_utc}>
             <th scope="row">{row.forecast_date_utc}</th>
             <td>{formatValue(row.tmax_daily_forecast_c, 1, '°C')} / {formatValue(row.heat_threshold_p90_c, 1, '°C')}</td>
-            <td>{row.above_heat_threshold ? 'Exceeded' : 'Within threshold'}</td>
+            <td>{row.above_heat_threshold == null ? 'Unavailable' : row.above_heat_threshold ? 'Exceeded' : 'Within threshold'}</td>
             <td>{formatValue(row.tmin_daily_forecast_c, 1, '°C')} / {formatValue(row.cold_threshold_p10_c, 1, '°C')}</td>
-            <td>{row.below_cold_threshold ? 'Crossed' : 'Within threshold'}</td>
+            <td>{row.below_cold_threshold == null ? 'Unavailable' : row.below_cold_threshold ? 'Crossed' : 'Within threshold'}</td>
           </tr>)}</tbody>
         </table></div>
       </> : terminal ? <p className="muted">No current heatwave or cold-wave forecast.</p> : <FeedStatus label="heatwave and cold-wave forecasts" result={result} />}
@@ -332,15 +335,53 @@ function HourlyOutlook({ data, comparison, name, otherName }) {
   </m.section>;
 }
 
-export function Forecasts({ entries, code, onChange, selectedCode, openAssistant }) {
+const emptyRegion = [];
+
+function regionalForecastLabels(summaries) {
+  const { flood, wildfire, heatwave, coldwave } = summaries;
+  const seasonal = (item, event, above, normal) => ({
+    ...item, label: item.state === 'unavailable' ? 'No data' :
+      item.events?.length ? event : item.crossings?.length ? above : normal,
+  });
+  return {
+    flood: { ...flood, label: ({
+      'No rainfall trigger': 'No rain trigger',
+      'Light rainfall': 'Light rain',
+      'Increased monitoring': 'Watch rainfall',
+      'Heavy rain · below model threshold': 'Heavy rain · below flood cutoff',
+      'Elevated experimental hazard': 'High screening level',
+      'Extreme experimental hazard': 'Extreme screening level',
+    })[flood.label] ?? flood.label },
+    wildfire: { ...wildfire, label: wildfire.peak ? 'Peak: ' + wildfire.peak.level : 'No data' },
+    heatwave: seasonal(heatwave, 'Possible heatwave', 'Unusually hot', 'Not unusually hot'),
+    coldwave: seasonal(coldwave, 'Possible cold wave', 'Unusually cold', 'Not unusually cold'),
+  };
+}
+
+export function Forecasts({ entries, mapEntries, boundaryFeed, code, onChange, selectedCode, openAssistant }) {
   const flood = useFloodForecast();
   const [compare, setCompare] = useState('');
   const [scope, setScope] = useState(() => selectedCode ? 'commune' : 'regional');
   const regional = useRegional();
-  const regionRows = regional.data?.data ?? [];
-  const isRegional = scope === 'regional' && regional.status !== 'error';
-  const weather = useLiveWeather(isRegional ? '' : code);
-  const compared = useLiveWeather(compare === code ? '' : compare);
+  const regionRows = regional.data?.data ?? emptyRegion;
+  const [activeTime, setActiveTime] = useState('');
+  const forecastEntries = useMemo(() => {
+    const geometry = new Map(mapEntries.map(entry => [entry.code, entry]));
+    return entries.map(entry => ({ ...geometry.get(entry.code), ...entry }));
+  }, [entries, mapEntries]);
+  const communeTab = useRef(null);
+  const times = useMemo(() => forecastHours(flood.meta?.future_timestamps, regionRows), [flood.meta?.future_timestamps, regionRows]);
+  const time = times.includes(activeTime) ? activeTime : times[0];
+  const currentFlood = { ...flood, data: selectedFlood(flood, time) };
+  const [mapOpened, setMapOpened] = useState(false);
+  const isRegional = scope === 'regional';
+  const isMap = scope === 'map';
+  function inspectCommune(value) {
+    onChange(value);
+    setScope('commune');
+  }
+  const weather = useLiveWeather(scope === 'commune' ? code : '');
+  const compared = useLiveWeather(scope !== 'commune' || compare === code ? '' : compare);
   const data = weather.data;
   const first = data?.hourly[0];
   const name = entries.find(row => row.code === code)?.name;
@@ -352,33 +393,41 @@ export function Forecasts({ entries, code, onChange, selectedCode, openAssistant
     return { ...item, comparison: aligned ? other.rainfall_total_mm : null };
   });
 
-  return <m.div variants={stage} className="forecast-view">
-    <m.div variants={rise} className="monitor-tabs workspace-tabs" aria-label="Forecast extent">
+  return <m.div variants={stage} className="forecast-view forecast-investigation">
+    <m.div variants={rise} className="monitor-tabs workspace-tabs" role="group" aria-label="Forecast view">
       <button type="button" aria-pressed={isRegional} onClick={() => setScope('regional')}>Regional outlook</button>
-      <button type="button" aria-pressed={!isRegional} onClick={() => setScope('commune')}>Commune forecast</button>
+      <button type="button" aria-pressed={isMap} onClick={() => { setMapOpened(true); setScope('map'); }}>Forecast map</button>
+      <button ref={communeTab} type="button" aria-pressed={scope === 'commune'} onClick={() => setScope('commune')}>Commune forecast</button>
     </m.div>
+    {mapOpened && <div hidden={!isMap}><ForecastWorkspace entries={forecastEntries} boundaryFeed={boundaryFeed}
+      active={isMap} flood={flood} regional={regional} rows={regionRows} times={times} time={time}
+      onTimeChange={setActiveTime} onInspect={value => {
+        inspectCommune(value);
+        requestAnimationFrame(() => communeTab.current?.focus());
+      }} /></div>}
     {isRegional ? <>
       <m.section variants={rise} className="panel region-forecast">
         <div className="monitor-section-heading"><div><p className="eyebrow">Tangier weather</p><h2>Regional outlook</h2></div>
           <label className="monitor-control">Inspect a commune<select value="" onChange={event => {
-            onChange(event.target.value); setScope('commune');
+            inspectCommune(event.target.value);
           }}><option disabled value="">Choose a commune</option>
             {entries.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
         </div>
         {regional.status === 'loading' ? <div className="chart-skeleton" role="status" aria-label="Loading regional forecast" /> :
+          regional.status === 'error' ? <p role="status">The regional forecast could not be loaded. You can still choose a commune to check its local forecast.</p> :
           <RegionalWeather rows={regionRows} />}
       </m.section>
       <m.section variants={rise} className="regional-hazards" aria-label="Regional hazard outlook">
-        <HazardSummary summaries={hazardSummaries(regionRows, regional.data?.candidates, floodSummary(flood, null, localTime(flood.time)))} detail onInvestigate={value => {
-          onChange(value); setScope('commune');
-        }} />
+        {regional.status === 'loading' ? <p className="panel-note" role="status">Loading regional hazard outlook…</p> :
+          <HazardSummary summaries={regionalForecastLabels(hazardSummaries(regionRows, regional.data?.candidates,
+            floodSummary(currentFlood, null, localTime(time))))} detail onInvestigate={inspectCommune} />}
       </m.section>
       <RegionalForecastCharts rows={regionRows} openAssistant={openAssistant} />
       {regionRows.some(row => row.weather) && <section className="panel">
         <h2>Weather by commune</h2>
         <div className="monitor-table"><table><thead><tr><th>Commune</th><th>Current-hour temperature</th><th>Humidity</th><th>Wind</th><th>24 h rain</th><th>72 h rain</th></tr></thead>
           <tbody>{regionRows.map(row => <tr key={row.code}><th scope="row"><button type="button" className="text-link" onClick={() => {
-            onChange(row.code); setScope('commune');
+            inspectCommune(row.code);
           }}>{row.name}</button></th>
             <td>{formatValue(row.weather?.current.temperature_c, 1, '°C')}</td>
             <td>{formatValue(row.weather?.current.relative_humidity_pct, 0, '%')}</td>
@@ -386,7 +435,7 @@ export function Forecasts({ entries, code, onChange, selectedCode, openAssistant
             {[24, 72].map(hours => <td key={hours}>{formatValue(row.weather?.rainfall.find(item => item.horizon_hours === hours)?.rainfall_total_mm, 1, 'mm')}</td>)}
           </tr>)}</tbody></table></div>
       </section>}
-    </> : <>
+    </> : !isMap && <>
     <m.div variants={rise} className="monitor-controls chart-filters">
       <CommunePicker entries={entries} code={code} onChange={onChange} />
       <label className="monitor-control">Compare with
@@ -407,6 +456,7 @@ export function Forecasts({ entries, code, onChange, selectedCode, openAssistant
         <p><Droplets aria-hidden="true" />{formatValue(first.relative_humidity_pct, 0, '%')} humidity</p>
         <p><Wind aria-hidden="true" />{formatValue(first.wind_speed_kmh, 0, 'km/h')} wind
           {Number.isFinite(first.wind_direction_deg) && ' from ' + direction(first.wind_direction_deg)}</p>
+        <p className="muted">Valid <time dateTime={first.forecast_time_utc}>{localTime(first.forecast_time_utc)}</time> · Tangier time</p>
         <WeatherUpdated data={data} />
       </div>
       <DayStrip days={data.daily} />
@@ -433,7 +483,6 @@ export function Forecasts({ entries, code, onChange, selectedCode, openAssistant
     </m.section>
     <ResearchForecasts code={code} name={name} compareCode={compare === code ? '' : compare} compareName={otherName} openAssistant={openAssistant} />
     </>}
-    <FloodForecastPanel entries={entries} feed={flood} />
   </m.div>;
 }
 

@@ -149,7 +149,7 @@ export function AppShell() {
               }[page.id]}</p>
             </m.header>
             {page.id === 'analytics' && <Analytics {...locationProps} />}
-            {page.id === 'forecasts' && <Forecasts {...locationProps} />}
+            {page.id === 'forecasts' && <Forecasts {...locationProps} mapEntries={data.entries} boundaryFeed={data.datasets.communes} />}
             {page.id === 'alerts' && <Alerts {...locationProps} />}
           </m.section>
         )}
