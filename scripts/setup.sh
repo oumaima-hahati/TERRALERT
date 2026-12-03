@@ -68,7 +68,7 @@ docker compose up -d db
 echo "Waiting for PostGIS..."
 ready=0
 for _ in $(seq 1 30); do
-  if docker compose exec -T db pg_isready -U terralert -d terralert >/dev/null 2>&1; then
+  if docker compose exec -T db pg_isready -h 127.0.0.1 -U terralert -d terralert >/dev/null 2>&1; then
     ready=1
     break
   fi

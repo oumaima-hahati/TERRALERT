@@ -21,6 +21,21 @@ sql() {
         -U terralert -d "$DB_NAME" "$@"
 }
 
+# The image's temporary initialization server listens on a Unix socket only.
+# Wait for the final TCP server to prevent racing its PostGIS extension setup.
+ready=0
+for _ in $(seq 1 60); do
+    if docker compose exec -T db pg_isready -h 127.0.0.1 -U terralert -d "$DB_NAME" >/dev/null 2>&1; then
+        ready=1
+        break
+    fi
+    sleep 2
+done
+if [[ "$ready" != 1 ]]; then
+    echo "PostGIS TCP server did not become ready; inspect database logs." >&2
+    exit 1
+fi
+
 sql -c "CREATE EXTENSION IF NOT EXISTS postgis;"
 
 existing=$(sql -Atc "
