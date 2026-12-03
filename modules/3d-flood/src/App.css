@@ -1,0 +1,713 @@
+.app {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #142326;
+}
+
+.info-panel {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  z-index: 10;
+  padding: 22px;
+  width: 245px;
+  border-radius: 14px;
+  background: rgba(16, 28, 36, 0.9);
+  color: white;
+  font-family: system-ui, sans-serif;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+}
+
+.info-panel h1 {
+  margin: 0;
+  font-size: 24px;
+  letter-spacing: 1px;
+}
+
+.info-panel p {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #c9d5db;
+}
+
+.status {
+  padding: 10px;
+  border-radius: 6px;
+  background: #284638;
+  color: #a9edc4;
+  font-size: 12px;
+}
+
+.hint {
+  border-top: 1px solid #45525b;
+  padding-top: 12px;
+}
+
+.loading, .error {
+  position: absolute;
+  z-index: 20;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: #fff;
+  padding: 20px;
+  border-radius: 10px;
+  font-family: system-ui, sans-serif;
+}
+
+.rainfall-value {
+  font-size: 23px;
+  font-weight: 600;
+  margin: 8px 0 14px;
+  color: #b1e0f4;
+}
+
+.reset-button {
+  width: 100%;
+  margin-top: 14px;
+  padding: 10px;
+  background: #345b6c;
+  color: white;
+  border: none;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.reset-button:hover {
+  background: #43798e;
+}
+
+/* Step 28: flood simulation controls */
+.info-panel {
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.flood-controls {
+  margin: 16px 0;
+  border-top: 1px solid #45525b;
+  border-bottom: 1px solid #45525b;
+  padding: 12px 0;
+}
+
+.flood-controls h3 {
+  font-size: 15px;
+  margin: 0 0 14px;
+  color: #e2eef3;
+}
+
+.flood-controls label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #d7e2e7;
+  margin: 12px 0 5px;
+}
+
+.flood-controls input[type="range"] {
+  width: 100%;
+  accent-color: #4ca6d4;
+}
+
+.flood-readout {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #304653;
+  color: #d4e9f4;
+  font-size: 12px;
+  line-height: 1.9;
+}
+
+.flood-readout strong {
+  display: block;
+  margin-top: 5px;
+  color: #b2e4fb;
+}
+
+
+/* TERRALERT dashboard integration */
+.app {
+  background:
+    radial-gradient(ellipse at center,
+      #29413d 0%, #142326 65%, #101b20 100%);
+}
+
+.app canvas {
+  background: transparent;
+}
+
+.info-panel {
+  background: rgba(23, 38, 41, 0.96);
+  border: 1px solid #38504b;
+  scrollbar-width: thin;
+  scrollbar-color: #526c64 transparent;
+}
+
+.flood-controls input[type="range"] {
+  accent-color: #a4e4c5;
+}
+
+.reset-button {
+  background: #29483e;
+  border: 1px solid #42695a;
+}
+
+.reset-button:hover {
+  background: #365c4e;
+}
+
+/* TERRALERT light theme */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+[data-theme="light"] .app {
+  background: radial-gradient(
+    ellipse at center,
+    #f8faf7 0%,
+    #e0ebe4 65%,
+    #d4e2dc 100%
+  );
+}
+
+[data-theme="light"] .info-panel {
+  background: rgba(249, 252, 250, 0.97);
+  border-color: #b7cfc2;
+  color: #19362c;
+  scrollbar-color: #91afa1 transparent;
+}
+
+[data-theme="light"] .info-panel p,
+[data-theme="light"] .flood-controls label,
+[data-theme="light"] .flood-controls h3 {
+  color: #34564a;
+}
+
+[data-theme="light"] .status {
+  background: #dcece2;
+  color: #286047;
+}
+
+[data-theme="light"] .flood-controls,
+[data-theme="light"] .hint {
+  border-color: #c8d9d0;
+}
+
+[data-theme="light"] .flood-readout {
+  background: #e5efe9;
+  color: #294e40;
+}
+
+[data-theme="light"] .flood-readout strong {
+  color: #205a45;
+}
+
+[data-theme="light"] input[type="range"] {
+  accent-color: #377e61;
+}
+
+[data-theme="light"] .reset-button {
+  background: #d7eadf;
+  border-color: #b3d0bf;
+  color: #24543f;
+}
+
+[data-theme="light"] .reset-button:hover {
+  background: #c3dfd0;
+}
+
+[data-theme="light"] .population-panel {
+  background: rgba(255, 248, 248, 0.97) !important;
+  border-color: #d9aeb1 !important;
+  color: #48282b !important;
+}
+
+[data-theme="light"] .population-panel div {
+  color: #65363b !important;
+}
+
+[data-theme="light"] .population-panel strong {
+  color: #9e343c !important;
+}
+
+[data-theme="light"] .info-panel > p {
+  color: #456358 !important;
+}
+
+.hydraulic-panel summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 6px 0;
+}
+
+.hydraulic-note {
+  font-size: 11px !important;
+  line-height: 1.5 !important;
+}
+
+.hydraulic-panel .flood-readout {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Expanded simulation workspace */
+.info-panel {
+  top: 16px;
+  left: 16px;
+  bottom: 16px;
+  width: 300px;
+  max-height: none;
+  padding: 18px;
+  overflow-y: auto;
+}
+
+.population-panel {
+  top: 16px !important;
+  right: 16px !important;
+  width: 290px !important;
+  max-height: calc(100vh - 32px) !important;
+}
+
+.flood-controls label {
+  font-size: 13px;
+}
+
+.flood-controls input[type="range"] {
+  display: block;
+  margin: 8px 0 14px;
+}
+
+.flood-readout {
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+/* Expanded simulation workspace */
+.info-panel {
+  top: 16px;
+  left: 16px;
+  bottom: 16px;
+  width: 300px;
+  max-height: none;
+  padding: 18px;
+  overflow-y: auto;
+}
+
+.population-panel {
+  top: 16px !important;
+  right: 16px !important;
+  width: 290px !important;
+  max-height: calc(100vh - 32px) !important;
+}
+
+.flood-controls label {
+  font-size: 13px;
+}
+
+.flood-controls input[type="range"] {
+  display: block;
+  margin: 8px 0 14px;
+}
+
+.flood-readout {
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+/* Organized simulation workspace */
+
+.app {
+  --panel-bg: rgba(23, 38, 41, .96);
+  --panel-border: #38504b;
+  --panel-text: #e0eee7;
+  --panel-muted: #a3bbb0;
+  --panel-accent: #a4e4c5;
+  --metric-bg: rgba(130, 175, 155, .08);
+}
+
+[data-theme="light"] .app {
+  --panel-bg: rgba(249, 252, 250, .97);
+  --panel-border: #b7cfc2;
+  --panel-text: #19362c;
+  --panel-muted: #526c60;
+  --panel-accent: #286047;
+  --metric-bg: rgba(40, 96, 71, .07);
+}
+
+.app .info-panel,
+.app .workspace-panel {
+  box-sizing: border-box;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  color: var(--panel-text);
+  border-radius: 14px;
+  padding: 16px;
+  font: 13px/1.5 system-ui, sans-serif;
+  box-shadow: 0 8px 24px #00000015;
+  scrollbar-width: thin;
+}
+
+.app .info-panel {
+  top: 16px;
+  left: 16px;
+  bottom: auto;
+  width: 290px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.app .info-panel h1 {
+  font-size: 17px;
+  letter-spacing: 0;
+}
+
+.app .info-panel p,
+.panel-description {
+  font-size: 11px;
+  color: var(--panel-muted);
+  margin: 5px 0 12px;
+}
+
+.terrain-information {
+  margin: 10px 0;
+  font-size: 11px;
+}
+
+.workspace-panel summary,
+.terrain-information summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.simulation-left-secondary,
+.simulation-right {
+  display: contents;
+}
+
+.hydraulic-inputs {
+  position: absolute;
+  z-index: 12;
+  left: 16px;
+  top: calc(46vh + 30px);
+  bottom: 16px;
+  width: 290px;
+  overflow-y: auto;
+}
+
+.hydraulic-results {
+  position: absolute;
+  z-index: 12;
+  top: 16px;
+  right: 16px;
+  width: 290px;
+  max-height: 53vh;
+  overflow-y: auto;
+}
+
+.app .population-panel {
+  position: absolute;
+  z-index: 12;
+  top: calc(53vh + 30px) !important;
+  right: 16px !important;
+  bottom: 16px;
+  width: 290px !important;
+  max-height: none !important;
+  overflow-y: auto;
+}
+
+.scenario-input {
+  margin-top: 14px;
+}
+
+.scenario-input label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.scenario-input small,
+.hydraulic-metric small,
+.population-context small,
+.flow-regime small {
+  display: block;
+  font-size: 10px;
+  color: var(--panel-muted);
+}
+
+.scenario-input input {
+  width: 100%;
+  accent-color: var(--panel-accent);
+}
+
+.hydraulic-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.hydraulic-metric {
+  background: var(--metric-bg);
+  padding: 9px;
+  border-radius: 8px;
+  margin-top: 6px;
+}
+
+.hydraulic-metric strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--panel-accent);
+}
+
+.hydraulic-metric span {
+  font-size: 10px;
+}
+
+.flow-regime,
+.population-context {
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--metric-bg);
+}
+
+.flow-regime strong,
+.population-context strong {
+  display: block;
+  color: var(--panel-accent);
+}
+
+.exposure-number {
+  font-size: 32px;
+  font-weight: 600;
+  color: #d97570;
+}
+
+.exposure-number span {
+  font-size: 18px;
+  color: var(--panel-muted);
+}
+
+.exposure-track {
+  height: 7px;
+  margin: 12px 0;
+  background: #75b99a55;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.exposure-track div {
+  height: 100%;
+  background: #d97570;
+  transition: width .2s;
+}
+
+@media (max-width: 900px) {
+  .app .info-panel,
+  .hydraulic-inputs,
+  .hydraulic-results,
+  .app .population-panel {
+    width: 220px !important;
+    padding: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .app .info-panel,
+  .hydraulic-inputs,
+  .hydraulic-results,
+  .app .population-panel {
+    width: 44vw !important;
+    padding: 8px;
+  }
+
+  .hydraulic-metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Refined full-screen simulation workspace */
+
+.app {
+  --sidebar-width: clamp(240px, 18vw, 310px);
+}
+
+.app .info-panel {
+  top: 16px;
+  left: 16px;
+  bottom: 16px;
+  width: var(--sidebar-width) !important;
+  max-height: none;
+  overflow-y: auto;
+}
+
+.simulation-left-secondary {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  width: var(--sidebar-width);
+  z-index: 15;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.app .hydraulic-inputs,
+.app .hydraulic-results {
+  position: relative;
+  inset: auto;
+  width: 100% !important;
+  max-height: none;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.population-banner,
+.exposure-banner {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  width: min(
+    500px,
+    calc(100% - 2 * var(--sidebar-width) - 64px)
+  );
+  text-align: center;
+}
+
+.population-banner {
+  top: 16px;
+}
+
+.exposure-banner {
+  bottom: 16px;
+}
+
+.location-heading {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--panel-text);
+  margin-bottom: 10px;
+}
+
+.population-stats,
+.exposure-stats {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.population-stats {
+  grid-template-columns: 1fr 1fr;
+}
+
+.exposure-stats {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.population-stats strong,
+.exposure-stats strong {
+  display: block;
+  font-size: 23px;
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--panel-accent);
+}
+
+.population-stats small,
+.exposure-stats small {
+  display: block;
+  font-size: 11px;
+  margin-top: 5px;
+  color: var(--panel-muted);
+}
+
+.population-stats > div + div,
+.exposure-stats > div + div {
+  border-left: 1px solid var(--panel-border);
+}
+
+.technical-details {
+  margin-top: 14px;
+  border-top: 1px solid var(--panel-border);
+  padding-top: 10px;
+  font-size: 11px;
+}
+
+.app .hydraulic-metric strong {
+  font-size: 17px;
+}
+
+.app .workspace-panel {
+  backdrop-filter: blur(16px);
+}
+
+@media (max-width: 1000px) {
+  .app {
+    --sidebar-width: 220px;
+  }
+
+  .population-banner,
+  .exposure-banner {
+    padding: 10px !important;
+  }
+
+  .population-stats strong,
+  .exposure-stats strong {
+    font-size: 16px;
+  }
+
+  .exposure-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .app {
+    --sidebar-width: 180px;
+  }
+
+  .population-banner,
+  .exposure-banner {
+    left: 50%;
+    width: 230px;
+  }
+
+  .population-banner {
+    top: 4px;
+  }
+
+  .exposure-banner {
+    bottom: 4px;
+  }
+}
+
+.hydraulic-warning {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid #c89c5266;
+  background: #c89c5215;
+  color: #e5bd7a;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+[data-theme="light"] .hydraulic-warning {
+  color: #805a1d;
+  background: #f8edda;
+  border-color: #d9bf8c;
+}

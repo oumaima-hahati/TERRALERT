@@ -1,0 +1,182 @@
+{
+  "layers": [
+    {
+      "id": "communes",
+      "label": "Commune boundaries",
+      "exclusive": false,
+      "temporal": false
+    },
+    {
+      "id": "watersheds",
+      "label": "Watershed boundaries",
+      "exclusive": false,
+      "temporal": false
+    },
+    {
+      "id": "infrastructure",
+      "label": "Mapped critical facilities",
+      "exclusive": false,
+      "temporal": false
+    },
+    {
+      "id": "population",
+      "label": "Population",
+      "exclusive": true,
+      "temporal": false
+    },
+    {
+      "id": "population-density",
+      "label": "Population density",
+      "exclusive": true,
+      "temporal": false
+    },
+    {
+      "id": "dem",
+      "label": "Elevation raster",
+      "exclusive": true,
+      "temporal": false
+    },
+    {
+      "id": "slope-raster",
+      "label": "Slope raster",
+      "exclusive": true,
+      "temporal": false
+    },
+    {
+      "id": "land-cover-raster",
+      "label": "Land-cover classification",
+      "exclusive": true,
+      "temporal": false
+    },
+    {
+      "id": "urban-raster",
+      "label": "Built-up areas",
+      "exclusive": true,
+      "temporal": false
+    },
+    {
+      "id": "tree-raster",
+      "label": "Tree-covered areas",
+      "exclusive": true,
+      "temporal": false
+    },
+    {
+      "id": "vegetation-raster",
+      "label": "Vegetation distribution",
+      "exclusive": true,
+      "temporal": false
+    },
+    {
+      "id": "rivers",
+      "label": "MERIT Hydro–Vector",
+      "exclusive": false,
+      "temporal": false
+    },
+    {
+      "id": "drainage-density",
+      "label": "Drainage density",
+      "exclusive": true,
+      "temporal": false
+    },
+    {
+      "id": "river-distance-raster",
+      "label": "River distance raster",
+      "exclusive": true,
+      "temporal": false
+    },
+    {
+      "id": "mfd-raster",
+      "label": "Upstream contributing area raster",
+      "exclusive": true,
+      "temporal": false
+    },
+    {
+      "id": "historic-rainfall",
+      "label": "Historical rainfall total",
+      "exclusive": true,
+      "temporal": true,
+      "coverage": [
+        "2001-01-01",
+        "2025-12-31"
+      ]
+    },
+    {
+      "id": "historic-temperature",
+      "label": "Historical mean temperature",
+      "exclusive": true,
+      "temporal": true,
+      "coverage": [
+        "2001-01-01",
+        "2025-12-31"
+      ]
+    },
+    {
+      "id": "historic-humidity",
+      "label": "Historical mean humidity",
+      "exclusive": true,
+      "temporal": true,
+      "coverage": [
+        "2001-01-01",
+        "2025-12-31"
+      ]
+    },
+    {
+      "id": "historic-wind",
+      "label": "Historical mean wind speed",
+      "exclusive": true,
+      "temporal": true,
+      "coverage": [
+        "2001-01-01",
+        "2025-12-31"
+      ]
+    },
+    {
+      "id": "heatwave",
+      "label": "Heatwave exposure (2001–2025)",
+      "exclusive": true,
+      "temporal": false
+    },
+    {
+      "id": "coldwave",
+      "label": "Cold-wave days (2001–2025)",
+      "exclusive": true,
+      "temporal": false
+    }
+  ],
+  "basemaps": [
+    {
+      "id": "topographic",
+      "label": "Topographic"
+    },
+    {
+      "id": "street",
+      "label": "Street"
+    }
+  ],
+  "pages": [
+    {
+      "id": "overview",
+      "label": "Overview"
+    },
+    {
+      "id": "explore-map",
+      "label": "Explore Map"
+    },
+    {
+      "id": "analytics",
+      "label": "Analytics"
+    },
+    {
+      "id": "forecasts",
+      "label": "Forecasts"
+    },
+    {
+      "id": "simulation",
+      "label": "3D Simulation"
+    },
+    {
+      "id": "alerts",
+      "label": "Alerts"
+    }
+  ]
+}

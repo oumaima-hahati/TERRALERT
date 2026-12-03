@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUp, MapPin, RotateCcw, Sparkles, X } from 'lucide-react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import Markdown from 'react-markdown';
+import { GeoAiInsight } from './GeoAiInsight';
 import remarkGfm from 'remark-gfm';
 import { useMapState } from '../../context/MapState';
 import { useApiQuery } from '../../hooks/useApiQuery';
-import { layerById, mapLayers } from '../../data/mapLayers';
+import { layerById, mapLayers, basemaps } from '../../data/mapLayers';
 import { studyArea } from '../../data/studyArea';
 import { ApiError, endpoints, readGeoAiReply, request } from '../../services/api';
 import { measures as chartMeasures } from '../../pages/Analytics';
@@ -27,7 +28,7 @@ function cleanMarkdown(text) {
       if (typeof decoded === 'string') content = decoded;
     } catch { /* ordinary quoted text */ }
   }
-  if (!content.includes('\n')) content = content.replaceAll('\\r\\n', '\n').replaceAll('\\n', '\n');
+  content = content.replaceAll('\\r\\n', '\n').replaceAll('\\n', '\n');
   return content.replaceAll('\r\n', '\n').replace(/^\\(?=#{1,6}\s)/gm, '');
 }
 
@@ -54,6 +55,7 @@ const workspaceTargets = {
   hazards: { product: 'indicators', measure: 'heatwave_days', regional: true },
   operations: { product: 'operations' },
 };
+const dashboardPages = new Set(["overview", "explore-map", "analytics", "forecasts", "simulation", "alerts"]);
 const chartPeriods = { climate: ['monthly', 'seasonal'], observations: ['daily', 'monthly', 'seasonal', 'annual'], anomalies: ['monthly', 'annual'] };
 
 export function validateMapActions(actions, communes) {
@@ -61,6 +63,11 @@ export function validateMapActions(actions, communes) {
   const codes = new Set(communes.map(entry => entry.code));
   if (actions.length > 8) return [];
   const approved = actions.flatMap(action => {
+    if (action?.type === 'set_basemap' && basemaps.some(b => b.id === action.target)) return [{ type: action.type, target: action.target }];
+    if (action?.type === 'navigate' && dashboardPages.has(action.target)) return [{ type: action.type, target: action.target }];
+    if (action?.type === 'set_theme' && ['light','dark'].includes(action.target)) return [{ type: action.type, target: action.target }];
+    if (['set_flood_overlay','set_territory_focus'].includes(action?.type) && ['on','off'].includes(action.target)) return [{ type: action.type, target: action.target }];
+    if (action?.type === 'clear_period') return [{ type: action.type }];
     if (action?.type === 'select_commune' && codes.has(action.commune_code)) {
       return [{ type: action.type, code: action.commune_code }];
     }
@@ -89,6 +96,7 @@ export function validateMapActions(actions, communes) {
 }
 
 function actionView(action) {
+  if (action.type === 'navigate' || action.type === 'set_theme') return action.type;
   return ['show_chart', 'open_workspace'].includes(action.type) || action.view === 'analytics' ? 'analytics' : 'explore-map';
 }
 
@@ -97,7 +105,7 @@ function actionBatches(actions) {
   for (const action of actions) {
     const view = actionView(action);
     const last = batches.at(-1);
-    const replacesView = action.type === 'select_commune' && last?.actions.some(item => item.type === action.type) ||
+    const replacesView = ['navigate','set_theme'].includes(action.type) || action.type === 'select_commune' && last?.actions.some(item => item.type === action.type) ||
       ['show_chart', 'open_workspace'].includes(action.type) && last?.actions.some(item => ['show_chart', 'open_workspace'].includes(item.type));
     if (last?.view === view && !replacesView) last.actions.push(action);
     else batches.push({ view, actions: [action] });
@@ -117,7 +125,11 @@ async function waitForView(selector, signal) {
 function runActions(actions, initial, token) {
   const next = { ...initial, layers: { ...initial.layers } };
   for (const action of actions) {
-    if (action.type === 'select_commune') {
+    if (action.type === 'set_basemap') next.basemap = action.target;
+    else if (action.type === 'set_flood_overlay') next.geoAiFlood = { value: action.target === 'on', token };
+    else if (action.type === 'set_territory_focus') next.territoryFocus = action.target === 'on';
+    else if (action.type === 'clear_period') next.dateRange = { start: null, end: null };
+    else if (action.type === 'select_commune') {
       next.selectedCommuneCode = action.code;
       next.focusCommune = (next.focusCommune ?? 0) + 1;
       next.focusToken = token;
@@ -129,6 +141,7 @@ function runActions(actions, initial, token) {
         for (const candidate of mapLayers) if (candidate.field || candidate.raster) delete next.layers[candidate.id];
       }
       next.layers[layer.id] = true;
+      if (['drainage-density','river-distance-raster'].includes(layer.id)) next.layers.rivers = true;
     } else if (action.type === 'show_chart' || action.type === 'open_workspace') {
       if (action.code) next.selectedCommuneCode = action.code;
       next.chartTarget = action;
@@ -163,7 +176,7 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
 
   const revealLatest = useCallback(() => {
     const target = scroll.current;
-    if (target) target.scrollTo({ top: target.scrollHeight, behavior: reduced ? 'instant' : 'smooth' });
+    if (target) target.scrollTop = target.scrollHeight;
   }, [reduced]);
 
   useEffect(() => { revealLatest(); }, [conversation, revealLatest]);
@@ -179,9 +192,18 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
       turn.id === id ? { ...turn, loading: false, response } : turn));
     try {
       const response = readGeoAiReply(await request(endpoints.geoAi, { signal: controller.signal, body: {
-        question: prompt, commune_code: entry?.code ?? state.selectedCommuneCode,
+        question: prompt,
+        history: conversation
+          .filter(turn => !turn.loading && turn.response?.answer)
+          .slice(-12)
+          .map(turn => ({
+            user: turn.prompt.slice(0, 500),
+            assistant: turn.response.answer.slice(0, 1500)
+          })),
+        commune_code: entry?.code ?? state.selectedCommuneCode,
         selected_commune_code: state.selectedCommuneCode,
         layers: activeLayers.map(layer => layer.id), bounds: state.bounds,
+        dashboard_flood_open: state.dashboardFloodOpen === true,
         start_date: state.dateRange.start, end_date: state.dateRange.end, context: conversationContext, chart: state.chart,
       } }));
       if (controller.signal.aborted) return;
@@ -195,6 +217,17 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
       for (const [index, batch] of batches.entries()) {
         if (controller.signal.aborted) return;
         const token = id + '-' + index;
+        if (batch.view === 'navigate' || batch.view === 'set_theme') {
+          const action = batch.actions[0];
+          if (batch.view === 'navigate') window.location.hash = '/' + action.target;
+          else setState(current => ({ ...current, geoAiTheme: { value: action.target, token } }));
+          const selector = batch.view === 'navigate' ? `.top-nav a[href="#/${action.target}"][aria-current="page"]` : `html[data-theme="${action.target}"]`;
+          if (!await waitForView(selector, controller.signal)) {
+            if (!controller.signal.aborted) resolve({ ...response, answer: 'I could not confirm the requested dashboard change.' });
+            return;
+          }
+          continue;
+        }
         setState(current => runActions(batch.actions, current, token));
         window.location.hash = '/' + batch.view;
         const focus = batch.actions.some(action => action.type === 'select_commune');
@@ -207,7 +240,7 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
       }
       if (!controller.signal.aborted) {
         resolve({ ...response, mapUpdated: actions.length > 0 });
-        if (actions.length) onClose();
+
       }
     } catch (error) {
       if (!controller.signal.aborted) resolve({ answer: error instanceof ApiError ? error.message : 'GeoAI is temporarily unavailable.' });
@@ -242,9 +275,9 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
         <AnimatePresence initial={false} mode="wait">
           {turn.loading ? <m.div className="geoai-reply typing" key="pending" exit={{ opacity: 0 }} role="status">
             <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span><span>Checking…</span>
-          </m.div> : <m.div className="geoai-reply" key="answer" variants={rise} initial={reduced ? false : 'initial'} animate="enter"
-            ref={turn === conversation.at(-1) ? revealLatest : undefined}>
+          </m.div> : <m.div className="geoai-reply" key="answer" variants={rise} initial={reduced ? false : 'initial'} animate="enter">
             <span className="visually-hidden">GeoAI. </span>
+            <GeoAiInsight visual={turn.response?.visual} />
             <div className="geoai-answer"><SmartText text={turn.response?.answer} /></div>
             {turn.response?.generated_explanation &&
               <div className="geoai-explanation"><SmartText text={turn.response.generated_explanation} /></div>}

@@ -100,10 +100,10 @@ export function HazardSummary({ summaries, onInvestigate, detail = false }) {
       <header><Icon aria-hidden="true" size={19} /><h3>{title}</h3></header>
       <strong>{item.label}</strong>
       <p>{item.detail}</p>
-      {detail && places.slice(0, 4).map(place => <button type="button" key={place.code + (place.start_date_utc ?? '')}
+      {detail && <div className="hazard-events-scroll">{places.map(place => <button type="button" key={place.code + (place.start_date_utc ?? '')}
         className="hazard-event" onClick={() => onInvestigate(place.code)}>
         {place.name} {place.start_date_utc && <span>{dayLabel(place.start_date_utc)}–{dayLabel(place.end_date_utc)}</span>}
-      </button>)}
+      </button>)}</div>}
     </article>;
   })}</div>;
 }

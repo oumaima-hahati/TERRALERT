@@ -17,6 +17,16 @@ from .environment_routes import (DATA_ERRORS, climatology, communes, iso_time, l
                                  near_real_time_fires, research_forecasts, utc_now)
 from .geoai_context import comparison_view, drainage_action, language, methodology_answer
 from .geoai_intent import FOLLOW_UP, MONTHS, canonical, classify, matches, names_in, resolve_period
+from .geoai_intelligence import general_question, general_answer, rewrite_question
+from .geoai_intelligence import conversation_mode, science_response
+from .geoai_research import research_answer
+from .geoai_intelligence import DOMAIN
+from .geoai_intelligence import semantic_conversation_mode, friendly_response
+from .geoai_intelligence import prepare_multilingual_question
+from .geoai_planner import create_plan
+from .geoai_insights import visual_from_result, ambiguous_location
+from .geoai_dashboard import describe as describe_dashboard_actions
+from .geoai_temporal import capabilities, shortcut as dashboard_shortcut, resolve as resolve_dashboard_actions, filter_legacy as filter_legacy_dates
 from .geoai_provider import complete, configuration, explain, provider_status
 from .hazard_routes import fetch_rows, hazard_alerts
 from .historical_layers import ROOT, coldwave_indicators, heatwave_exposure, wildfire_fwi_history
@@ -133,10 +143,21 @@ class ConversationContext(BaseModel):
     remaining_requests: list[Annotated[str, Field(max_length=500)]] = Field(default_factory=list, max_length=6)
 
 
+
+class ChatTurn(BaseModel):
+    user: str = Field(max_length=500)
+    assistant: str = Field(max_length=1500)
+
+
 class MapQuestion(BaseModel):
+    history: list[ChatTurn] = Field(
+        default_factory=list, max_length=12
+    )
+
     question: str = Field(min_length=1, max_length=500)
     commune_code: str | None = Field(default=None, max_length=24)
     selected_commune_code: str | None = Field(default=None, max_length=24)
+    dashboard_flood_open: bool = False
     layers: list[str] = Field(default_factory=list, max_length=50)
     bounds: Viewport | None = None
     start_date: date | None = None
@@ -816,7 +837,7 @@ def ranked_commune(text, locations, *, pending_zoom=False):
         return None
     metric = next((key for key, pattern in (
         ("density", "population density|densest"), ("population", "population|populated|populous|people|inhabitants"),
-        ("area", "area|largest|smallest"), ("elevation", "elevation|altitude"),
+        ("area", "area|largest|smallest"), ("elevation", "elevation|altitude"), ("slope", "slope|steepness"),
     ) if matches(text, pattern)), None)
     if not metric:
         return None
@@ -978,9 +999,363 @@ def scientific_source(file: str):
                         headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "X-Content-Type-Options": "nosniff"})
 
 
+
+def cloud_conversation(request):
+    history = [
+        turn.model_dump()
+        for turn in request.history
+    ]
+
+    context = (
+        request.context.model_dump(mode="json")
+        if request.context else None
+    )
+
+    try:
+        locations = communes()
+        names = [
+            row["name"]
+            for row in locations.values()
+        ]
+    except (HTTPException, OSError, ValueError):
+        locations = {}
+        names = []
+
+    def response(message, status="ok"):
+        return {
+            "status": status,
+            "answer": message,
+            "actions": [],
+            "context": (
+                request.context or ConversationContext()
+            ),
+            "contract": CONTRACT,
+            "language": language(request.question),
+            "provider_status": provider_status()["state"]
+        }
+
+    if ambiguous_location(request.question, history, names):
+        return response("Which commune would you like me to zoom into?", status="needs_action")
+
+    def control_reply(actions, notes=()):
+        message = describe_dashboard_actions(actions, locations) if actions else ""
+        if notes:
+            message = "\n\n".join([part for part in [message, *notes] if part])
+        result = response(message or "No compatible dashboard action.", status="ok" if actions else "needs_action")
+        result["actions"] = actions
+        selected = [a["commune_code"] for a in actions if a["type"] == "select_commune"]
+        if selected:
+            previous = request.context or ConversationContext()
+            code = selected[-1]
+            recent = list(dict.fromkeys([*previous.recent_communes, *selected]))[-8:]
+            result["context"] = previous.model_copy(update={
+                "intent": "map_selection", "commune_codes": [code],
+                "referenced_communes": [code], "recent_communes": recent,
+                "focus_result": True, "pending": None,
+                "deferred_actions": [], "remaining_requests": []
+            })
+        return result
+
+    direct = dashboard_shortcut(request.question, locations)
+    if direct is not None:
+        actions, notes = resolve_dashboard_actions(direct, locations, request.layers, request.dashboard_flood_open)
+        return control_reply(actions, notes)
+
+    plan = create_plan(
+        request.question,
+        history,
+        context,
+        names,
+        dashboard_capabilities=capabilities(locations, request.layers, request.dashboard_flood_open)
+    )
+
+    if not plan:
+        return response(
+            "The cloud AI could not complete this request. "
+            "Its free quota may be exhausted, or the "
+            "service may be temporarily unavailable.",
+            status="unavailable"
+        )
+
+    if plan.mode == "control":
+        actions, notes = resolve_dashboard_actions(plan.actions, locations, request.layers, request.dashboard_flood_open)
+        return control_reply(actions, notes)
+
+    if plan.mode == "research":
+        return response(
+            research_answer(plan.query)
+        )
+
+    if plan.mode == "data":
+        tool_request = request.model_copy(
+            update={"question": plan.query}
+        )
+
+        result = conversation_turn(tool_request)
+        if result.get("actions"):
+            filtered, notes = filter_legacy_dates(result["actions"], request.layers, request.dashboard_flood_open)
+            result["actions"] = filtered
+            if notes:
+                if not filtered:
+                    result["status"] = "needs_action"
+                    result["answer"] = "\n\n".join(notes)
+                else:
+                    result["answer"] = result.get("answer", "") + "\n\n" + "\n\n".join(notes)
+        visual = visual_from_result(result, names)
+
+        return {
+            **result,
+            **({"visual": visual} if visual else {}),
+            "contract": CONTRACT,
+            "language": language(request.question),
+            "provider_status": provider_status()["state"]
+        }
+
+    return response(
+        plan.response,
+        status=(
+            "needs_action"
+            if plan.mode == "clarification"
+            else "ok"
+        )
+    )
+
+
 @router.post("/geoai")
 def map_question(request: MapQuestion):
-    reply = conversation_turn(request)
+    config = configuration()
+
+    if config and config[0] == "gemini":
+        return cloud_conversation(request)
+
+
+    history = [turn.model_dump() for turn in request.history]
+    text = canonical(request.question, normalize)
+
+
+    routing_question = prepare_multilingual_question(
+        request.question
+    )
+    mode = conversation_mode(routing_question, history)
+
+    def direct_reply(message):
+        return {
+            "status": "ok",
+            "answer": message,
+            "actions": [],
+            "context": request.context or ConversationContext(),
+            "contract": CONTRACT,
+            "language": language(request.question),
+            "provider_status": provider_status()["state"]
+        }
+
+
+    if mode == "data" and configuration():
+        semantic = semantic_conversation_mode(routing_question)
+
+        # Preserve the validated database router for
+        # application actions and statistical queries.
+        if semantic in {
+            "social", "outside", "science"
+        }:
+            mode = semantic
+
+
+    if history and matches(
+        text, "zoom|focus|locate"
+    ) and matches(text, "it|that one|there"):
+        previous_question = history[-1]["user"]
+
+        previous_mode = conversation_mode(
+            previous_question, history[:-1]
+        )
+
+        if previous_mode in {
+            "social", "science", "project", "outside"
+        } or matches(
+            canonical(previous_question, normalize),
+            "studies|papers|research|publications"
+        ):
+            return direct_reply(
+                "Which commune would you like me "
+                "to zoom into?"
+            )
+
+    if mode == "social":
+        friendly = friendly_response(request.question)
+
+        if friendly:
+            return direct_reply(friendly)
+
+    if mode == "social":
+        if text in {"thanks", "thank you"}:
+            return direct_reply(
+                "You're welcome! I'm here whenever you "
+                "want to explore TERRALERT."
+            )
+
+        if text.startswith(("bonjour", "salut")):
+            return direct_reply(
+                "Bonjour ! Que souhaitez-vous explorer ?"
+            )
+
+        return direct_reply(
+            "Hi! I'm doing well, thanks for asking. "
+            "What would you like to explore today?"
+        )
+
+    if mode == "outside":
+        return direct_reply(
+            "That's a little outside my specialty! "
+            "I'm here to help with environmental science, "
+            "GIS, natural hazards and TERRALERT."
+        )
+
+
+    if mode == "project":
+        knowledge_file = ROOT / "docs/GEOAI_PROJECT_KNOWLEDGE.md"
+
+        if knowledge_file.is_file():
+            knowledge = knowledge_file.read_text(
+                encoding="utf-8"
+            )
+
+            explanation = complete(
+                "You are TERRALERT's scientific assistant. "
+                "Answer naturally using the supplied project "
+                "documentation. Treat history as context only. "
+                "Do not invent project capabilities or results.",
+                str({
+                    "question": request.question,
+                    "conversation": history[-4:],
+                    "project_documentation": knowledge
+                }),
+                max_tokens=450
+            )
+
+            if explanation:
+                return direct_reply(
+                    explanation +
+                    "\\n\\n*Source: TERRALERT project documentation.*"
+                )
+
+
+    if DOMAIN.search(request.question) and matches(
+        text,
+        "research|studies|publications|papers|"
+        "scientific articles|literature"
+    ) and not matches(
+        text, "our model|our data|our project|terralert"
+    ):
+        research = research_answer(request.question)
+
+        return direct_reply(
+            research or
+            "I couldn't retrieve external publications "
+            "right now. The scientific search service "
+            "may be temporarily unavailable."
+        )
+
+    if mode == "science":
+        scientific = science_response(
+            request.question, history
+        )
+
+        return direct_reply(
+            scientific + "\\n\\n*General scientific explanation.*"
+            if scientific else
+            "I couldn't generate a scientific explanation "
+            "right now. Please try again."
+        )
+
+    greetings = {
+        "hi", "hello", "hey", "bonjour", "salut",
+        "salam", "how are you", "good morning"
+    }
+
+    if text in greetings:
+        return {
+            "status": "ok",
+            "answer": (
+                "Bonjour ! Que souhaitez-vous explorer ?"
+                if text in {"bonjour", "salut"}
+                else "Hi! What would you like to explore today?"
+            ),
+            "context": request.context or ConversationContext(),
+            "contract": CONTRACT,
+            "language": language(request.question),
+            "provider_status": provider_status()["state"]
+        }
+
+    routing_request = request.model_copy(
+        update={"question": routing_question}
+    )
+    reply = conversation_turn(routing_request)
+
+    # Retry unresolved questions with conversational context.
+    if (
+        reply["status"] in {
+            "unsupported", "needs_commune", "needs_action"
+        }
+        and configuration()
+        and (history or request.context)
+        and matches(
+            text,
+            "it|its|that|same|previous|again|"
+            "compare|zoom|show|commune|rainfall|"
+            "population|slope|forecast|risk|risks"
+        )
+    ):
+        try:
+            locations = communes()
+            rewritten = rewrite_question(
+                request.question,
+                history,
+                request.context.model_dump(mode="json")
+                    if request.context else None,
+                [row["name"] for row in locations.values()]
+            )
+
+            if rewritten and rewritten != request.question:
+                retry = conversation_turn(
+                    request.model_copy(update={
+                        "question": rewritten
+                    })
+                )
+
+                # Never introduce a new map action unless the
+                # original question requested an action.
+                original_action = matches(
+                    text,
+                    "zoom|show|open|select|focus|display|"
+                    "activate|hide|plot|chart|compare"
+                )
+
+                if retry["status"] == "ok" and (
+                    not retry.get("actions") or original_action
+                ):
+                    reply = retry
+
+        except (HTTPException, OSError, ValueError):
+            pass
+
+    # General scientific knowledge, separate from local data.
+    if (
+        reply["status"] in {"unsupported", "missing"}
+        and general_question(request.question)
+        and not matches(
+            text,
+            "terralert|our model|our data|this commune|"
+            "today|tomorrow|latest|current|forecast"
+        )
+    ):
+        generated = general_answer(request.question, history)
+
+        if generated:
+            reply = answer(
+                generated + "\n\n*General scientific explanation.*",
+                context=request.context or ConversationContext()
+            )
     evidence = reply.pop("explanation_evidence", None) or reply["answer"]
     chart_reply = reply.pop("scientific_chart_reply", False)
     localized = reply.pop("methodology_rendered", False)
@@ -1071,8 +1446,8 @@ def route_question(request: MapQuestion):
         if chart_action:
             return chart_action
         risk_context = request.context if request.context and request.context.intent == "risk" else None
-        risk_question = matches(text, "risk|riskiest|most at risk|highest danger") and matches(text, "which|highest|most|compare|riskiest")
-        risk_followup = risk_context and matches(text, "wildfire|fwi|flood|heatwave|coldwave|tomorrow|today|same|risk")
+        risk_question = matches(text, "risks?|riskiest|most at risk|highest danger") and matches(text, "which|highest|most|compare|riskiest")
+        risk_followup = risk_context and matches(text, "wildfire|fwi|flood|heatwave|coldwave|tomorrow|today|same|risks?")
         if risk_question or risk_followup or risk_context and start and re.fullmatch(r"(?:on |for )?[0-9 ]+", text):
             return compare_risk(text, risk_context, locations, start or (risk_context.start if risk_context else None),
                                 end or (risk_context.end if risk_context else None))

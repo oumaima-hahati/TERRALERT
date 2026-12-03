@@ -47,8 +47,14 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
   const { communes, rivers } = datasets;
   const map = useRef(null);
   const [floodOpen, setFloodOpen] = useState(false);
+  useEffect(() => {
+    setState(current => current.dashboardFloodOpen === floodOpen ? current : { ...current, dashboardFloodOpen: floodOpen });
+  }, [floodOpen, setState]);
+  useEffect(() => {
+    if (typeof state.geoAiFlood?.value === 'boolean') setFloodOpen(state.geoAiFlood.value);
+  }, [state.geoAiFlood]);
   const [floodLayer, setFloodLayer] = useState('hazard');
-  const [showFloodGrid, setShowFloodGrid] = useState(false);
+  const showFloodGrid = false;
   const flood = useFloodForecast(visible && expanded && floodOpen, 'grid');
   const handledFocus = useRef(0);
   const [completedFocus, setCompletedFocus] = useState(null);
@@ -199,19 +205,14 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
                 <select value={floodLayer}
                   onChange={e => setFloodLayer(e.target.value)}
                   disabled={showFloodGrid}>
-                  <option value="hazard">Weighted hazard index</option>
-                  <option value="susceptibility">GIS susceptibility</option>
-                  <option value="xgboost">Raw XGBoost score</option>
+                  <option value="hazard">Hybrid flood model</option>
+
+
                   <option value="rainfall">Rainfall indicator</option>
                 </select>
               </label>
 
-              <label>
-                <input type="checkbox"
-                  checked={showFloodGrid}
-                  onChange={e => setShowFloodGrid(e.target.checked)} />
-                Inspect original XGBoost grid
-              </label>
+
 
               {flood.data && <div className="flood-map-legend">
                 <FloodLegend data={flood.data}

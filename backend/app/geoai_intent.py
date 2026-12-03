@@ -14,7 +14,7 @@ ALIASES = {
     "vague de froid": "cold wave", "vagues de froid": "cold waves", "historique": "historical", "exposition": "exposure",
     "incendie": "wildfire", "inondation": "flood",
     "comparez": "compare", "par rapport": "versus", "hjar enhal": "hjar ennhal",
-    "gzenaya": "gueznaia", "guezneyya": "gueznaia", "tanger medina": "medina",
+    "gzenaia": "gueznaia", "gzenaya": "gueznaia", "guezneyya": "gueznaia", "tanger medina": "medina",
 }
 METRICS = {
     "temperature": r"temperature|temperatures|hotter|warmer|coldest|tmax|tmin",
@@ -53,7 +53,7 @@ def names_in(text, locations, normalize):
     if found:
         return [code for _, code in sorted(found)]
     # Fuzz only the phrase naming a commune, never the whole weather or data question.
-    suffix = (re.search(r"(?:\b(?:in|for|at|select|open|focus on|commune of) |^what about |^and )([a-z ]{4,28})$", text)
+    suffix = (re.search(r"(?:\b(?:in|for|at|with|versus|vs|than|select|open|focus on|commune of) |^what about |^and )([a-z ]{4,28})$", text)
               or re.fullmatch(r"([a-z ]{4,28})", text))
     if suffix:
         possible = get_close_matches(suffix.group(1).strip(), [name for name, _ in candidates], n=2, cutoff=.80)
