@@ -1,0 +1,1306 @@
+{
+  "source": "HCP RGPH 2024 / CEE 2023–2024",
+  "profiles": [
+    {
+      "hcp_code": "15110303",
+      "name": "Aquouass Briech",
+      "population": 4981,
+      "households": 1190,
+      "under15_pct": 25.8,
+      "age60_pct": 16.1,
+      "poverty_pct": null,
+      "no_piped_water_pct": 39.4,
+      "establishments": 119,
+      "children": 1194,
+      "older": 745,
+      "vulnerability": 50.2,
+      "municipal_population": 4627,
+      "disability_pct": 5.4,
+      "precarious_housing_pct": 0.4,
+      "for_profit_establishments": 83,
+      "permanent_jobs": 168,
+      "industrial_establishments": 13,
+      "construction_establishments": 0,
+      "trade_establishments": 37,
+      "service_establishments": 33,
+      "vulnerability_raw_baseline": 21.8,
+      "vulnerability_equal_normalized": 52.5
+    },
+    {
+      "hcp_code": "15110505",
+      "name": "Sebt Azzinate",
+      "population": 7265,
+      "households": 1729,
+      "under15_pct": 32.0,
+      "age60_pct": 9.5,
+      "poverty_pct": null,
+      "no_piped_water_pct": 24.1,
+      "establishments": 171,
+      "children": 2324,
+      "older": 690,
+      "vulnerability": 61.0,
+      "municipal_population": 7263,
+      "disability_pct": 3.6,
+      "precarious_housing_pct": 1.6,
+      "for_profit_establishments": 110,
+      "permanent_jobs": 339,
+      "industrial_establishments": 16,
+      "construction_establishments": 6,
+      "trade_establishments": 59,
+      "service_establishments": 29,
+      "vulnerability_raw_baseline": 17.7,
+      "vulnerability_equal_normalized": 60.1
+    },
+    {
+      "hcp_code": "15110501",
+      "name": "Al Manzla",
+      "population": 2680,
+      "households": 629,
+      "under15_pct": 27.3,
+      "age60_pct": 14.7,
+      "poverty_pct": null,
+      "no_piped_water_pct": 30.5,
+      "establishments": 60,
+      "children": 732,
+      "older": 394,
+      "vulnerability": 63.4,
+      "municipal_population": 2680,
+      "disability_pct": 12.5,
+      "precarious_housing_pct": 0.3,
+      "for_profit_establishments": 11,
+      "permanent_jobs": 29,
+      "industrial_establishments": 2,
+      "construction_establishments": 0,
+      "trade_establishments": 8,
+      "service_establishments": 1,
+      "vulnerability_raw_baseline": 21.3,
+      "vulnerability_equal_normalized": 65.5
+    },
+    {
+      "hcp_code": "15110507",
+      "name": "Dar Chaoui",
+      "population": 4471,
+      "households": 1078,
+      "under15_pct": 25.9,
+      "age60_pct": 14.1,
+      "poverty_pct": null,
+      "no_piped_water_pct": 62.2,
+      "establishments": 125,
+      "children": 1157,
+      "older": 630,
+      "vulnerability": 49.7,
+      "municipal_population": 4469,
+      "disability_pct": 3.8,
+      "precarious_housing_pct": 0.5,
+      "for_profit_establishments": 71,
+      "permanent_jobs": 295,
+      "industrial_establishments": 11,
+      "construction_establishments": 0,
+      "trade_establishments": 38,
+      "service_establishments": 22,
+      "vulnerability_raw_baseline": 26.6,
+      "vulnerability_equal_normalized": 51.6
+    },
+    {
+      "hcp_code": "15110106",
+      "name": "Souani",
+      "population": 111772,
+      "households": 33489,
+      "under15_pct": 20.3,
+      "age60_pct": 17.5,
+      "poverty_pct": null,
+      "no_piped_water_pct": 0.3,
+      "establishments": 9223,
+      "children": 22477,
+      "older": 19377,
+      "vulnerability": 11.7,
+      "municipal_population": 110723,
+      "disability_pct": 4.3,
+      "precarious_housing_pct": 0.1,
+      "for_profit_establishments": 8923,
+      "permanent_jobs": 19801,
+      "industrial_establishments": 1330,
+      "construction_establishments": 207,
+      "trade_establishments": 5043,
+      "service_establishments": 2343,
+      "vulnerability_raw_baseline": 10.6,
+      "vulnerability_equal_normalized": 12.4
+    },
+    {
+      "hcp_code": "15110517",
+      "name": "Laaouama",
+      "population": 19187,
+      "households": 4618,
+      "under15_pct": 33.6,
+      "age60_pct": 7.3,
+      "poverty_pct": null,
+      "no_piped_water_pct": 4.8,
+      "establishments": 347,
+      "children": 6401,
+      "older": 1391,
+      "vulnerability": 36.0,
+      "municipal_population": 19052,
+      "disability_pct": 2.7,
+      "precarious_housing_pct": 0.9,
+      "for_profit_establishments": 304,
+      "permanent_jobs": 1114,
+      "industrial_establishments": 39,
+      "construction_establishments": 21,
+      "trade_establishments": 164,
+      "service_establishments": 80,
+      "vulnerability_raw_baseline": 12.3,
+      "vulnerability_equal_normalized": 36.0
+    },
+    {
+      "hcp_code": "15110519",
+      "name": "Hjar Ennhal",
+      "population": 27204,
+      "households": 6048,
+      "under15_pct": 34.3,
+      "age60_pct": 7.1,
+      "poverty_pct": null,
+      "no_piped_water_pct": 31.9,
+      "establishments": 539,
+      "children": 8678,
+      "older": 1796,
+      "vulnerability": 37.7,
+      "municipal_population": 25301,
+      "disability_pct": 3.8,
+      "precarious_housing_pct": 0.2,
+      "for_profit_establishments": 475,
+      "permanent_jobs": 2029,
+      "industrial_establishments": 76,
+      "construction_establishments": 27,
+      "trade_establishments": 238,
+      "service_establishments": 134,
+      "vulnerability_raw_baseline": 19.3,
+      "vulnerability_equal_normalized": 40.0
+    },
+    {
+      "hcp_code": "15110109",
+      "name": "Gueznaia",
+      "population": 88676,
+      "households": 25039,
+      "under15_pct": 32.1,
+      "age60_pct": 5.6,
+      "poverty_pct": null,
+      "no_piped_water_pct": 6.1,
+      "establishments": 2457,
+      "children": 28464,
+      "older": 4966,
+      "vulnerability": 13.0,
+      "municipal_population": 88673,
+      "disability_pct": 2.6,
+      "precarious_housing_pct": 0.3,
+      "for_profit_establishments": 2325,
+      "permanent_jobs": 84942,
+      "industrial_establishments": 643,
+      "construction_establishments": 91,
+      "trade_establishments": 927,
+      "service_establishments": 664,
+      "vulnerability_raw_baseline": 11.7,
+      "vulnerability_equal_normalized": 13.3
+    },
+    {
+      "hcp_code": "15110103",
+      "name": "Bni Makada",
+      "population": 567465,
+      "households": 150816,
+      "under15_pct": 28.2,
+      "age60_pct": 8.0,
+      "poverty_pct": null,
+      "no_piped_water_pct": 0.9,
+      "establishments": 18602,
+      "children": 159986,
+      "older": 45386,
+      "vulnerability": 12.1,
+      "municipal_population": 567326,
+      "disability_pct": 3.7,
+      "precarious_housing_pct": 0.5,
+      "for_profit_establishments": 17558,
+      "permanent_jobs": 67884,
+      "industrial_establishments": 3142,
+      "construction_establishments": 763,
+      "trade_establishments": 7891,
+      "service_establishments": 5762,
+      "vulnerability_raw_baseline": 10.3,
+      "vulnerability_equal_normalized": 11.3
+    },
+    {
+      "hcp_code": "15110107",
+      "name": "Médina",
+      "population": 343535,
+      "households": 107078,
+      "under15_pct": 24.3,
+      "age60_pct": 11.5,
+      "poverty_pct": null,
+      "no_piped_water_pct": 1.4,
+      "establishments": 16970,
+      "children": 83226,
+      "older": 39387,
+      "vulnerability": 7.4,
+      "municipal_population": 342492,
+      "disability_pct": 3.1,
+      "precarious_housing_pct": 0.4,
+      "for_profit_establishments": 16284,
+      "permanent_jobs": 68388,
+      "industrial_establishments": 1653,
+      "construction_establishments": 393,
+      "trade_establishments": 6696,
+      "service_establishments": 7542,
+      "vulnerability_raw_baseline": 10.2,
+      "vulnerability_equal_normalized": 6.7
+    },
+    {
+      "hcp_code": "15110105",
+      "name": "Mghogha",
+      "population": 252656,
+      "households": 70679,
+      "under15_pct": 26.5,
+      "age60_pct": 9.6,
+      "poverty_pct": null,
+      "no_piped_water_pct": 2,
+      "establishments": 10015,
+      "children": 66827,
+      "older": 24209,
+      "vulnerability": 9.4,
+      "municipal_population": 252177,
+      "disability_pct": 4.1,
+      "precarious_housing_pct": 0.3,
+      "for_profit_establishments": 9625,
+      "permanent_jobs": 52372,
+      "industrial_establishments": 1422,
+      "construction_establishments": 243,
+      "trade_establishments": 4889,
+      "service_establishments": 3071,
+      "vulnerability_raw_baseline": 10.6,
+      "vulnerability_equal_normalized": 9.0
+    }
+  ],
+  "cell_provenance": {
+    "15110303:under15_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110303",
+      "method": "Population G:I sum"
+    },
+    "15110303:age60_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110303",
+      "method": "Population S:V sum"
+    },
+    "15110303:disability_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110303",
+      "method": "Population AE"
+    },
+    "15110303:precarious_housing_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110303",
+      "method": "Ménages J"
+    },
+    "15110303:no_piped_water_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110303",
+      "method": "100 - Ménages Y"
+    },
+    "15110303:children": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110303",
+      "method": "Municipal population D × under15_pct / 100"
+    },
+    "15110303:older": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110303",
+      "method": "Municipal population D × age60_pct / 100"
+    },
+    "15110303:establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 150,
+      "column": "H",
+      "cee_code": "01.511.03.03.",
+      "label": "Commune Rurale: Aquouass Briech"
+    },
+    "15110303:for_profit_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 150,
+      "column": "L",
+      "cee_code": "01.511.03.03.",
+      "label": "Commune Rurale: Aquouass Briech"
+    },
+    "15110303:permanent_jobs": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 150,
+      "column": "M",
+      "cee_code": "01.511.03.03.",
+      "label": "Commune Rurale: Aquouass Briech"
+    },
+    "15110303:industrial_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 150,
+      "column": "N",
+      "cee_code": "01.511.03.03.",
+      "label": "Commune Rurale: Aquouass Briech"
+    },
+    "15110303:construction_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 150,
+      "column": "O",
+      "cee_code": "01.511.03.03.",
+      "label": "Commune Rurale: Aquouass Briech"
+    },
+    "15110303:trade_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 150,
+      "column": "P",
+      "cee_code": "01.511.03.03.",
+      "label": "Commune Rurale: Aquouass Briech"
+    },
+    "15110303:service_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 150,
+      "column": "Q",
+      "cee_code": "01.511.03.03.",
+      "label": "Commune Rurale: Aquouass Briech"
+    },
+    "15110505:under15_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110505",
+      "method": "Population G:I sum"
+    },
+    "15110505:age60_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110505",
+      "method": "Population S:V sum"
+    },
+    "15110505:disability_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110505",
+      "method": "Population AE"
+    },
+    "15110505:precarious_housing_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110505",
+      "method": "Ménages J"
+    },
+    "15110505:no_piped_water_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110505",
+      "method": "100 - Ménages Y"
+    },
+    "15110505:children": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110505",
+      "method": "Municipal population D × under15_pct / 100"
+    },
+    "15110505:older": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110505",
+      "method": "Municipal population D × age60_pct / 100"
+    },
+    "15110505:establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 156,
+      "column": "H",
+      "cee_code": "01.511.05.05.",
+      "label": "Commune Rurale: Sebt Azzinate"
+    },
+    "15110505:for_profit_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 156,
+      "column": "L",
+      "cee_code": "01.511.05.05.",
+      "label": "Commune Rurale: Sebt Azzinate"
+    },
+    "15110505:permanent_jobs": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 156,
+      "column": "M",
+      "cee_code": "01.511.05.05.",
+      "label": "Commune Rurale: Sebt Azzinate"
+    },
+    "15110505:industrial_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 156,
+      "column": "N",
+      "cee_code": "01.511.05.05.",
+      "label": "Commune Rurale: Sebt Azzinate"
+    },
+    "15110505:construction_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 156,
+      "column": "O",
+      "cee_code": "01.511.05.05.",
+      "label": "Commune Rurale: Sebt Azzinate"
+    },
+    "15110505:trade_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 156,
+      "column": "P",
+      "cee_code": "01.511.05.05.",
+      "label": "Commune Rurale: Sebt Azzinate"
+    },
+    "15110505:service_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 156,
+      "column": "Q",
+      "cee_code": "01.511.05.05.",
+      "label": "Commune Rurale: Sebt Azzinate"
+    },
+    "15110501:under15_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110501",
+      "method": "Population G:I sum"
+    },
+    "15110501:age60_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110501",
+      "method": "Population S:V sum"
+    },
+    "15110501:disability_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110501",
+      "method": "Population AE"
+    },
+    "15110501:precarious_housing_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110501",
+      "method": "Ménages J"
+    },
+    "15110501:no_piped_water_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110501",
+      "method": "100 - Ménages Y"
+    },
+    "15110501:children": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110501",
+      "method": "Municipal population D × under15_pct / 100"
+    },
+    "15110501:older": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110501",
+      "method": "Municipal population D × age60_pct / 100"
+    },
+    "15110501:establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 155,
+      "column": "H",
+      "cee_code": "01.511.05.01.",
+      "label": "Commune Rurale: Al Manzla"
+    },
+    "15110501:for_profit_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 155,
+      "column": "L",
+      "cee_code": "01.511.05.01.",
+      "label": "Commune Rurale: Al Manzla"
+    },
+    "15110501:permanent_jobs": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 155,
+      "column": "M",
+      "cee_code": "01.511.05.01.",
+      "label": "Commune Rurale: Al Manzla"
+    },
+    "15110501:industrial_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 155,
+      "column": "N",
+      "cee_code": "01.511.05.01.",
+      "label": "Commune Rurale: Al Manzla"
+    },
+    "15110501:construction_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 155,
+      "column": "O",
+      "cee_code": "01.511.05.01.",
+      "label": "Commune Rurale: Al Manzla"
+    },
+    "15110501:trade_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 155,
+      "column": "P",
+      "cee_code": "01.511.05.01.",
+      "label": "Commune Rurale: Al Manzla"
+    },
+    "15110501:service_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 155,
+      "column": "Q",
+      "cee_code": "01.511.05.01.",
+      "label": "Commune Rurale: Al Manzla"
+    },
+    "15110507:under15_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110507",
+      "method": "Population G:I sum"
+    },
+    "15110507:age60_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110507",
+      "method": "Population S:V sum"
+    },
+    "15110507:disability_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110507",
+      "method": "Population AE"
+    },
+    "15110507:precarious_housing_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110507",
+      "method": "Ménages J"
+    },
+    "15110507:no_piped_water_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110507",
+      "method": "100 - Ménages Y"
+    },
+    "15110507:children": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110507",
+      "method": "Municipal population D × under15_pct / 100"
+    },
+    "15110507:older": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110507",
+      "method": "Municipal population D × age60_pct / 100"
+    },
+    "15110507:establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 157,
+      "column": "H",
+      "cee_code": "01.511.05.07.",
+      "label": "Commune Rurale: Dar Chaoui"
+    },
+    "15110507:for_profit_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 157,
+      "column": "L",
+      "cee_code": "01.511.05.07.",
+      "label": "Commune Rurale: Dar Chaoui"
+    },
+    "15110507:permanent_jobs": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 157,
+      "column": "M",
+      "cee_code": "01.511.05.07.",
+      "label": "Commune Rurale: Dar Chaoui"
+    },
+    "15110507:industrial_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 157,
+      "column": "N",
+      "cee_code": "01.511.05.07.",
+      "label": "Commune Rurale: Dar Chaoui"
+    },
+    "15110507:construction_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 157,
+      "column": "O",
+      "cee_code": "01.511.05.07.",
+      "label": "Commune Rurale: Dar Chaoui"
+    },
+    "15110507:trade_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 157,
+      "column": "P",
+      "cee_code": "01.511.05.07.",
+      "label": "Commune Rurale: Dar Chaoui"
+    },
+    "15110507:service_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 157,
+      "column": "Q",
+      "cee_code": "01.511.05.07.",
+      "label": "Commune Rurale: Dar Chaoui"
+    },
+    "15110106:under15_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110106",
+      "method": "Population G:I sum"
+    },
+    "15110106:age60_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110106",
+      "method": "Population S:V sum"
+    },
+    "15110106:disability_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110106",
+      "method": "Population AE"
+    },
+    "15110106:precarious_housing_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110106",
+      "method": "Ménages J"
+    },
+    "15110106:no_piped_water_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110106",
+      "method": "100 - Ménages Y"
+    },
+    "15110106:children": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110106",
+      "method": "Municipal population D × under15_pct / 100"
+    },
+    "15110106:older": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110106",
+      "method": "Municipal population D × age60_pct / 100"
+    },
+    "15110517:under15_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110517",
+      "method": "Population G:I sum"
+    },
+    "15110517:age60_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110517",
+      "method": "Population S:V sum"
+    },
+    "15110517:disability_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110517",
+      "method": "Population AE"
+    },
+    "15110517:precarious_housing_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110517",
+      "method": "Ménages J"
+    },
+    "15110517:no_piped_water_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110517",
+      "method": "100 - Ménages Y"
+    },
+    "15110517:children": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110517",
+      "method": "Municipal population D × under15_pct / 100"
+    },
+    "15110517:older": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110517",
+      "method": "Municipal population D × age60_pct / 100"
+    },
+    "15110517:establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 158,
+      "column": "H",
+      "cee_code": "01.511.05.17.",
+      "label": "Commune Rurale: Laaouama"
+    },
+    "15110517:for_profit_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 158,
+      "column": "L",
+      "cee_code": "01.511.05.17.",
+      "label": "Commune Rurale: Laaouama"
+    },
+    "15110517:permanent_jobs": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 158,
+      "column": "M",
+      "cee_code": "01.511.05.17.",
+      "label": "Commune Rurale: Laaouama"
+    },
+    "15110517:industrial_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 158,
+      "column": "N",
+      "cee_code": "01.511.05.17.",
+      "label": "Commune Rurale: Laaouama"
+    },
+    "15110517:construction_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 158,
+      "column": "O",
+      "cee_code": "01.511.05.17.",
+      "label": "Commune Rurale: Laaouama"
+    },
+    "15110517:trade_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 158,
+      "column": "P",
+      "cee_code": "01.511.05.17.",
+      "label": "Commune Rurale: Laaouama"
+    },
+    "15110517:service_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 158,
+      "column": "Q",
+      "cee_code": "01.511.05.17.",
+      "label": "Commune Rurale: Laaouama"
+    },
+    "15110519:under15_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110519",
+      "method": "Population G:I sum"
+    },
+    "15110519:age60_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110519",
+      "method": "Population S:V sum"
+    },
+    "15110519:disability_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110519",
+      "method": "Population AE"
+    },
+    "15110519:precarious_housing_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110519",
+      "method": "Ménages J"
+    },
+    "15110519:no_piped_water_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110519",
+      "method": "100 - Ménages Y"
+    },
+    "15110519:children": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110519",
+      "method": "Municipal population D × under15_pct / 100"
+    },
+    "15110519:older": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110519",
+      "method": "Municipal population D × age60_pct / 100"
+    },
+    "15110519:establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 159,
+      "column": "H",
+      "cee_code": "01.511.05.19.",
+      "label": "Commune Rurale: HJAR ENNHAL"
+    },
+    "15110519:for_profit_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 159,
+      "column": "L",
+      "cee_code": "01.511.05.19.",
+      "label": "Commune Rurale: HJAR ENNHAL"
+    },
+    "15110519:permanent_jobs": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 159,
+      "column": "M",
+      "cee_code": "01.511.05.19.",
+      "label": "Commune Rurale: HJAR ENNHAL"
+    },
+    "15110519:industrial_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 159,
+      "column": "N",
+      "cee_code": "01.511.05.19.",
+      "label": "Commune Rurale: HJAR ENNHAL"
+    },
+    "15110519:construction_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 159,
+      "column": "O",
+      "cee_code": "01.511.05.19.",
+      "label": "Commune Rurale: HJAR ENNHAL"
+    },
+    "15110519:trade_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 159,
+      "column": "P",
+      "cee_code": "01.511.05.19.",
+      "label": "Commune Rurale: HJAR ENNHAL"
+    },
+    "15110519:service_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 159,
+      "column": "Q",
+      "cee_code": "01.511.05.19.",
+      "label": "Commune Rurale: HJAR ENNHAL"
+    },
+    "15110109:under15_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110109",
+      "method": "Population G:I sum"
+    },
+    "15110109:age60_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110109",
+      "method": "Population S:V sum"
+    },
+    "15110109:disability_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110109",
+      "method": "Population AE"
+    },
+    "15110109:precarious_housing_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110109",
+      "method": "Ménages J"
+    },
+    "15110109:no_piped_water_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110109",
+      "method": "100 - Ménages Y"
+    },
+    "15110109:children": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110109",
+      "method": "Municipal population D × under15_pct / 100"
+    },
+    "15110109:older": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110109",
+      "method": "Municipal population D × age60_pct / 100"
+    },
+    "15110109:establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 148,
+      "column": "H",
+      "cee_code": "01.511.01.09.",
+      "label": "Municipalité: Gueznaia"
+    },
+    "15110109:for_profit_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 148,
+      "column": "L",
+      "cee_code": "01.511.01.09.",
+      "label": "Municipalité: Gueznaia"
+    },
+    "15110109:permanent_jobs": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 148,
+      "column": "M",
+      "cee_code": "01.511.01.09.",
+      "label": "Municipalité: Gueznaia"
+    },
+    "15110109:industrial_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 148,
+      "column": "N",
+      "cee_code": "01.511.01.09.",
+      "label": "Municipalité: Gueznaia"
+    },
+    "15110109:construction_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 148,
+      "column": "O",
+      "cee_code": "01.511.01.09.",
+      "label": "Municipalité: Gueznaia"
+    },
+    "15110109:trade_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 148,
+      "column": "P",
+      "cee_code": "01.511.01.09.",
+      "label": "Municipalité: Gueznaia"
+    },
+    "15110109:service_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 148,
+      "column": "Q",
+      "cee_code": "01.511.01.09.",
+      "label": "Municipalité: Gueznaia"
+    },
+    "15110103:under15_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110103",
+      "method": "Population G:I sum"
+    },
+    "15110103:age60_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110103",
+      "method": "Population S:V sum"
+    },
+    "15110103:disability_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110103",
+      "method": "Population AE"
+    },
+    "15110103:precarious_housing_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110103",
+      "method": "Ménages J"
+    },
+    "15110103:no_piped_water_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110103",
+      "method": "100 - Ménages Y"
+    },
+    "15110103:children": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110103",
+      "method": "Municipal population D × under15_pct / 100"
+    },
+    "15110103:older": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110103",
+      "method": "Municipal population D × age60_pct / 100"
+    },
+    "15110103:establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 144,
+      "column": "H",
+      "cee_code": "01.511.01.03.",
+      "label": "Arrondissement: Bni Makada"
+    },
+    "15110103:for_profit_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 144,
+      "column": "L",
+      "cee_code": "01.511.01.03.",
+      "label": "Arrondissement: Bni Makada"
+    },
+    "15110103:permanent_jobs": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 144,
+      "column": "M",
+      "cee_code": "01.511.01.03.",
+      "label": "Arrondissement: Bni Makada"
+    },
+    "15110103:industrial_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 144,
+      "column": "N",
+      "cee_code": "01.511.01.03.",
+      "label": "Arrondissement: Bni Makada"
+    },
+    "15110103:construction_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 144,
+      "column": "O",
+      "cee_code": "01.511.01.03.",
+      "label": "Arrondissement: Bni Makada"
+    },
+    "15110103:trade_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 144,
+      "column": "P",
+      "cee_code": "01.511.01.03.",
+      "label": "Arrondissement: Bni Makada"
+    },
+    "15110103:service_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 144,
+      "column": "Q",
+      "cee_code": "01.511.01.03.",
+      "label": "Arrondissement: Bni Makada"
+    },
+    "15110107:under15_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110107",
+      "method": "Population G:I sum"
+    },
+    "15110107:age60_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110107",
+      "method": "Population S:V sum"
+    },
+    "15110107:disability_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110107",
+      "method": "Population AE"
+    },
+    "15110107:precarious_housing_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110107",
+      "method": "Ménages J"
+    },
+    "15110107:no_piped_water_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110107",
+      "method": "100 - Ménages Y"
+    },
+    "15110107:children": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110107",
+      "method": "Municipal population D × under15_pct / 100"
+    },
+    "15110107:older": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110107",
+      "method": "Municipal population D × age60_pct / 100"
+    },
+    "15110107:establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 147,
+      "column": "H",
+      "cee_code": "01.511.01.07.",
+      "label": "Arrondissement: Tanger-Médina"
+    },
+    "15110107:for_profit_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 147,
+      "column": "L",
+      "cee_code": "01.511.01.07.",
+      "label": "Arrondissement: Tanger-Médina"
+    },
+    "15110107:permanent_jobs": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 147,
+      "column": "M",
+      "cee_code": "01.511.01.07.",
+      "label": "Arrondissement: Tanger-Médina"
+    },
+    "15110107:industrial_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 147,
+      "column": "N",
+      "cee_code": "01.511.01.07.",
+      "label": "Arrondissement: Tanger-Médina"
+    },
+    "15110107:construction_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 147,
+      "column": "O",
+      "cee_code": "01.511.01.07.",
+      "label": "Arrondissement: Tanger-Médina"
+    },
+    "15110107:trade_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 147,
+      "column": "P",
+      "cee_code": "01.511.01.07.",
+      "label": "Arrondissement: Tanger-Médina"
+    },
+    "15110107:service_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 147,
+      "column": "Q",
+      "cee_code": "01.511.01.07.",
+      "label": "Arrondissement: Tanger-Médina"
+    },
+    "15110105:under15_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110105",
+      "method": "Population G:I sum"
+    },
+    "15110105:age60_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110105",
+      "method": "Population S:V sum"
+    },
+    "15110105:disability_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110105",
+      "method": "Population AE"
+    },
+    "15110105:precarious_housing_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110105",
+      "method": "Ménages J"
+    },
+    "15110105:no_piped_water_pct": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110105",
+      "method": "100 - Ménages Y"
+    },
+    "15110105:children": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110105",
+      "method": "Municipal population D × under15_pct / 100"
+    },
+    "15110105:older": {
+      "workbook": "demography.xlsx",
+      "hcp_code": "15110105",
+      "method": "Municipal population D × age60_pct / 100"
+    },
+    "15110106:establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 146,
+      "column": "H",
+      "cee_code": "01.511.01.06.",
+      "label": "Arrondissement: Charf-Souani"
+    },
+    "15110106:for_profit_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 146,
+      "column": "L",
+      "cee_code": "01.511.01.06.",
+      "label": "Arrondissement: Charf-Souani"
+    },
+    "15110106:permanent_jobs": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 146,
+      "column": "M",
+      "cee_code": "01.511.01.06.",
+      "label": "Arrondissement: Charf-Souani"
+    },
+    "15110106:industrial_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 146,
+      "column": "N",
+      "cee_code": "01.511.01.06.",
+      "label": "Arrondissement: Charf-Souani"
+    },
+    "15110106:construction_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 146,
+      "column": "O",
+      "cee_code": "01.511.01.06.",
+      "label": "Arrondissement: Charf-Souani"
+    },
+    "15110106:trade_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 146,
+      "column": "P",
+      "cee_code": "01.511.01.06.",
+      "label": "Arrondissement: Charf-Souani"
+    },
+    "15110106:service_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 146,
+      "column": "Q",
+      "cee_code": "01.511.01.06.",
+      "label": "Arrondissement: Charf-Souani"
+    },
+    "15110105:establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 145,
+      "column": "H",
+      "cee_code": "01.511.01.05.",
+      "label": "Arrondissement: Charf-Mghogha"
+    },
+    "15110105:for_profit_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 145,
+      "column": "L",
+      "cee_code": "01.511.01.05.",
+      "label": "Arrondissement: Charf-Mghogha"
+    },
+    "15110105:permanent_jobs": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 145,
+      "column": "M",
+      "cee_code": "01.511.01.05.",
+      "label": "Arrondissement: Charf-Mghogha"
+    },
+    "15110105:industrial_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 145,
+      "column": "N",
+      "cee_code": "01.511.01.05.",
+      "label": "Arrondissement: Charf-Mghogha"
+    },
+    "15110105:construction_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 145,
+      "column": "O",
+      "cee_code": "01.511.01.05.",
+      "label": "Arrondissement: Charf-Mghogha"
+    },
+    "15110105:trade_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 145,
+      "column": "P",
+      "cee_code": "01.511.01.05.",
+      "label": "Arrondissement: Charf-Mghogha"
+    },
+    "15110105:service_establishments": {
+      "workbook": "economy.xlsx",
+      "sheet": "CEE",
+      "row": 145,
+      "column": "Q",
+      "cee_code": "01.511.01.05.",
+      "label": "Arrondissement: Charf-Mghogha"
+    }
+  },
+  "vulnerability_method": {
+    "version": "critic-v1",
+    "weights": {
+      "Age sensitivity": 0.22974048524843835,
+      "Disability": 0.25243510459147267,
+      "Precarious housing": 0.28302320383490537,
+      "Lack of running water": 0.23480120632518356
+    },
+    "minima": {
+      "Age sensitivity": 35.8,
+      "Disability": 2.6,
+      "Precarious housing": 0.1,
+      "Lack of running water": 0.3
+    },
+    "maxima": {
+      "Age sensitivity": 42.0,
+      "Disability": 12.5,
+      "Precarious housing": 1.6,
+      "Lack of running water": 62.2
+    },
+    "reference": "11 monitored communes, RGPH 2024",
+    "doi": "10.1016/0305-0548(94)00059-H"
+  }
+}

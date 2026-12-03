@@ -1,5 +1,5 @@
 import { FLOOD_LAYERS } from './FloodHeatmap';
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { GeoJSON, MapContainer, TileLayer } from 'react-leaflet';
 import { useApiQuery } from '../../hooks/useApiQuery';
 import { basemaps } from '../../data/mapLayers';
@@ -31,8 +31,17 @@ export function FloodControls({ feed, compact = false }) {
   const { time, setWanted, meta, latest, map, data, retry } = feed;
   const times = meta?.future_timestamps ?? [];
   const index = times.indexOf(time);
+  const [playing,setPlaying]=useState(false);
+  const [speed,setSpeed]=useState(1);
+  useEffect(()=>{
+    if(!playing || !data || index<0) return;
+    if(index>=times.length-1){setPlaying(false);return;}
+    const timer=setTimeout(()=>setWanted(times[index+1]),1500/speed);
+    return ()=>clearTimeout(timer);
+  },[playing,speed,index,time,data,times,setWanted]);
   const error = latest.status === 'error' || (time && map.status === 'error');
   const expired = meta?.freshness === 'expired' || (meta && !times.length);
+  useEffect(()=>{if(error || expired) setPlaying(false);},[error,expired]);
   return <div className={'flood-controls' + (compact ? ' flood-compact' : '')}>
     <div className="flood-controls-row">
       <label>Valid time (Tangier) <select value={time} disabled={!times.length} onChange={e => setWanted(e.target.value)}>
@@ -44,6 +53,11 @@ export function FloodControls({ feed, compact = false }) {
         <button type="button" aria-label="Next forecast hour" disabled={index < 0 || index >= times.length - 1} onClick={() => setWanted(times[index + 1])}>+1 h</button>
       </div>
     </div>
+    {times.length>0 && <div className="impact-playback">
+      <button type="button" onClick={()=>setPlaying(v=>!v)} disabled={!data&&!playing}>{playing?'Pause':'Play forecast'}</button>
+      <input type="range" aria-label="Forecast hour" min={0} max={times.length-1} value={Math.max(0,index)} onChange={e=>{setPlaying(false);setWanted(times[Number(e.target.value)]);}}/>
+      <select aria-label="Playback speed" value={speed} onChange={e=>setSpeed(Number(e.target.value))}><option value={1}>1x</option><option value={2}>2x</option><option value={4}>4x</option></select>
+    </div>}
     {error ? <p role="status">Flood forecast unavailable. <button type="button" onClick={retry}>Retry</button></p>
       : expired ? <p role="status">Forecast expired. Awaiting a new published run. <button type="button" onClick={retry}>Refresh</button></p>
       : !data ? <p role="status">{map.status === 'ready' ? 'Forecast consistency check failed.' : 'Loading verified flood forecast…'} <button type="button" onClick={retry}>Retry</button></p>

@@ -1,0 +1,21 @@
+/* Dashboard theme bridge; no simulation logic or terrain changes. */
+@font-face{font-family:Geist;src:url('/simulation/theme-fonts/geist.woff2') format('woff2');font-weight:400 700;font-display:swap}
+@font-face{font-family:Instrument Sans;src:url('/simulation/theme-fonts/instrument-sans.woff2') format('woff2');font-weight:400 700;font-display:swap}
+:root{--scene-bg:radial-gradient(ellipse at 7% 4%,#2b4c64,transparent 55%),linear-gradient(145deg,#1c3446,#24382f);--scene-card:linear-gradient(145deg,#304952,#263b43);--scene-line:#456067;--scene-shadow:0 8px 24px #10232e30}
+:root[data-theme="light"]{--scene-bg:radial-gradient(ellipse at 7% 4%,#9fafd3 0%,transparent 48%),radial-gradient(ellipse at 100% 20%,#b1a1cb 0%,transparent 48%),linear-gradient(145deg,#b9c3df,#cbd0e3 53%,#c2b7d6);--scene-card:linear-gradient(145deg,#ced3e6,#bcc5dd);--scene-line:#a1acc9;--scene-shadow:0 8px 24px #48567522}
+html,body,#root{background:transparent!important}
+.app{--panel-bg:#263f47;--panel-border:#456067;--panel-text:#e3f0ee;--panel-muted:#b1c8cb;--panel-accent:#aedcc7;--metric-bg:#304b51;--sim-blue:#9ed9ee;--sim-button:#35594f;background:var(--scene-bg)!important;font-family:Geist,system-ui,sans-serif}
+:root[data-theme="light"] .app{--panel-bg:#cbd0e5;--panel-border:#a1acc9;--panel-text:#28344f;--panel-muted:#3e4965;--panel-accent:#36466c;--metric-bg:#bac2dc;--sim-blue:#365d89;--sim-button:#b0b9d7;--sim-amber:#80551c;--sim-exposure:#9e4137;background:var(--scene-bg)!important}
+.app :is(.info-panel,.workspace-panel,.population-panel,.population-banner,.exposure-banner,.hydraulic-sidebar){background:var(--scene-card)!important;border:1px solid var(--scene-line)!important;box-shadow:var(--scene-shadow)!important;color:var(--panel-text)!important;border-radius:16px;font-family:Geist,system-ui,sans-serif!important;backdrop-filter:none}
+.app :is(.info-panel,.workspace-panel) :is(h1,h2,h3){font-family:Instrument Sans,Geist,system-ui,sans-serif;letter-spacing:-.025em;font-weight:650;color:var(--panel-accent)}
+.app :is(.info-panel,.workspace-panel) h1,.app .hydraulic-sidebar h2{font-size:18px}
+.app :is(.flood-readout,.hydraulic-discharge,.hydraulic-metric,.population-context){background:var(--metric-bg)!important;border-radius:11px;color:var(--panel-text)}
+.app :is(.flood-controls,.hint,.equation-variable){border-color:var(--panel-border)}
+.app :is(.flood-controls label,.capacity-hint,.info-panel p,.workspace-panel p,.workspace-panel small){color:var(--panel-muted)}
+.app :is(.flood-readout strong,.hydraulic-answer,.hydraulic-metric strong){color:var(--sim-blue);font-variant-numeric:tabular-nums}
+.app .population-stats strong{color:var(--panel-accent)}
+.app .reset-button{background:var(--sim-button);border:1px solid var(--panel-border);color:var(--panel-text);border-radius:9px;font-weight:600}
+.app input[type=range]{accent-color:var(--panel-accent)}
+.app :focus-visible{outline:2px solid var(--panel-accent);outline-offset:3px}
+.app canvas{background:transparent!important}
+@media(max-width:760px){.app :is(.info-panel,.workspace-panel){border-radius:10px}}

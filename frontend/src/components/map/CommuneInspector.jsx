@@ -1,17 +1,18 @@
+import { InspectorImpact } from "../impact/ImpactPanel";
 import { m, useReducedMotion } from 'motion/react';
 import { panel, quietPanel } from '../motion/transitions';
 import { X } from 'lucide-react';
-import { drainageLayers, mfdLayers, territoryLayers } from '../../data/mapLayers';
+import { drainageLayers } from '../../data/mapLayers';
 import { studyArea } from '../../data/studyArea';
 import { IconButton } from '../common/IconButton';
 import { LayerStatus } from '../common/LayerStatus';
 import { formatValue } from './popups';
 
 const sections = [
-  ['Territory', [...territoryLayers, { label: 'Area', field: 'area', decimals: 2, unit: 'km²' }]],
+  ['Geographic information', [ { label: 'Area', field: 'area', decimals: 2, unit: 'km²' }]],
   ['River and stream network (MERIT)', [
     { label: 'Mapped river and stream length', field: 'river_length', decimals: 2, unit: 'km' },
-    ...drainageLayers,
+    ...drainageLayers.filter(layer => layer.id === 'drainage-density'),
   ]],
 ];
 
@@ -25,7 +26,7 @@ function IndicatorValues({ values, fields }) {
   );
 }
 
-export function CommuneInspector({ entry, result, historical, onClose }) {
+export function CommuneInspector({ entry, result, historical, forecastTime, forecastRun, onClose }) {
   const profile = entry.profile;
   const reduced = useReducedMotion();
 
@@ -61,13 +62,10 @@ export function CommuneInspector({ entry, result, historical, onClose }) {
               <IndicatorValues values={profile} fields={fields} />
             </section>
           ))}
-          <section className="inspector-section" aria-label="Upstream water collection area (MFD)">
-            <h3>Upstream water collection area (MFD)</h3>
 
-            <IndicatorValues values={profile} fields={mfdLayers} />
-          </section>
         </>
       )}
+      <InspectorImpact entry={entry} forecastTime={forecastTime} forecastRun={forecastRun} />
     </m.aside>
   );
 }
