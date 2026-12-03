@@ -52,7 +52,9 @@ function App() {
 
   const runoff = hydraulic.effectiveRainfall
   const riverWidth = hydraulicParams.width
-  const targetRise = hydraulic.depth
+  // Illustrative floodplain visualization, not Manning depth.
+  const targetRise = Math.min(30, runoff / capacity * 10)
+  const visualRiverWidth = 12 + rainfall * 0.6
 
   // Smoothly animate the visual water level.
   useEffect(() => {
@@ -204,8 +206,10 @@ function App() {
 <div className="flood-readout">
             <div>Effective rainfall <span className="science-symbol">(P<sub>e</sub>)</span></div>
             <strong>{runoff.toFixed(1)} mm</strong>
-            <div>Estimated water depth <span className="science-symbol">(h)</span></div>
+            <div>Calculated channel depth <span className="science-symbol">(h)</span></div>
             <strong>{hydraulic.depth.toFixed(2)} m</strong>
+            <div>Illustrative water rise</div>
+            <strong>{displayRise.toFixed(2)} m</strong>
           </div>
 
 
@@ -378,7 +382,7 @@ function App() {
           {/* Dynamic river */}
           <Rivers
             data={rivers}
-            width={riverWidth}
+            width={visualRiverWidth}
           rise={displayRise} />
 
           {/* Illustrative city */}
@@ -386,7 +390,7 @@ function App() {
           <VillageRoadNetwork
             terrain={terrain}
             rivers={rivers}
-            waterWidth={riverWidth}
+            waterWidth={visualRiverWidth}
           />
 
 
