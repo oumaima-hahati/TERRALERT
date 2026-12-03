@@ -1150,7 +1150,26 @@ def map_question(request: MapQuestion):
         }
 
 
-    if mode == "data" and configuration():
+    explicit_rainfall_period = bool(
+        re.search(r"\b(?:19|20)\d{2}\b", text)
+        and re.search(
+            r"\b(rainfall|rain|precipitation|pluie|pluviometrie)\b",
+            text
+        )
+    )
+
+    if explicit_rainfall_period:
+        try:
+            explicit_rainfall_period = bool(
+                names_in(text, communes(), normalize)
+            )
+        except DATA_ERRORS:
+            explicit_rainfall_period = False
+
+    if explicit_rainfall_period:
+        mode = "data"
+
+    if mode == "data" and configuration() and not explicit_rainfall_period:
         semantic = semantic_conversation_mode(routing_question)
 
         # Preserve the validated database router for
