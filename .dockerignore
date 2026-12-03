@@ -19,3 +19,8 @@ data/wildfires/gis/wildfire_forecast_*
 deploy/shared.env
 deploy/worker.env
 deploy/compose.env
+
+# Generated local simulation: always rebuild from the committed module.
+frontend/public/simulation
+**/.git
+TERRALERT/
