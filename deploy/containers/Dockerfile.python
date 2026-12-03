@@ -1,8 +1,9 @@
 FROM python:3.12.14-slim AS base
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
-COPY backend/requirements.txt backend/requirements.txt
-RUN pip install --no-cache-dir -r backend/requirements.txt \
+COPY backend/requirements.txt backend/requirements-deploy.lock backend/
+RUN pip install --no-cache-dir -r backend/requirements.txt -c backend/requirements-deploy.lock \
+    && pip check \
     && groupadd -g 10001 terralert && useradd -u 10001 -g terralert -M terralert
 
 FROM base AS sources
@@ -31,6 +32,7 @@ USER root
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements-science.txt .
-RUN pip install --no-cache-dir -r requirements-science.txt
+RUN pip install --no-cache-dir -r requirements-science.txt -c backend/requirements-deploy.lock \
+    && pip check
 USER terralert
 CMD ["python", "-m", "scripts.schedule_science", "--catch-up"]
