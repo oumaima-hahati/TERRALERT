@@ -2,8 +2,7 @@
 import { m } from 'motion/react';
 import { rise, stage } from '../components/motion/transitions';
 import { useEffect, useRef, useState } from 'react';
-import { Download, X } from 'lucide-react';
-import { MonitorChart, seriesOption } from '../components/charts/MonitorChart';
+import { Download, Maximize2, Minimize2, RotateCcw, Sparkles, X } from 'lucide-react';
 import { IconButton } from '../components/common/IconButton';
 import { useMapState } from '../context/MapState';
 import { endpoints, readClimateSeries, readRecords } from '../services/api';
@@ -11,17 +10,19 @@ import { CommunePicker, useFeed } from './Monitoring';
 import { aggregateObservations, exportCsv, number } from './monitoring-utils';
 import { ClimateDetails, AnomalyFrequency, WeatherDistributions } from './AnalysisDetails';
 import { ScienceOperations } from './ScienceOperations';
+import { AnalyticsChart, AnalyticsHeatmap, HazardCompanion, ObservationExtremes, analyticalSeries, displayValue, rankingOptions } from './AnalyticsVisuals';
+import './analytics-workspace.css';
 
 const modes = {
-  climate: 'Climate averages', observations: 'Weather trends', indicators: 'Commune indicators', detections: 'Fire archive', anomalies: 'Weather anomalies',
+  climate: 'Climate averages', observations: 'Weather trends', indicators: 'Commune statistics', detections: 'Fire archive', anomalies: 'Weather anomalies',
 };
 const workspaces = {
-  climate: ['Climate & trends', 'climate', 'Compare the 2001–2025 climate baseline with observed annual and seasonal trends.'],
+  climate: ['Climate averages and trends', 'climate', 'Explore average weather conditions from 2001 to 2025 and compare them with past weather trends.'],
   history: ['Historical weather', 'observations', 'Explore daily observations and how rainfall and temperature are distributed.'],
   comparisons: ['Commune comparisons', 'indicators', 'Rank monitored communes or align observed time series for a shared period.'],
-  anomalies: ['Weather anomalies', 'anomalies', 'Inspect Isolation Forest scores, flagged readings and regional frequency.'],
-  hazards: ['Historical hazards', 'indicators', 'Explore historical heat, cold, fire weather and satellite detections.'],
-  operations: ['Scientific operations', 'operations', 'Follow worker executions and review the approved model and historical evaluation.'],
+  anomalies: ['Weather anomalies', 'anomalies', 'Explore unusual combinations of weather readings detected by the Isolation Forest model, and how often they occur.'],
+  hazards: ['Past hazard indicators', 'indicators', 'Explore flood-related terrain, historical fire weather and detections, and observed heat and cold indicators.'],
+  operations: ['System and model monitoring', 'operations', 'Check automated monitoring updates, the approved model and its historical evaluation.'],
 };
 const initialWorkspace = () => {
   const query = new URLSearchParams(window.location.hash.split('?')[1]);
@@ -40,22 +41,34 @@ export const measures = {
   },
   indicators: {
     population: ['Population', 'people'], density: ['Population density', 'people/km²'],
-    area: ['Area', 'km²'], elevation: ['Mean elevation', 'm'], slope: ['Mean slope', '°'],
+    area: ['Area', 'km²'], elevation: ['Average altitude', 'm'], slope: ['Average terrain steepness', '°'],
     vegetation: ['Vegetation cover', '%'], urban: ['Urban land cover', '%'], tree: ['Tree cover', '%'],
-    drainage: ['Drainage density', 'km/km²'], river_length: ['Total mapped river length', 'km'], distance: ['Mean river distance', 'm'], stream: ['Maximum stream order', 'order'],
-    mfd_mean: ['Mean MFD contributing area', 'km²'], mfd_median: ['Median MFD contributing area', 'km²'],
-    mfd_p95: ['95th-percentile MFD contributing area', 'km²'], mfd_p99: ['99th-percentile MFD contributing area', 'km²'],
-    mfd_max: ['Maximum MFD contributing area', 'km²'], mfd_coverage: ['MFD valid pixel coverage', '%'],
+    drainage: ['River network density', 'km/km²'], river_length: ['Total mapped river length', 'km'], distance: ['Mean river distance', 'm'], stream: ['Maximum stream order', 'order'],
+    mfd_mean: ['Average upstream water collection area (MFD)', 'km²'], mfd_median: ['Median upstream water collection area (MFD)', 'km²'],
+    mfd_p95: ['95th percentile of upstream water collection area (MFD)', 'km²'], mfd_p99: ['99th percentile of upstream water collection area (MFD)', 'km²'],
+    mfd_max: ['Largest upstream water collection area (MFD)', 'km²'], mfd_coverage: ['Upstream area data coverage (MFD)', '%'],
     heatwave_events: ['Heatwave events', 'events'],
     heatwave_days: ['Heatwave days', 'days'], potential_person_days_2024: ['Potential heatwave exposure', 'person-days'],
     coldwave_events: ['Cold-wave events', 'events'], coldwave_days: ['Cold-wave days', 'days'],
-    coldwave_pct: ['Cold-wave day share', '%'], fwi_mean: ['Historical mean FWI', 'index'],
-    fwi_max: ['Historical maximum FWI', 'index'], high_days: ['High-or-higher FWI days', 'days'],
-    high_pct: ['High-or-higher FWI day share', '%'], extreme_days: ['Extreme FWI days', 'days'],
+    coldwave_pct: ['Cold-wave day share', '%'], fwi_mean: ['Average historical fire danger index (FWI)', 'index'],
+    fwi_max: ['Highest historical fire danger index (FWI)', 'index'], high_days: ['Days with high or higher fire danger', 'days'],
+    high_pct: ['Share of days with high or higher fire danger', '%'], extreme_days: ['Days with extreme fire danger', 'days'],
   },
-  detections: { detections: ['Archived thermal detections', 'detections'] },
-  anomalies: { score: ['Weather anomaly score', 'score'], flagged: ['Flagged anomaly days', 'days'] },
+  detections: { detections: ['Past heat sources detected by satellite', 'detections'] },
+  anomalies: { score: ['Weather anomaly score', 'score'], flagged: ['Days flagged as unusual', 'days'] },
 };
+const hazardFilters = {
+  flood: ['Flooding', /^(?:drainage$|river_length$|distance$|stream$|mfd_|elevation$|slope$|area$)/, 'drainage',
+    'Explore how rivers and terrain influence flooding. See Forecasts for experimental flood assessments.'],
+  fire: ['Forest and vegetation fires', /^(?:fwi_|high_|extreme_)/, 'fwi_mean',
+    'Historical FWI describes the weather’s potential for vegetation fires. Satellite detections are thermal observations, and may have other causes.'],
+  heat: ['Heatwaves', /^(?:heatwave_|potential_person_days)/, 'heatwave_days',
+    'Historical heatwave events and days use the published temperature and duration rules. Potential exposure uses the reference population.'],
+  cold: ['Cold waves', /^coldwave_/, 'coldwave_days',
+    'Historical cold-wave events, days and day share use the published temperature and duration rules.'],
+};
+const hazardForMeasure = field => Object.entries(hazardFilters).find(([, [, pattern]]) => pattern.test(field ?? ''))?.[0] ?? 'heat';
+const hazardMeasure = /^(?:heatwave|coldwave|potential_person_days|fwi_|high_|extreme_)/;
 const seasons = ['DJF', 'MAM', 'JJA', 'SON'];
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -84,59 +97,21 @@ function chartData(rows, mode, period, field) {
     points: Object.entries(Object.groupBy(row.data, item => item.date.slice(0, period === 'annual' ? 4 : 7)))
       .map(([bucket, readings]) => [bucket, readings.filter(item => item.flagged).length]),
   }));
-  if (mode === 'indicators') return rows.map(row => ({ name: row.name, points: [[row.name, number(row[field])]] }));
+  if (mode === 'indicators') return rows.map(row => ({ name: row.name, points: [[row.name, Number.isFinite(row[field]) ? row[field] : null]] }));
   return rows.map(row => ({
     name: row.name + (row.source ? ` · ${row.source}${row.version === 'unspecified' ? '' : ' ' + row.version}` : ''),
     points: mode === 'observations' ? aggregateObservations(row.data, period, field) : row.data.map(item =>
-      [mode === 'climate' ? period === 'seasonal' ? item.season : months[item.month - 1] : item.date, number(item[field])],
+      [mode === 'climate' ? period === 'seasonal' ? item.season : months[item.month - 1] : item.date, Number.isFinite(item[field]) ? item[field] : null],
     ),
   }));
-}
-
-function Heatmap({ data, label, unit }) {
-  const years = [...new Set(data.map(([date]) => date.slice(0, 4)))];
-  const values = data.flatMap(([date, value]) => {
-    if (value === null) return [];
-    return [[Number(date.slice(5)) - 1, years.indexOf(date.slice(0, 4)), value]];
-  });
-  if (!values.length) return <p className="monitor-empty">No complete monthly values are available for this heatmap.</p>;
-  return <MonitorChart label={'Historical ' + label.toLowerCase() + ' heatmap'} option={{
-    xAxis: { type: 'category', data: months },
-    yAxis: { type: 'category', data: years },
-    grid: { top: 24, bottom: 68 },
-    visualMap: { min: Math.min(...values.map(item => item[2])), max: Math.max(...values.map(item => item[2])),
-      dimension: 2, orient: 'horizontal', left: 'center', bottom: 8, calculable: true,
-      inRange: { color: ['#dcefe8', '#27846d', '#57388e'] }, text: [unit, ''] },
-    tooltip: { trigger: 'item', formatter: item => `${months[item.value[0]]} ${years[item.value[1]]} · ${item.value[2]} ${unit}` },
-    series: [{ type: 'heatmap', data: values }],
-  }} />;
-}
-
-function ScoreDistribution({ rows, threshold }) {
-  const scores = rows.flatMap(row => row.data.map(item => item.score)).filter(Number.isFinite);
-  if (!scores.length) return null;
-  const low = Math.min(...scores);
-  const high = Math.max(...scores);
-  const width = (high - low) / 12 || 1;
-  const bins = Array.from({ length: 12 }, (_, i) => (low + i * width).toFixed(3));
-  const counts = [Array(12).fill(0), Array(12).fill(0)];
-  for (const score of scores) {
-    counts[score <= threshold ? 0 : 1][Math.min(11, Math.floor((score - low) / width))] += 1;
-  }
-  return <MonitorChart label="Distribution of Isolation Forest scores" option={seriesOption(bins, [
-    { name: 'Flagged by the model', type: 'bar', data: counts[0], stack: 'frequency' },
-    { name: 'Other scored days', type: 'bar', data: counts[1], stack: 'frequency' },
-  ], 'days')}>
-    Score bins use the model’s documented cutoff to separate flagged readings.
-  </MonitorChart>;
 }
 
 function UnusualObservations({ rows }) {
   const results = rows.flatMap(row => row.data.filter(item => item.flagged).map(item => ({ ...item, name: row.name })))
     .sort((a, b) => a.score - b.score || a.date.localeCompare(b.date));
   if (!results.length) return <p className="muted">The model flagged no days in this selection.</p>;
-  return <details className="anomaly-observations">
-    <summary>Weather on the most unusual days</summary>
+  return <div className="anomaly-observations">
+    <p className="panel-note">Weather on the most unusual days</p>
     <div className="monitor-table"><table>
       <thead><tr><th>Commune</th><th>Date</th><th>Score</th><th>Min / max °C</th><th>Rainfall mm</th>
         <th>3-day rain mm</th><th>Humidity %</th><th>Wind m/s</th></tr></thead>
@@ -147,6 +122,14 @@ function UnusualObservations({ rows }) {
         <td>{number(row.humidity_mean_pct, 1)}</td><td>{number(row.wind_mean_ms, 1)}</td>
       </tr>)}</tbody>
     </table></div>
+  </div>;
+}
+
+function AnalyticsDisclosure({ label, children }) {
+  const [open, setOpen] = useState(false);
+  return <details className="analytics-disclosure" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>{label}</summary>
+    {open && children}
   </details>;
 }
 
@@ -165,6 +148,12 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
   const [draftEnd, setDraftEnd] = useState('');
   const [rangeError, setRangeError] = useState('');
   const [rankAll, setRankAll] = useState(true);
+  const [hazard, setHazard] = useState('heat');
+  const [logarithmic, setLogarithmic] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [assistantTarget, setAssistantTarget] = useState(null);
+  const assistantButton = useRef(null);
+  const requestedContext = useRef(null);
   useEffect(() => {
     const target = state.chartTarget;
     if (!target) return;
@@ -173,6 +162,9 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
     setWorkspace(tab);
     setMode(target.product);
     setMeasure(target.measure);
+    if (tab === 'hazards') setHazard(target.product === 'detections' ? 'fire' : hazardForMeasure(target.measure));
+    setLogarithmic(false);
+    setAssistantTarget(null);
     setPeriod(target.period ?? 'monthly');
     setRankAll(Boolean(target.regional));
     setCompare(target.compare ?? []);
@@ -187,13 +179,24 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
   const codes = selected.join(',');
   const regional = mode === 'indicators' && rankAll;
   const isOperations = mode === 'operations';
+  const selectedName = entries.find(item => item.code === code)?.name;
+  const chartContext = mode in modes && codes ? {
+    product: mode, measure, commune_codes: regional ? [] : codes.split(','), scope: regional ? 'regional' : 'selected',
+    period, start, end, display: heatmap ? 'heatmap' : 'series',
+  } : null;
   useEffect(() => {
     const chart = mode in modes && codes ? {
       product: mode, measure, commune_codes: regional ? [] : codes.split(','), scope: regional ? 'regional' : 'selected',
       period, start, end, display: heatmap ? 'heatmap' : 'series',
     } : null;
+    setAssistantTarget(null);
     setState(current => ({ ...current, chart }));
-    return () => setState(current => current.chart === chart ? { ...current, chart: null } : current);
+    return () => {
+      const context = requestedContext.current;
+      requestedContext.current = null;
+      setState(current => current.chart === chart || (context && current.chart === context)
+        ? { ...current, chart: null } : current);
+    };
   }, [codes, end, heatmap, measure, mode, period, regional, setState, start]);
   const query = { communes: regional ? 'all' : codes };
   if (mode === 'climate') query.period = period;
@@ -211,8 +214,10 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
   const data = chartData(rows, mode, heatmap ? 'monthly' : plottedPeriod, measure);
   const dates = [...new Set(data.flatMap(item => item.points.map(([key]) => key)))].sort();
   const actualDates = mode === 'observations' ? rows.flatMap(row => row.data.map(item => item.date)).sort() : [];
-  const orderedRanks = mode === 'indicators' && [...data].sort((a, b) => (b.points[0][1] ?? -Infinity) - (a.points[0][1] ?? -Infinity));
-  const categories = mode === 'indicators' ? orderedRanks.map(row => row.name) : mode === 'climate' ? plottedPeriod === 'seasonal' ? seasons : months
+  const rankedRows = mode === 'indicators' ? data.map(row => ({
+    name: row.name, value: row.points[0][1], code: entries.find(entry => entry.name === row.name)?.code,
+  })).filter(row => Number.isFinite(row.value)).sort((a, b) => b.value - a.value || a.name.localeCompare(b.name)) : [];
+  const categories = mode === 'indicators' ? rankedRows.map(row => row.name) : mode === 'climate' ? plottedPeriod === 'seasonal' ? seasons : months
     : mode === 'observations' ? dateCategories(actualDates[0], actualDates.at(-1), heatmap ? 'monthly' : plottedPeriod) : dates;
   const byName = data.map(({ name, points }) => ({ name, values: new Map(points) }));
   const bars = mode === 'indicators';
@@ -220,31 +225,72 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
     : byName.map(({ name, values }) => ({ name, type: mode === 'detections' || measure === 'flagged' || measure.includes('rainfall') || measure.includes('precipitation') ? 'bar' : 'line',
       data: categories.map(key => values.get(key) ?? null) }));
   const hasData = series.some(item => item.data.some(value => value !== null));
-  const highlighted = mode === 'anomalies' && measure === 'score' ? rows.map(row => ({
-    name: row.name + ' · flagged', type: 'scatter', z: 6, symbolSize: 6,
-    itemStyle: { color: '#c77748' },
-    data: row.data.filter(item => item.flagged).map(item => [item.date, item.score]),
+  const scoreValues = mode === 'anomalies' && measure === 'score' ? rows.flatMap(row => row.data.map(item => item.score)).filter(Number.isFinite) : [];
+  const strongest = new Set((scoreValues.length ? rows : []).flatMap(row => (row.data ?? []).filter(item => item.flagged && Number.isFinite(item.score))
+    .map(item => ({ key: row.name + item.date, score: item.score }))).sort((a, b) => a.score - b.score).slice(0, 12).map(item => item.key));
+  const highlighted = scoreValues.length ? rows.map(row => ({
+    name: row.name + ' · flagged', type: 'scatter', z: 6,
+    itemStyle: { color: '#be4d59' },
+    symbolSize: value => strongest.has(row.name + value[0]) ? 10 : 5,
+    data: row.data.filter(item => item.flagged && Number.isFinite(item.score)).map(item => [item.date, item.score]),
   })) : [];
   const title = mode === 'climate' ? (plottedPeriod === 'seasonal' ? 'Seasonal ' : 'Monthly ') + label.toLowerCase() : label;
+  const canLog = mode === 'indicators' && measure === 'population' && rankedRows.some(row => row.value > 0);
+  const chartOptions = bars ? rankingOptions(rankedRows, {
+    unit, field: measure, hazard: workspace === 'hazards' ? hazard : undefined, selected: selectedName, logarithmic: canLog && logarithmic,
+  }) : analyticalSeries(categories, [...series, ...highlighted], unit, measure, {
+    zoom: categories.length > 18, threshold: scoreValues.length ? result.data?.threshold : undefined,
+    scoreBounds: scoreValues.length ? scoreValues.reduce(([min, max], value) => [Math.min(min, value), Math.max(max, value)], [Infinity, -Infinity]) : undefined,
+  });
+  const visibleMeasures = Object.entries(measures[mode] ?? {}).filter(([key]) => mode !== 'indicators' || key === measure ||
+    (workspace === 'hazards' ? hazardFilters[hazard][1].test(key) : !hazardMeasure.test(key)));
 
   function chooseMode(next) {
     setMode(next);
+    setExpanded(false);
+    setLogarithmic(false);
     setPeriod(next === 'observations' ? 'daily' : 'monthly');
     setHeatmap(false);
-    setMeasure(next === 'indicators' && workspace === 'hazards' ? 'heatwave_days' : Object.keys(measures[next] ?? {})[0]);
+    setMeasure(next === 'indicators' && workspace === 'hazards' ? hazardFilters[hazard][2] : Object.keys(measures[next] ?? {})[0]);
   }
 
   function chooseWorkspace(next) {
     setWorkspace(next);
     const product = workspaces[next][1];
     chooseMode(product);
-    if (next === 'hazards') setMeasure('heatwave_days');
+    if (next === 'hazards') setMeasure(hazardFilters[hazard][2]);
     if (next === 'comparisons') setMeasure('population');
   }
 
-  function askAbout(chart) {
-    setState(current => ({ ...current, chart }));
+  function selectContext(chart) {
+    setAssistantTarget(chart);
+    assistantButton.current?.focus();
+  }
+
+  function askAbout() {
+    const context = assistantTarget ?? chartContext;
+    requestedContext.current = context;
+    setState(current => ({ ...current, chart: context }));
     openAssistant();
+  }
+
+  function resetFilters() {
+    const defaultCode = entries.find(item => item.name === 'Médina')?.code ?? entries[0]?.code;
+    if (defaultCode && defaultCode !== code) onChange(defaultCode);
+    setCompare([]);
+    setDraftStart('');
+    setDraftEnd('');
+    setRangeError('');
+    setHeatmapSeries('');
+    setRankAll(true);
+    setState(current => ({ ...current, dateRange: { start: '', end: '' } }));
+    chooseMode(workspaces[workspace][1]);
+  }
+
+  function chooseHazard(next) {
+    setHazard(next);
+    setMode('indicators');
+    setMeasure(hazardFilters[next][2]);
   }
 
   function applyRange(event) {
@@ -259,69 +305,81 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
     setState(current => ({ ...current, dateRange: { start: from, end: to } }));
   }
 
-  return <m.div variants={stage} className="analytics-view" data-chart-action={state.chartActionToken}
+  return <m.div variants={stage} className="analytics-view analytics-workspace" data-chart-action={state.chartActionToken}
     data-chart-pending={Boolean(state.chartTarget) || !['ready', 'empty'].includes((isOperations ? operations : result).status)}>
-    <m.div variants={rise} className="monitor-tabs workspace-tabs" aria-label="Analytics workspaces">
+    <m.div variants={rise} className="monitor-tabs workspace-tabs" role="group" aria-label="Analytics workspaces">
       {Object.entries(workspaces).map(([key, [name]]) => <button type="button" key={key} aria-pressed={workspace === key}
         onClick={() => chooseWorkspace(key)}>{name}</button>)}
     </m.div>
     <p className="workspace-description">{workspaces[workspace][2]}</p>
     {isOperations ? <ScienceOperations result={operations} /> : <>
-    {['comparisons', 'hazards'].includes(workspace) && <div className="monitor-tabs sub-tabs" aria-label="Chart selection">
+    {(workspace === 'comparisons' || workspace === 'hazards' && hazard === 'fire') && <div className="monitor-tabs sub-tabs" role="group" aria-label="Chart selection">
       {(workspace === 'comparisons' ? [['indicators', 'Indicator rankings'], ['observations', 'Compare weather time series']] :
         [['indicators', 'Hazard indicators'], ['detections', 'Fire archive']]).map(([product, name]) =>
         <button type="button" key={product} aria-pressed={mode === product} onClick={() => chooseMode(product)}>{name}</button>)}
     </div>}
-    <m.div variants={rise} className="monitor-controls chart-filters">
-      {mode === 'indicators' && <label className="monitor-control">Ranking scope<select value={rankAll ? 'all' : 'selected'}
+    <form className="analytics-filterbar" onSubmit={applyRange} aria-label="Analytics filters">
+      {workspace === 'hazards' && <label className="monitor-control">Hazard
+        <select aria-label="Hazard" value={hazard} onChange={event => chooseHazard(event.target.value)}>
+          {Object.entries(hazardFilters).map(([key, [name]]) => <option value={key} key={key}>{name}</option>)}
+        </select>
+      </label>}
+      {mode === 'indicators' && <label className="monitor-control">Communes to include<select aria-label="Communes to include" value={rankAll ? 'all' : 'selected'}
         onChange={event => setRankAll(event.target.value === 'all')}>
         <option value="all">All monitored communes</option><option value="selected">Selected communes</option>
       </select></label>}
-      {!regional && <>
       <CommunePicker entries={entries} code={code} onChange={onChange} />
-      <label className="monitor-control">Compare with
-        <select value="" disabled={selected.length >= 5} onChange={event => setCompare(current => [...current, event.target.value])}>
+      {!regional && <label className="monitor-control">Compare with
+        <select aria-label="Compare with" value="" disabled={selected.length >= 5} onChange={event => setCompare(current => [...current, event.target.value])}>
           <option value="" disabled>Add a commune</option>
           {entries.filter(entry => !selected.includes(entry.code)).map(entry => <option key={entry.code} value={entry.code}>{entry.name}</option>)}
         </select>
-      </label>
-      </>}
-      <label className="monitor-control">Measure
-        <select value={measure} onChange={event => setMeasure(event.target.value)}>
-          {Object.entries(measures[mode]).filter(([key]) => mode !== 'indicators' || key === measure ||
-            (workspace === 'hazards') === /^(?:heatwave|coldwave|potential_person_days|fwi_|high_|extreme_)/.test(key))
-            .map(([key, [name]]) => <option key={key} value={key}>{name}</option>)}
+      </label>}
+      {<label className="monitor-control">Measure
+        <select aria-label="Measure" value={measure} onChange={event => setMeasure(event.target.value)}>
+          {visibleMeasures.map(([key, [name]]) => <option key={key} value={key}>{name}</option>)}
         </select>
-      </label>
+      </label>}
       {(mode === 'climate' || mode === 'observations' || mode === 'anomalies' && measure === 'flagged') && <label className="monitor-control">Interval
-        <select value={period} onChange={event => { setPeriod(event.target.value); setHeatmap(false); }}>
+        <select aria-label="Interval" value={period} onChange={event => { setPeriod(event.target.value); setHeatmap(false); }}>
           {(mode === 'climate' ? ['monthly', 'seasonal'] : mode === 'anomalies' ? ['monthly', 'annual'] : ['daily', 'monthly', 'seasonal', 'annual']).map(value =>
             <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}
         </select>
       </label>}
-    </m.div>
+      {(['climate', 'observations', 'detections', 'anomalies'].includes(mode)) && <>
+        <label className="monitor-control">From<input type="date" value={draftStart || start} onChange={event => setDraftStart(event.target.value)} required /></label>
+        <label className="monitor-control">To<input type="date" value={draftEnd || end} onChange={event => setDraftEnd(event.target.value)} required /></label>
+        <button type="submit" className="text-button">Apply dates</button>
+      </>}
+      <button type="button" className="text-button analytics-reset" onClick={resetFilters}><RotateCcw size={15} aria-hidden="true" /> Reset filters</button>
+      {rangeError && <p role="alert" className="analytics-range-error">{rangeError}</p>}
+    </form>
     {!regional && selected.length > 1 && <div className="comparison-chips" aria-label="Selected comparisons">
       {selected.slice(1).map(key => <button className="text-button" key={key} type="button" onClick={() => setCompare(current => current.filter(item => item !== key))}>
         {entries.find(row => row.code === key)?.name}<X size={14} aria-hidden="true" />
       </button>)}
     </div>}
-    {(['climate', 'observations', 'detections', 'anomalies'].includes(mode)) && <form className="monitor-controls date-controls" onSubmit={applyRange}>
-      <label className="monitor-control">From<input type="date" value={draftStart || start} onChange={event => setDraftStart(event.target.value)} required /></label>
-      <label className="monitor-control">To<input type="date" value={draftEnd || end} onChange={event => setDraftEnd(event.target.value)} required /></label>
-      <button type="submit" className="text-button">Apply dates</button>
-      {rangeError && <p role="alert">{rangeError}</p>}
-    </form>}
-    <m.section variants={rise} className="monitor-card analytics-chart">
+    {workspace === 'hazards' && <p className="panel-note analytics-hazard-note">{hazardFilters[hazard][3]}
+      {hazard === 'flood' && <> <a className="inline-link" href="#/forecasts">Open forecast screening</a></>}</p>}
+    <m.section variants={rise} className="monitor-card analytics-chart" data-expanded={expanded} data-ranked={bars}>
       <div className="monitor-section-heading">
         <div><h2>{title}</h2>
-          {mode === 'climate' && <p className="muted">2001–2025 climate baseline · date controls apply to observed trends below</p>}
+          {mode === 'climate' && <p className="muted">Average weather for 2001–2025. The selected dates apply only to the rainfall trends below.</p>}
           {mode === 'anomalies' && result.data?.model_version && <p className="muted">
-            Statistical anomalies · Isolation Forest {result.data.model_version}. Lower scores are more unusual.
+            Statistical anomalies · Isolation Forest {result.data.model_version}. Lower scores are more unusual. A flag identifies an unusual combination of weather readings, and cannot establish a natural disaster.
           </p>}
-          {mode === 'indicators' && (/^(?:mfd|fwi|high_|extreme_)/).test(measure) && <span className="data-badge provisional">Provisional</span>}
-          {mode === 'indicators' && <p className="panel-note">{regional ? 'All 11 monitored communes' : 'Selected communes'} · ranked by available values</p>}
+          {mode === 'indicators' && (/^(?:mfd|fwi|high_|extreme_)/).test(measure) && <span className="data-badge provisional">Preliminary results</span>}
+          {mode === 'observations' && <p className="panel-note">Historical observations · {start} to {end}</p>}
+          {mode === 'detections' && <p className="panel-note">Past heat sources detected by satellite · {start} to {end}</p>}
+          {mode === 'indicators' && <p className="panel-note">{regional ? 'All monitored communes' : 'Selected communes'} · ranked by available values
+            {selectedName && ' · Focus: ' + selectedName}{measure === 'population' && ' · Top three highlighted'}</p>}
         </div>
         <div className="chart-actions">
+          {canLog && <label className="analytics-log"><input type="checkbox" checked={logarithmic}
+            onChange={event => setLogarithmic(event.target.checked)} /> Log scale</label>}
+          <button type="button" className="text-button" aria-expanded={expanded} onClick={() => setExpanded(current => !current)}>
+            {expanded ? <><Minimize2 size={15} aria-hidden="true" /> Reduce chart</> : <><Maximize2 size={15} aria-hidden="true" /> Expand chart</>}
+          </button>
           {mode === 'observations' && selected.length === 1 &&
             <button type="button" className="text-button" aria-pressed={heatmap} onClick={() => setHeatmap(current => !current)}>Heatmap</button>}
           <IconButton icon={Download} label="Export chart data" disabled={!hasData || updating} onClick={() =>
@@ -345,23 +403,43 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
               {data.map(item => <option key={item.name}>{item.name}</option>)}
             </select>
           </label>}
-          <Heatmap data={(data.find(item => item.name === heatmapSeries) ?? data[0]).points} label={label} unit={unit} />
+          <AnalyticsHeatmap data={(data.find(item => item.name === heatmapSeries) ?? data[0]).points} label={label} unit={unit}
+            commune={(data.find(item => item.name === heatmapSeries) ?? data[0]).name} />
         </> :
-        <MonitorChart label={title} option={seriesOption(categories, [...series, ...highlighted], unit, {
-          zoom: !bars && categories.length > 18, rotate: 0, horizontal: bars,
-          threshold: mode === 'anomalies' && measure === 'score' ? result.data?.threshold : undefined,
-        })}>
-          {mode === 'anomalies' ? 'The cutoff is ' + (result.data?.threshold?.toFixed?.(6) ?? 'unavailable') + '. Lower scores are more unusual. Scores describe statistical departures.' :
+        <AnalyticsChart label={title} option={chartOptions}>
+          {mode === 'anomalies' && measure === 'score' ? Number.isFinite(result.data?.threshold)
+              ? 'The shaded region is below the published cutoff (' + result.data.threshold.toFixed(6) + '). Larger red points mark the lowest flagged scores.'
+              : 'The published cutoff is unavailable. Red points show observations flagged in the data.' :
+            mode === 'anomalies' ? 'Number of weather observations flagged as unusual in the selected periods.' :
+            canLog && logarithmic ? 'The logarithmic axis displays positive values. Exact counts remain in the ranking table.' :
             mode === 'detections' ? 'Archive detections by acquisition date.' : mode === 'observations' && measure === 'rainfall_mm' &&
             period !== 'daily' ? 'Rainfall totals require a complete period.' : null}
-        </MonitorChart>}
-      {mode === 'anomalies' && measure === 'score' && hasData && Number.isFinite(result.data?.threshold) &&
-        <details className="advanced-analysis"><summary>Advanced: model score distribution</summary><ScoreDistribution rows={rows} threshold={result.data.threshold} /></details>}
-      {mode === 'anomalies' && hasData && <details className="advanced-analysis"><summary>Detailed anomaly observations</summary><UnusualObservations rows={rows} /></details>}
+        </AnalyticsChart>}
+      {mode === 'observations' && hasData && !updating && <ObservationExtremes rows={rows} code={code} measure={measure} label={label} unit={unit} />}
+      {bars && hasData && <details className="analytics-data-details"><summary>View exact rankings</summary>
+        <div className="monitor-table"><table><thead><tr><th>Rank</th><th>Commune</th><th>{label}</th></tr></thead>
+          <tbody>{rankedRows.map((row, index) => <tr key={row.name} data-selected={row.code === code}>
+            <td>{index + 1}</td><th scope="row">{row.code ? <button className="text-link" type="button"
+              aria-pressed={row.code === code} onClick={() => onChange(row.code)}>{row.name}</button> : row.name}</th>
+            <td>{displayValue(row.value, unit)}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </details>}
+      {mode === 'anomalies' && hasData && <details className="advanced-analysis"><summary>Detected anomalies and their weather readings</summary><UnusualObservations rows={rows} /></details>}
     </m.section>
-    {mode === 'climate' && <details className="advanced-analysis"><summary>Advanced climate analysis</summary><ClimateDetails codes={codes} start={start} end={end} Heatmap={Heatmap} selectChart={askAbout} /></details>}
-    {mode === 'observations' && !updating && <details className="advanced-analysis"><summary>Advanced weather distributions</summary><WeatherDistributions rows={rows} start={start} end={end} selectChart={askAbout} /></details>}
-    {mode === 'anomalies' && <AnomalyFrequency start={start} end={end} selectChart={askAbout} />}
+    <div className="analytics-assistant">
+      <div><strong>Explore with GeoAI</strong><p className="panel-note">{assistantTarget ?
+        'Context: ' + (measures[assistantTarget.product]?.[assistantTarget.measure]?.[0] ?? String(assistantTarget.measure).replaceAll('_', ' ')) :
+        'Ask about the current chart, selected communes, or date range.'}</p></div>
+      {assistantTarget && <button type="button" className="text-button" onClick={() => setAssistantTarget(null)}>Use main chart</button>}
+      <button type="button" className="text-button" ref={assistantButton} disabled={!chartContext}
+        onClick={askAbout}><Sparkles size={16} aria-hidden="true" /> Ask GeoAI</button>
+    </div>
+    {workspace === 'hazards' && mode === 'indicators' && <HazardCompanion hazard={hazard} rows={rows} selected={selectedName} />}
+    {mode === 'climate' && <AnalyticsDisclosure label="Rainfall over time"><ClimateDetails codes={codes} start={start} end={end} selectChart={selectContext} /></AnalyticsDisclosure>}
+    {mode === 'observations' && !updating && <AnalyticsDisclosure label="Weather distributions"><WeatherDistributions rows={rows} start={start} end={end} selectChart={selectContext} /></AnalyticsDisclosure>}
+    {mode === 'anomalies' && <AnalyticsDisclosure label="How often weather anomalies occur across communes"><AnomalyFrequency start={start} end={end}
+      selectChart={selectContext} selected={selectedName} /></AnalyticsDisclosure>}
     </>}
   </m.div>;
 }

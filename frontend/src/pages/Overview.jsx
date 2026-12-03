@@ -29,7 +29,7 @@ export function Overview({ entries, code, name, onChange, inspect }) {
   return <>
     <m.header variants={stage} initial={reduced ? false : 'initial'} animate="enter" className="overview-intro">
       <div>
-        <m.p variants={rise} className="eyebrow">Environmental intelligence</m.p>
+        <m.p variants={rise} className="eyebrow">Environmental monitoring</m.p>
         <m.h1 variants={rise} id="overview-heading">{studyArea.name}</m.h1>
         <m.p variants={rise} className="overview-scope">{studyArea.scope}</m.p>
       </div>
@@ -45,7 +45,7 @@ export function Overview({ entries, code, name, onChange, inspect }) {
     </m.header>
     <m.section variants={rise} initial={reduced ? false : 'initial'} animate="enter" className="briefing panel" aria-labelledby="briefing-title">
       <div className="monitor-section-heading">
-        <div><p className="eyebrow">Weather outlook</p><h2 id="briefing-title">{code ? name : 'Regional briefing'}</h2></div>
+        <div><p className="eyebrow">Weather outlook</p><h2 id="briefing-title">{code ? name : 'Weather summary'}</h2></div>
         <a href="#/forecasts" className="inline-link">Forecasts <ArrowRight size={15} aria-hidden="true" /></a>
       </div>
       {code || outlook.status === 'error' ? <OverviewWeather code={code ?? entries[0]?.code} name={code ? name : entries[0]?.name} /> :
@@ -53,13 +53,13 @@ export function Overview({ entries, code, name, onChange, inspect }) {
           <RegionalWeather rows={rows} />}
     </m.section>
     <m.section variants={rise} initial={reduced ? false : 'initial'} animate="enter" className="overview-hazards" aria-labelledby="overview-hazard-title">
-      <div className="monitor-section-heading section-heading"><h2 id="overview-hazard-title">Hazard outlook</h2>
+      <div className="monitor-section-heading section-heading"><h2 id="overview-hazard-title">Upcoming hazards</h2>
         <a href="#/alerts" className="inline-link">Assessment details <ArrowRight size={15} aria-hidden="true" /></a>
       </div>
       <HazardSummary summaries={reports} />
     </m.section>
     <section className="overview-next panel" aria-labelledby="attention-title">
-      <div className="monitor-section-heading"><h2 id="attention-title">Communes to review</h2><Radio size={18} aria-hidden="true" /></div>
+      <div className="monitor-section-heading"><h2 id="attention-title">Communes to check</h2><Radio size={18} aria-hidden="true" /></div>
       {attention.length ? <ul className="priority-list">{attention.slice(0, 5).map(item => <li key={item.name + item.start_date_utc + item.topic}>
         <button type="button" onClick={() => inspect(item.code, 'forecasts')}><span><strong>{item.name}</strong>
           <small>{item.topic} · {dayLabel(item.start_date_utc)}</small></span><ArrowUpRight size={16} aria-hidden="true" /></button>
@@ -68,11 +68,11 @@ export function Overview({ entries, code, name, onChange, inspect }) {
         : 'A current research forecast is needed to identify communes for review.'}</p>}
     </section>
     <section className="overview-science panel" aria-labelledby="overview-science-title">
-      <div className="monitor-section-heading"><h2 id="overview-science-title">Scientific updates</h2><Activity size={19} aria-hidden="true" /></div>
+      <div className="monitor-section-heading"><h2 id="overview-science-title">Latest monitoring updates</h2><Activity size={19} aria-hidden="true" /></div>
       <p className="science-update"><strong>{pipelineStatus[updated?.status] ?? (pipeline.status === 'loading' ? 'Checking update' : 'Status unavailable')}</strong>
         {updated?.finished_at && <time dateTime={updated.finished_at}>{stamp(updated.finished_at)} · Tangier time</time>}</p>
       <div className="jump-links">
-        <a href="#/analytics?workspace=operations"><Activity size={17} aria-hidden="true" /> Scientific operations <ArrowRight size={16} aria-hidden="true" /></a>
+        <a href="#/analytics?workspace=operations"><Activity size={17} aria-hidden="true" /> System and model monitoring <ArrowRight size={16} aria-hidden="true" /></a>
         <a href="#/analytics"><ChartNoAxesCombined size={17} aria-hidden="true" /> Explore historical trends <ArrowRight size={16} aria-hidden="true" /></a>
         <a href="#/explore-map"><Map size={17} aria-hidden="true" /> View commune map <ArrowRight size={16} aria-hidden="true" /></a>
       </div>

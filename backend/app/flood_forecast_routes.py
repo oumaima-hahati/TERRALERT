@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from typing import Literal
+from functools import lru_cache
+from threading import Lock
 
 from fastapi import APIRouter, HTTPException
 
@@ -84,7 +86,7 @@ def load_run(run_id=None):
     return folder
 
 
-def load_features(folder, level):
+def forecast_path(folder, level):
 
     filename = (
         "flood_forecast.geojson"
@@ -92,7 +94,11 @@ def load_features(folder, level):
         else "commune_forecast.geojson"
     )
 
-    data = read_json(folder / filename)
+    return folder / filename
+
+
+def load_features(folder, level):
+    data = read_json(forecast_path(folder, level))
 
     features = data.get("features")
 
@@ -106,29 +112,61 @@ def load_features(folder, level):
     return features
 
 
-def metadata(folder):
+def publication_signature(folder):
+    try:
+        files = [forecast_path(folder, level).stat() for level in ("grid", "commune")]
+    except OSError:
+        raise HTTPException(503, "Forecast publication unavailable")
+    return tuple((file.st_mtime_ns, file.st_ctime_ns, file.st_size) for file in files)
 
-    grid = load_features(folder, "grid")
-    communes = load_features(folder, "commune")
+
+publication_lock = Lock()
+
+
+@lru_cache(maxsize=1)
+def index_publication(folder, signature):
+    frames = {}
+    for level in ("grid", "commune"):
+        by_time = {}
+        for feature in load_features(folder, level):
+            valid_at = iso(feature["properties"]["valid_at_utc"])
+            by_time.setdefault(valid_at, []).append(feature)
+        frames[level] = by_time
+
+    grid = frames["grid"]
+    versions = {
+        feature["properties"].get("model_version")
+        for frame in grid.values()
+        for feature in frame
+    }
+    if len(versions) != 1 or None in versions:
+        raise HTTPException(503, "Inconsistent model version")
+    if publication_signature(folder) != signature:
+        raise HTTPException(503, "Forecast publication changed")
+
+    counts = {
+        level: sum(len(frame) for frame in by_time.values())
+        for level, by_time in frames.items()
+    }
+    return frames, sorted(grid), next(iter(versions)), counts
+
+
+def publication(folder):
+    # Only one request parses a newly published run.
+    with publication_lock:
+        return index_publication(folder, publication_signature(folder))
+
+
+def metadata(folder, indexed=None):
+    if indexed is None:
+        indexed = publication(folder)
+    _, times, version, counts = indexed
 
     generated = datetime.strptime(
         folder.name, "%Y%m%dT%H%M%S%fZ"
     ).replace(tzinfo=timezone.utc)
 
     now = datetime.now(timezone.utc)
-
-    times = sorted({
-        iso(f["properties"]["valid_at_utc"])
-        for f in grid
-    })
-
-    versions = {
-        f["properties"].get("model_version")
-        for f in grid
-    }
-
-    if len(versions) != 1 or None in versions:
-        raise HTTPException(503, "Inconsistent model version")
 
     future = [
         t for t in times
@@ -147,11 +185,11 @@ def metadata(folder):
     return {
         "run_id": folder.name,
         "generated_at_utc": generated.isoformat(),
-        "model_version": next(iter(versions)),
+        "model_version": version,
         "freshness": freshness,
         "future_timestamps": future,
-        "grid_predictions": len(grid),
-        "commune_predictions": len(communes),
+        "grid_predictions": counts["grid"],
+        "commune_predictions": counts["commune"],
         "public_alerts_enabled": False,
         "status": "EXPERIMENTAL",
     }
@@ -159,7 +197,8 @@ def metadata(folder):
 
 @router.get("/latest")
 def latest():
-    return metadata(load_run())
+    folder = load_run()
+    return metadata(folder, publication(folder))
 
 
 @router.get("/map")
@@ -170,7 +209,8 @@ def forecast_map(
 ):
 
     folder = load_run(run_id)
-    meta = metadata(folder)
+    indexed = publication(folder)
+    meta = metadata(folder, indexed)
 
     selected = iso(valid_at)
 
@@ -182,9 +222,10 @@ def forecast_map(
             409, "Forecast hour unavailable"
         )
 
+    frames = indexed[0]
     features = [
-        f for f in load_features(folder, level)
-        if iso(f["properties"]["valid_at_utc"]) == selected
+        {**feature, "properties": dict(feature["properties"])}
+        for feature in frames[level].get(selected, ())
     ]
 
     expected = 19 if level == "grid" else 11

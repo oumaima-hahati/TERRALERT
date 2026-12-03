@@ -132,7 +132,7 @@ test('uses the Tangier scope and preserves map selection and theme across routes
   await page.getByRole('button', { name: 'Switch to dark theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-  const geoAi = page.getByRole('complementary', { name: 'GeoAI' });
+  const geoAi = page.getByRole('complementary', { name: 'GeoAI assistant' });
   await page.locator('.header-actions').getByRole('button', { name: 'Open GeoAI' }).click();
   await expect(geoAi.getByText('Tangier — 11 monitored communes', { exact: true })).toBeVisible();
   await page.route('**/api/environment/geoai', route => route.fulfill({
@@ -162,18 +162,18 @@ test('changes layer opacity, opens the catalog, and switches the basemap', async
   const riverPane = page.locator('.map-river-pane');
   await expect(riverPane.locator('path')).toHaveCount(1);
   await expect(riverPane).toHaveCSS('opacity', '0.75');
-  await layers.getByRole('slider', { name: 'Opacity for MERIT Hydro–Vector' }).press('Home');
+  await layers.getByRole('slider', { name: 'Opacity for River and stream network (MERIT)' }).press('Home');
   await expect(riverPane).toHaveCSS('opacity', '0');
-  await layers.getByRole('slider', { name: 'Opacity for MERIT Hydro–Vector' }).press('End');
+  await layers.getByRole('slider', { name: 'Opacity for River and stream network (MERIT)' }).press('End');
   await expect(riverPane).toHaveCSS('opacity', '1');
 
   await layers.getByRole('button', { name: 'Catalog' }).click();
   await layers.getByRole('checkbox', { name: 'Show advanced layers' }).check();
   await expect(layers.getByRole('heading', { name: 'Layer source' })).toHaveCount(0);
-  await layers.getByRole('checkbox', { name: 'Show Drainage density' }).check();
+  await layers.getByRole('checkbox', { name: 'Show River network density' }).check();
   await expect(page.locator('.map-indicator-pane path')).toHaveCount(1);
-  await layers.getByRole('checkbox', { name: 'Show Maximum stream order' }).check();
-  await expect(layers.getByRole('checkbox', { name: 'Show Drainage density' })).not.toBeChecked();
+  await layers.getByRole('checkbox', { name: 'Show Highest river branching order (Strahler)' }).check();
+  await expect(layers.getByRole('checkbox', { name: 'Show River network density' })).not.toBeChecked();
 
   await layers.getByRole('button', { name: 'Close layers' }).click();
   await expect(page.getByRole('button', { name: 'Show layers' })).toBeFocused();
@@ -248,12 +248,12 @@ test('offers individual thematic layers and commune values from the operational 
 
   const metrics = [
     ['Population', '88,673 people'], ['Population density', '1,315 people/km²'],
-    ['Mean elevation', '37.21 m'], ['Mean slope', '5.01 °'], ['Urban land cover (%)', '12.82 %'],
-    ['Tree cover (%)', '18.29 %'], ['Vegetation cover (%)', '72.11 %'], ['Drainage density', '0.228 km/km²'],
-    ['Mean distance to rivers', '1,119 m'], ['Maximum stream order', '6'],
-    ['Mean MFD contributing area', '2.294 km²'], ['Median MFD contributing area', '0.00184 km²'],
-    ['95th-percentile MFD contributing area', '0.2014 km²'], ['99th-percentile MFD contributing area', '9.3715 km²'],
-    ['MFD valid pixel coverage', '99.5 %'], ['Maximum MFD contributing area', '651.66 km²'],
+    ['Average altitude', '37.21 m'], ['Average terrain steepness', '5.01 °'], ['Urban land cover (%)', '12.82 %'],
+    ['Tree cover (%)', '18.29 %'], ['Vegetation cover (%)', '72.11 %'], ['River network density', '0.228 km/km²'],
+    ['Average distance to rivers', '1,119 m'], ['Highest river branching order (Strahler)', '6'],
+    ['Average upstream water collection area (MFD)', '2.294 km²'], ['Median upstream water collection area (MFD)', '0.00184 km²'],
+    ['95th percentile of upstream water collection area (MFD)', '0.2014 km²'], ['99th percentile of upstream water collection area (MFD)', '9.3715 km²'],
+    ['Upstream area data coverage (MFD)', '99.5 %'], ['Largest upstream water collection area (MFD)', '651.66 km²'],
   ];
   const legend = page.locator('.map-legend');
   for (const [label, value] of metrics) {
@@ -261,9 +261,9 @@ test('offers individual thematic layers and commune values from the operational 
     await expect(legend.locator('.metric-legend')).toContainText(label);
     await expect(legend.locator('.metric-legend .legend-categories, .metric-legend .legend-categories + small')).not.toHaveCount(0);
   }
-  await expect(layers.getByRole('button', { name: /Maximum MFD contributing area/ })).toBeVisible();
+  await expect(layers.getByRole('button', { name: /Largest upstream water collection area/ })).toBeVisible();
   await layers.getByRole('button', { name: 'Close layers' }).click();
-  await expect(legend.locator('.metric-legend')).toContainText('Maximum MFD contributing area');
+  await expect(legend.locator('.metric-legend')).toContainText('Largest upstream water collection area (MFD)');
 
   const search = page.getByRole('combobox', { name: 'Find a commune in Tangier' });
   await search.fill(code);
@@ -279,9 +279,9 @@ for (const { fields, section, status } of [
     section: 'Cold-wave indicators · 2001–2025', status: 'Historical',
   },
   {
-    fields: [['Historical mean FWI', '11.113'], ['Historical maximum FWI', '74.449'],
-      ['Historical high-or-higher FWI days', '1,941 days'], ['Historical high-or-higher FWI day share', '21.33 %'],
-      ['Historical extreme FWI days', '36 days']],
+    fields: [['Average historical fire danger index (FWI)', '11.113'], ['Highest historical fire danger index (FWI)', '74.449'],
+      ['Past days with high or higher fire danger', '1,941 days'], ['Share of past days with high or higher fire danger', '21.33 %'],
+      ['Past days with extreme fire danger', '36 days']],
     section: 'Wildfire FWI baseline · 2001–2025', status: 'Provisional',
   },
 ]) {
@@ -314,22 +314,22 @@ test('renders the published raster and vector overlays with map controls and att
   if (!(await layers.isVisible())) await page.getByRole('button', { name: 'Show layers' }).click();
   await layers.getByRole('button', { name: 'Catalog' }).click();
   await layers.getByRole('checkbox', { name: 'Show advanced layers' }).check();
-  const raster = layers.getByRole('checkbox', { name: 'Show River distance raster' });
+  const raster = layers.getByRole('checkbox', { name: 'Show Distance to rivers' });
   await raster.check();
-  const image = page.getByAltText('River distance raster');
+  const image = page.getByAltText('Distance to rivers');
   await expect(image).toBeAttached();
   await expect.poll(() => image.evaluate(node => node.naturalWidth)).toBeGreaterThan(0);
   await expect(page.locator('.map-legend').getByText('0–250 m', { exact: true })).toBeAttached();
-  await layers.getByRole('slider', { name: 'Opacity for River distance raster' }).press('Home');
+  await layers.getByRole('slider', { name: 'Opacity for Distance to rivers' }).press('Home');
   await expect(image).toHaveCSS('opacity', '0');
 
-  await layers.getByRole('checkbox', { name: 'Show Elevation raster' }).check();
+  await layers.getByRole('checkbox', { name: 'Show Terrain elevation model' }).check();
   await expect(raster).not.toBeChecked();
-  await layers.getByRole('checkbox', { name: 'Show Watershed boundaries' }).check();
+  await layers.getByRole('checkbox', { name: 'Show Drainage basin boundaries' }).check();
   await expect(page.locator('.map-observations-pane path')).toHaveCount(5);
-  await layers.getByRole('checkbox', { name: 'Show Historical thermal detections' }).check();
+  await layers.getByRole('checkbox', { name: 'Show Past heat sources detected by satellite' }).check();
   await expect(page.locator('.map-observations-pane path')).toHaveCount(225);
-  await layers.getByRole('checkbox', { name: 'Show Recent thermal detections' }).check();
+  await layers.getByRole('checkbox', { name: 'Show Recent heat sources detected by satellite' }).check();
   await expect(page.locator('.map-observations-pane path')).toHaveCount(226);
   await layers.getByRole('button', { name: 'Close layers' }).click();
   await expect(page.locator('.map-legend').getByText(/Updated/)).toBeVisible();
@@ -357,6 +357,8 @@ test('uses the six monitoring views and keeps GeoAI on the current page', async 
   await expect(page.getByRole('figure', { name: 'Monthly temperature' })).toBeVisible();
 
   await nav.getByRole('link', { name: 'Forecasts' }).click();
+  await expect(page.getByRole('heading', { name: 'Regional forecast' })).toBeVisible();
+  await page.getByRole('button', { name: 'Commune forecast', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Next 72 hours' })).toBeVisible();
   await expect(page.getByRole('figure', { name: 'Hourly temperature' })).toBeVisible();
   await page.getByRole('button', { name: 'Humidity', exact: true }).click();
@@ -369,7 +371,7 @@ test('uses the six monitoring views and keeps GeoAI on the current page', async 
     return route.fulfill({ json: { contract, status: 'ok', answer: 'Gueznaia · 2001–2025 · 490 cold-wave days.' } });
   });
   await page.getByRole('button', { name: 'Open GeoAI' }).click();
-  const assistant = page.getByRole('complementary', { name: 'GeoAI' });
+  const assistant = page.getByRole('complementary', { name: 'GeoAI assistant' });
   await assistant.getByRole('textbox', { name: 'Ask GeoAI' }).fill('Historical cold waves');
   await assistant.getByRole('button', { name: 'Send question' }).click();
   await expect(assistant.getByText(/490 cold-wave days/)).toBeVisible();
@@ -380,7 +382,7 @@ test('uses the six monitoring views and keeps GeoAI on the current page', async 
   await expect(page.getByText('No active alerts were reported.')).toBeVisible();
   await expect(page.locator('.alert-update-summary').getByText('Delayed update', { exact: true })).toBeVisible();
   await expect(page.locator('.alert-stage-list')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Data freshness' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Data update status' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
 });
 
@@ -402,7 +404,7 @@ test('carries GeoAI follow-up context and applies validated map actions', async 
       actions: [{ type: 'show_layer', layer_id: 'dem' }] } });
   });
   await page.getByRole('button', { name: 'Open GeoAI' }).click();
-  const panel = page.getByRole('complementary', { name: 'GeoAI' });
+  const panel = page.getByRole('complementary', { name: 'GeoAI assistant' });
   await panel.getByRole('textbox', { name: 'Ask GeoAI' }).fill('How is the weather tmrw?');
   await panel.getByRole('button', { name: 'Send question' }).click();
   await expect(panel.getByText(/Tomorrow · 18 °C/)).toBeVisible();
@@ -412,7 +414,7 @@ test('carries GeoAI follow-up context and applies validated map actions', async 
   await panel.getByRole('textbox', { name: 'Ask GeoAI' }).fill('Show terrain');
   await panel.getByRole('button', { name: 'Send question' }).click();
   await expect(page).toHaveURL(/#\/explore-map$/);
-  await expect(page.getByAltText('Elevation raster')).toBeAttached();
+  await expect(page.getByAltText('Terrain elevation model')).toBeAttached();
 });
 
 test('renders Markdown lists and tables, and rejects legacy GeoAI replies', async ({ page }) => {
@@ -424,7 +426,7 @@ test('renders Markdown lists and tables, and rejects legacy GeoAI replies', asyn
   });
   await page.goto('/#/analytics');
   await page.getByRole('button', { name: 'Open GeoAI' }).click();
-  const assistant = page.getByRole('complementary', { name: 'GeoAI' });
+  const assistant = page.getByRole('complementary', { name: 'GeoAI assistant' });
   await assistant.getByRole('textbox', { name: 'Ask GeoAI' }).fill('How is the weather tmrw?');
   await assistant.getByRole('button', { name: 'Send question' }).click();
   await expect(assistant.getByText(/older or incompatible FastAPI process/)).toBeVisible();
@@ -454,7 +456,7 @@ test('applies the full GeoAI batch and blocks partially invalid actions', async 
   });
   await page.goto('/#/forecasts');
   await page.getByRole('button', { name: 'Open GeoAI' }).click();
-  const panel = page.getByRole('complementary', { name: 'GeoAI' });
+  const panel = page.getByRole('complementary', { name: 'GeoAI assistant' });
   await expect(panel.getByText('Model active', { exact: true })).toBeVisible();
   await panel.getByRole('textbox', { name: 'Ask GeoAI' }).fill('Show both layers');
   await panel.getByRole('button', { name: 'Send question' }).click();
@@ -467,9 +469,9 @@ test('applies the full GeoAI batch and blocks partially invalid actions', async 
   await expect(page.getByRole('combobox', {
     name: 'Find a commune in Tangier'
   })).toHaveValue('Gueznaia');
-  await expect(panel.getByText('View updated', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Map or chart updated', { exact: true })).toBeVisible();
   await panel.getByRole('button', { name: 'Close GeoAI' }).click();
   await expect(page.getByRole('complementary', { name: 'Gueznaia' })).toBeVisible();
-  await expect(page.getByAltText('Elevation raster')).toBeAttached();
+  await expect(page.getByAltText('Terrain elevation model')).toBeAttached();
   await expect(page.locator('.map-river-pane path')).toHaveCount(1);
 });

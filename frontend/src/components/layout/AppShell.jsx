@@ -142,14 +142,14 @@ export function AppShell() {
               <p className="eyebrow">{studyArea.label}</p>
               <h1 id="page-title">{page.label}</h1>
               <p className="masthead-description">{{
-                analytics: 'Explore observed weather, historical hazards, and the evidence behind the models.',
-                forecasts: 'Look ahead across the monitored communes and inspect the conditions behind research forecasts.',
+                analytics: 'Explore past weather, compare communes and understand hazard patterns.',
+                forecasts: 'See upcoming weather and possible natural hazards across the 11 communes.',
                 simulation: 'Explore flood mechanisms through an interactive 3D environment in Dar Chaoui.',
-                alerts: 'Review forecast signals and see how they differ from issued emergency alerts.',
+                alerts: 'Check possible hazards, official alerts and the latest data updates.',
               }[page.id]}</p>
             </m.header>
             {page.id === 'analytics' && <Analytics {...locationProps} />}
-            {page.id === 'forecasts' && <Forecasts {...locationProps} />}
+            {page.id === 'forecasts' && <Forecasts {...locationProps} mapEntries={data.entries} boundaryFeed={data.datasets.communes} />}
             {page.id === 'alerts' && <Alerts {...locationProps} />}
           </m.section>
         )}

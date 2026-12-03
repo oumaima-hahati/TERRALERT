@@ -252,7 +252,7 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
   return <m.aside variants={reduced ? quietPanel : panel} initial="initial" animate="enter" exit="exit"
     className="map-panel geoai" id="geoai-panel" aria-labelledby="geoai-title">
     <div className="panel-heading">
-      <h2 id="geoai-title"><Sparkles size={20} aria-hidden="true" /> GeoAI</h2>
+      <h2 id="geoai-title"><Sparkles size={20} aria-hidden="true" /> GeoAI assistant</h2>
       <div className="geoai-heading-actions">
         <IconButton icon={RotateCcw} label="New GeoAI conversation" disabled={!conversation.length}
           onClick={resetConversation} />
@@ -267,7 +267,7 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
       {state.dateRange.start && <span>{state.dateRange.start}–{state.dateRange.end}</span>}
     </div>
     <div className="geoai-conversation" ref={scroll} role="log" aria-label="Conversation">
-      {!conversation.length && <p className="muted geoai-introduction">Ask about a commune, weather trends, or a map layer.</p>}
+      {!conversation.length && <p className="muted geoai-introduction">Ask what a map layer, weather trend or hazard assessment means for a commune.</p>}
       {conversation.map(turn => <div className="geoai-turn" key={turn.id}>
         <m.p className="geoai-prompt" variants={rise} initial={reduced ? false : 'initial'} animate="enter">
           <span className="visually-hidden">You. </span>{turn.prompt}
@@ -290,7 +290,7 @@ export function GeoAiPanel({ entry, entries, activeLayers, onClose }) {
                   <a href={href} target="_blank" rel="noopener noreferrer"><code>{file}{line ? ':' + line : ''}</code></a></li>;
               })}</ul>
             </details>}
-            {turn.response?.mapUpdated && <p className="muted freshness">View updated</p>}
+            {turn.response?.mapUpdated && <p className="muted freshness">Map or chart updated</p>}
             {turn.response?.retrieved_at && <p className="muted freshness">
               {turn.response.freshness === 'stale' ? 'Delayed update' : 'Updated'} · <time dateTime={turn.response.retrieved_at}>
                 {clock.format(new Date(turn.response.retrieved_at))}
