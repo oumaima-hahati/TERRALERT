@@ -1,3 +1,4 @@
+// TERRALERT thermal timeline
 import { m, useReducedMotion } from 'motion/react';
 import { MotionReading, rise, stage } from '../components/motion/transitions';
 import { useEffect, useState } from 'react';
@@ -140,19 +141,14 @@ function ResearchForecasts({ code, name, compareCode, compareName, openAssistant
             {row.prospective_assessment.startsWith('CURRENT_DAY') && <small>Includes retrieval day</small>}
           </li>
         ))}</ul> : <p className="muted">No potential heatwave or cold-wave period in this forecast.</p>}
-        <MonitorChart label="Provisional thermal threshold timeline" option={{
-          xAxis: { type: 'category', data: thermal.data.map(row => row.forecast_date_utc.slice(5)) },
-          yAxis: { type: 'category', data: ['Cold', 'Heat'] },
-          visualMap: { show: false, type: 'piecewise', dimension: 2, pieces: [
-            { value: 0, color: '#a2aaad' }, { value: 1, color: '#3989bb' }, { value: 2, color: '#be6340' },
-          ] },
-          tooltip: { trigger: 'item', formatter: item => item.value[2] === 0 ? 'Within threshold' :
-            item.value[2] === 1 ? 'Below cold threshold' : 'Above heat threshold' },
-          grid: { top: 12, bottom: 35 },
-          series: [{ type: 'heatmap', data: thermal.data.flatMap((day, index) => [
-            [index, 0, day.below_cold_threshold ? 1 : 0], [index, 1, day.above_heat_threshold ? 2 : 0],
-          ]) }],
-        }}>UTC dates · forecast threshold crossings</MonitorChart>
+        <div className="thermal-timeline" aria-label="Daily forecast threshold crossings (UTC)">
+          {thermal.data.map(day => <div className="thermal-day" key={day.forecast_date_utc}>
+            <time dateTime={day.forecast_date_utc}>{day.forecast_date_utc}</time>
+            <span className={day.above_heat_threshold === true ? 'heat-crossed' : ''}>Heat: {day.above_heat_threshold === true ? 'Above threshold' : day.above_heat_threshold === false ? 'Within threshold' : 'Unavailable'}</span>
+            <span className={day.below_cold_threshold === true ? 'cold-crossed' : ''}>Cold: {day.below_cold_threshold === true ? 'Below threshold' : day.below_cold_threshold === false ? 'Within threshold' : 'Unavailable'}</span>
+            <small>Daily screening · not an event declaration</small>
+          </div>)}
+        </div>
         <div className="monitor-table"><table>
           <thead><tr><th>Date (UTC)</th><th>Forecast high / P90</th><th>Heat result</th><th>Forecast low / P10</th><th>Cold result</th></tr></thead>
           <tbody>{thermal.data.map(row => <tr key={row.forecast_date_utc}>

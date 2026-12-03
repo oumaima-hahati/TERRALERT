@@ -1,3 +1,4 @@
+// TERRALERT simplified analytics
 import { m } from 'motion/react';
 import { rise, stage } from '../components/motion/transitions';
 import { useEffect, useRef, useState } from 'react';
@@ -347,7 +348,7 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
           <Heatmap data={(data.find(item => item.name === heatmapSeries) ?? data[0]).points} label={label} unit={unit} />
         </> :
         <MonitorChart label={title} option={seriesOption(categories, [...series, ...highlighted], unit, {
-          zoom: categories.length > 18, rotate: bars ? 15 : 0,
+          zoom: !bars && categories.length > 18, rotate: 0, horizontal: bars,
           threshold: mode === 'anomalies' && measure === 'score' ? result.data?.threshold : undefined,
         })}>
           {mode === 'anomalies' ? 'The cutoff is ' + (result.data?.threshold?.toFixed?.(6) ?? 'unavailable') + '. Lower scores are more unusual. Scores describe statistical departures.' :
@@ -355,11 +356,11 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
             period !== 'daily' ? 'Rainfall totals require a complete period.' : null}
         </MonitorChart>}
       {mode === 'anomalies' && measure === 'score' && hasData && Number.isFinite(result.data?.threshold) &&
-        <ScoreDistribution rows={rows} threshold={result.data.threshold} />}
-      {mode === 'anomalies' && hasData && <UnusualObservations rows={rows} />}
+        <details className="advanced-analysis"><summary>Advanced: model score distribution</summary><ScoreDistribution rows={rows} threshold={result.data.threshold} /></details>}
+      {mode === 'anomalies' && hasData && <details className="advanced-analysis"><summary>Detailed anomaly observations</summary><UnusualObservations rows={rows} /></details>}
     </m.section>
-    {mode === 'climate' && <ClimateDetails codes={codes} start={start} end={end} Heatmap={Heatmap} selectChart={askAbout} />}
-    {mode === 'observations' && !updating && <WeatherDistributions rows={rows} start={start} end={end} selectChart={askAbout} />}
+    {mode === 'climate' && <details className="advanced-analysis"><summary>Advanced climate analysis</summary><ClimateDetails codes={codes} start={start} end={end} Heatmap={Heatmap} selectChart={askAbout} /></details>}
+    {mode === 'observations' && !updating && <details className="advanced-analysis"><summary>Advanced weather distributions</summary><WeatherDistributions rows={rows} start={start} end={end} selectChart={askAbout} /></details>}
     {mode === 'anomalies' && <AnomalyFrequency start={start} end={end} selectChart={askAbout} />}
     </>}
   </m.div>;
