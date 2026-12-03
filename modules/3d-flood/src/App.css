@@ -894,3 +894,78 @@
 .app .science-symbol sub {
     font-size: 0.7em;
 }
+
+/* TERRALERT shared interface palette. Simulation rendering and model inputs
+   are deliberately untouched. */
+.app {
+ --panel-bg:#233330;--panel-border:#3d5149;--panel-text:#e4eee7;
+ --panel-muted:#b0c3b9;--panel-accent:#aed7bb;--metric-bg:#2a3c38;
+ --sim-blue:#96cadd;--sim-amber:#e4bb83;--sim-button:#344c40;--sim-exposure:#f0ac96;
+ background:#182625;
+}
+[data-theme="light"] .app {
+ --panel-bg:#f8faf6;--panel-border:#d0dcd3;--panel-text:#263d36;
+ --panel-muted:#52685e;--panel-accent:#316b57;--metric-bg:#e5ece5;
+ --sim-blue:#286b84;--sim-amber:#926126;--sim-button:#dce9df;--sim-exposure:#a34e29;
+ background:#e9efea;
+}
+.app :is(.info-panel,.workspace-panel) {
+ border-radius:13px;box-shadow:0 3px 12px #172c2420;
+ backdrop-filter:none;padding:16px;
+}
+.app :is(.info-panel,.workspace-panel) h1,.app :is(.info-panel,.workspace-panel) h2 {font-size:18px;font-weight:650;letter-spacing:-.025em}
+.app .flood-controls label {font-size:12px;line-height:1.4}
+.app :is(.flood-readout,.hydraulic-discharge,.hydraulic-metric,.flow-regime,.population-context) {border-radius:9px;background:var(--metric-bg)}
+.app .reset-button {border-radius:9px;min-height:40px;font-weight:600}
+.app .science-symbol {font-size:1.05em;font-weight:650}
+.app :focus-visible {outline:2px solid var(--panel-accent);outline-offset:3px}
+.app .equation-variable {padding:10px 0}
+.app .population-stats strong,.app .exposure-stats strong {font-variant-numeric:tabular-nums}
+.app .hydraulic-equation {font-size:18px}
+@media(max-width:760px){
+ .app :is(.info-panel,.workspace-panel){padding:10px}
+ .app .population-stats strong,.app .exposure-stats strong{font-size:15px}
+}
+
+/* Atlas daylight and night surfaces, matching the surrounding application. */
+.app{--panel-bg:#293b33;--panel-border:#455c4b;--panel-text:#e5eee2;--panel-muted:#b6c8b6;--panel-accent:#b6d7b4;--metric-bg:#34483d;--sim-blue:#a2cfe0;--sim-button:#395641;background:#1d2b28}
+[data-theme="light"] .app{--panel-bg:#e3ebde;--panel-border:#b8c9b7;--panel-text:#263f34;--panel-muted:#486052;--panel-accent:#255d46;--metric-bg:#cbdac8;--sim-blue:#235e73;--sim-button:#c5d9c7;background:#d8e1d6}
+
+/* Horizon: atmospheric terrain workspace, coordinated with the parent UI. */
+.app{--panel-bg:#263f47;--panel-border:#456067;--panel-text:#e3f0ee;--panel-muted:#b1c8cb;--panel-accent:#aedcc7;--metric-bg:#304b51;--sim-blue:#9ed9ee;--sim-button:#35594f;background:linear-gradient(145deg,#1c3446,#24382f)}
+[data-theme="light"] .app{--panel-bg:#e3ece7;--panel-border:#b1c8c7;--panel-text:#203c40;--panel-muted:#425f63;--panel-accent:#226653;--metric-bg:#d1e2de;--sim-blue:#205b78;--sim-button:#c0dcd0;background:linear-gradient(145deg,#b8d4df,#dfe7d1)}
+.app :is(.info-panel,.workspace-panel){border-radius:18px;box-shadow:0 6px 24px #17383c1c}
+
+/* Soft Lavender daylight controls only; keep the physical terrain and night styling. */
+[data-theme="light"] .app {
+ --panel-bg:#e3e5ef;--panel-border:#b9bed3;--panel-text:#303b59;
+ --panel-muted:#4e5975;--panel-accent:#414e75;--metric-bg:#d1d5e5;
+ --sim-blue:#365d89;--sim-button:#c9cee3;
+ background:linear-gradient(145deg,#c5cbe1,#dcd9e8);
+}
+
+/* Gradient heading only; the simulation scene and controls remain unchanged. */
+.app{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+@supports(background-clip:text){
+ .app .info-panel h1{
+  background:linear-gradient(105deg,#e0f3e9,#92d2df,#b9bce8);
+  background-clip:text;color:transparent;
+  font-weight:600;line-height:1.25;
+ }
+ [data-theme="light"] .app .info-panel h1{background-image:linear-gradient(105deg,#344164,#466d99,#645a91)}
+}
+
+/* Softer display typography and ambient backdrop outside the terrain. */
+.app{background:radial-gradient(ellipse at 8% 0%,#2b4c64,transparent 58%),linear-gradient(145deg,#1c3446,#24382f)}
+[data-theme="light"] .app{background:radial-gradient(ellipse at 8% 0%,#b8c6e0,transparent 58%),linear-gradient(145deg,#d2d8eb,#d3cce2)}
+.app :is(.info-panel,.workspace-panel) :is(h1,h2,h3){font-family:ui-rounded,"SF Pro Rounded","Nunito",system-ui,sans-serif;letter-spacing:-.015em;font-weight:600}
+
+/* Match the deeper lavender dashboard daylight surfaces. */
+[data-theme="light"] .app{
+ --panel-bg:#cbd0e5;--panel-border:#a1acc9;--panel-text:#28344f;
+ --panel-muted:#3e4965;--panel-accent:#36466c;--metric-bg:#bac2dc;
+ --sim-blue:#365d89;--sim-button:#b0b9d7;
+ background:radial-gradient(ellipse at 8% 0%,#9fafd3,transparent 58%),linear-gradient(145deg,#b9c3df,#c2b7d6)
+}
+[data-theme="light"] .app .population-panel{background:var(--panel-bg)!important}
+[data-theme="light"] .app .hydraulic-warning{background:#e0cf9f}

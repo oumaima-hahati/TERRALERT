@@ -767,3 +767,89 @@ main:is(.overview-layout,.monitor-layout) .science-update strong {color:var(--ta
 .alert-freshness-list dt { color:var(--color-muted); font-size:12px; line-height:1.4; }
 .alert-freshness-list dd { font-size:13px; font-weight:600; line-height:1.4; overflow-wrap:anywhere; }
 @media (max-width:360px) { .alert-freshness-list { grid-template-columns:minmax(0,1fr); } }
+
+/* Wide desktop workspaces retain responsive gutters, not fixed content caps. */
+main.monitor-layout, main.overview-layout { max-width: none; width: 100%; box-sizing: border-box; }
+.advisory-panel { display: grid; gap: 12px; }
+.advisory-counts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.advisory-counts button { display: grid; gap: 6px; padding: 15px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface); color: var(--color-ink); text-align: start; }
+.advisory-counts strong { font-size: 30px; }
+.advisory-counts button[aria-pressed=true] { outline: 2px solid var(--color-accent); }
+.advisory-priority, .advisory-counts button { --priority: #af761c; }
+[data-priority="Urgent"] { --priority: #d45454 !important; }
+[data-priority="High priority"] { --priority: #dc813d !important; }
+[data-priority="Advisory"] { --priority: #c6a447 !important; }
+.advisory-counts button { border-top: 3px solid var(--priority); }
+.advisory-priority { display:inline-block; padding: 5px 9px; border-radius: 6px; border: 1px solid var(--priority); color: var(--color-ink); white-space: nowrap; }
+.advisory-filters { margin-bottom: 0; }
+.advisory-table { max-height: 480px; overflow:auto; }
+.alert-technical-details summary { cursor: pointer; font-weight: 600; color: var(--color-accent); }
+.alert-technical-details[open] summary { margin-bottom: 16px; }
+@media(max-width:520px){.advisory-counts{gap:6px}.advisory-counts button{padding:9px}.advisory-counts strong{font-size:24px}.advisory-counts span{font-size:11px}}
+
+.risk-brief{display:flex;justify-content:space-between;align-items:start;gap:16px}
+.risk-brief>svg{color:var(--color-accent);flex:none}
+.risk-brief h2{margin:4px 0 10px}
+.risk-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
+.risk-card{display:grid;align-content:start;gap:8px;border:1px solid var(--color-line);border-left:3px solid var(--priority);border-radius:12px;padding:16px;background:var(--color-surface)}
+.risk-card h3{font-size:21px;margin-top:4px}
+.risk-card p{margin:0;font-size:13px}
+.risk-card-kind,.risk-card .text-link{display:flex;align-items:center;gap:6px}
+.risk-card-kind{color:var(--color-muted);font-size:13px}
+.risk-fuel{border-top:1px solid var(--color-line);padding-top:10px}
+.risk-fuel span{display:flex;justify-content:space-between;gap:8px;font-size:12px}
+.risk-fuel small{color:var(--color-muted);font-size:11px}
+.alert-technical-details>.wildfire-landscape{border:0;padding:12px 0 0}
+
+.alert-local-test-actions{display:flex;flex-direction:column;align-items:flex-end;gap:12px;flex:none}
+.alert-local-test-actions>svg{color:var(--color-accent)}
+.alert-test-link{padding:7px 10px;border:1px solid var(--color-line);border-radius:8px;font-size:13px;white-space:nowrap}
+.alert-test-link:focus-visible{outline:2px solid var(--color-accent);outline-offset:3px}
+
+.simple-alerts{display:grid;gap:14px}
+.simple-alert-actions{display:flex;flex-wrap:wrap;gap:8px}
+.simple-alert-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.simple-alert-card{padding:18px;border:1px solid var(--color-line);border-radius:14px;display:grid;gap:10px;min-width:0}
+.simple-alert-head{display:flex;align-items:center;gap:12px}
+.simple-alert-head>svg{flex:none}
+.simple-alert-head>div{flex:1;min-width:0}
+.simple-alert-head h3{font-size:17px}
+.simple-alert-head p,.simple-alert-card>p{font-size:13px;line-height:1.5}
+.simple-alert-severity{padding:5px 9px;background:#fde8e7;color:#9f2929;border-radius:6px;font-size:12px;font-weight:650;white-space:nowrap}
+.simple-alert-empty{display:flex;align-items:center;gap:12px;padding:12px 0}
+.simple-alert-empty>svg{color:#38956c;flex:none}
+.simple-alert-empty h3{font-size:18px}
+.simulation-mode-label{font-size:12px;font-weight:700;color:var(--color-provisional);letter-spacing:.04em}
+.simple-alert-card .text-link{display:flex;align-items:center;gap:6px;justify-self:start}
+@media(max-width:740px){.simple-alert-grid{grid-template-columns:1fr}.simple-alert-head{flex-wrap:wrap}}
+
+.hazard-danger-label{display:inline-block;font-size:12px;font-weight:650;padding:4px 9px;border-radius:6px;margin-bottom:9px;max-width:100%;background:var(--color-line);color:var(--color-ink)}
+.hazard-danger-label[data-tone="low"]{background:#e4efe7;color:#356347}
+.hazard-danger-label[data-tone="moderate"]{background:#f6edcf;color:#806018}
+.hazard-danger-label[data-tone="high"]{background:#fae7cf;color:#914a13}
+.hazard-danger-label[data-tone="extreme"]{background:#fde8e7;color:#9f2929}
+.hazard-danger-note{font-size:11px!important}
+
+.hazard-event-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.hazard-event .event-level{display:inline-block;font-size:10px;margin:0;padding:3px 6px;white-space:normal}
+
+/* Keep the existing hazard identity colors, with less dense event rows. */
+.compact-hazard-tile header{margin-bottom:10px}
+.compact-hazard-tile .hazard-events-scroll{max-height:260px;margin-top:12px;padding-right:6px}
+.compact-hazard-tile .hazard-event{padding:10px 0;margin:0;line-height:1.45}
+.compact-hazard-tile .hazard-event-heading{font-size:14px;font-weight:600;gap:6px}
+.compact-hazard-tile .hazard-event>span{font-size:12px;margin-top:3px}
+.compact-hazard-tile .event-level{font-weight:600;font-size:11px}
+.compact-hazard-tile>p{font-size:13px;line-height:1.5}
+
+.hazard-coverage{display:grid;gap:6px;margin:12px 0}
+.hazard-coverage>div:first-child{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
+.hazard-coverage strong{font-size:21px;letter-spacing:-.035em}
+.hazard-coverage span{font-size:11px;color:var(--color-muted)}
+.hazard-coverage-track{height:5px;background:var(--color-line);border-radius:4px;overflow:hidden}
+.hazard-coverage-track i{height:100%;display:block;background:var(--hazard-hue);border-radius:4px}
+
+/* Keep assessment headlines consistent with the hazard identity, even when quiet. */
+main.monitor-layout .compact-hazard-tile[data-hazard]:not([data-state='unavailable']) > strong {
+  color: var(--hazard-hue);
+}
