@@ -428,3 +428,302 @@ body:not(:has(main.explore-layout)) {
 .map-panel.geoai .geoai-turn { flex:0 0 auto; min-width:0; }
 .map-panel.geoai .geoai-reply { min-width:0; overflow-wrap:anywhere; }
 .map-panel.geoai > .question-form { margin-top:auto; }
+
+/* TERRALERT DAYLIGHT MIDNIGHT OVERRIDES */
+/* TERRALERT — Daylight / Midnight. Shared palettes; dashboard layout rules remain scoped. */
+:root {
+  --color-bg:#a8bdb9;
+  --color-surface:#d1e0da;
+  --color-subtle:#bed1cb;
+  --color-ink:#193f3b;
+  --color-muted:#375c5a;
+  --color-faint:#476763;
+  --color-line:#8faea7;
+  --color-strong:#587c74;
+  --color-accent:#155e4e;
+  --color-accent-fill:#236c5b;
+  --color-on-accent:#f0f8f1;
+  --color-accent-soft:#aecdc0;
+  --color-history:#51477b;
+  --color-provisional:#72450c;
+  --color-provisional-bg:#e6cfa0;
+  --color-error:#8d3729;
+  --ta-blue:#165a80;
+  --ta-green:#165e4d;
+  --ta-amber:#875016;
+  --ta-violet:#584b91;
+  --ta-title:#19463e;
+  --ta-title-end:#276b77;
+  --ta-card:linear-gradient(150deg,#d5e3dc,#bcd1cb);
+  --ta-weather:linear-gradient(145deg,#c4dce2,#b1c9cb 62%,#b4d1bf);
+  --ta-backdrop:radial-gradient(ellipse at 12% 0%,#8caab8 0,transparent 55%),radial-gradient(ellipse at 90% 32%,#c5c6a6 0,transparent 58%),linear-gradient(150deg,#9bb7b7,#b0c5b8 65%,#9bafb8);
+  --ta-shadow:0 12px 32px #234b4820,0 2px 7px #234b4810;
+  --ta-edge:color-mix(in srgb,var(--color-line) 75%,transparent);
+  --panel-shadow:var(--ta-shadow);
+  --dashboard-radius:24px;
+}
+:root[data-theme='dark'] {
+  --color-bg:#101e26;
+  --color-surface:#1b3038;
+  --color-subtle:#253d45;
+  --color-ink:#e2eee8;
+  --color-muted:#b0c7c6;
+  --color-faint:#9cb5b5;
+  --color-line:#38565c;
+  --color-strong:#66898b;
+  --color-accent:#9bd9ba;
+  --color-accent-fill:#9bd9ba;
+  --color-on-accent:#14382e;
+  --color-accent-soft:#2a5148;
+  --color-history:#c0b9f1;
+  --color-provisional:#f3ce8b;
+  --color-provisional-bg:#4a392a;
+  --color-error:#ffb2a3;
+  --ta-blue:#8bd1ef;
+  --ta-green:#a5e1bf;
+  --ta-amber:#f3c486;
+  --ta-violet:#c0b7f4;
+  --ta-title:#b6e5cc;
+  --ta-title-end:#80bacf;
+  --ta-card:linear-gradient(145deg,#253d43,#192b34);
+  --ta-weather:linear-gradient(145deg,#294b55,#203840 65%,#25443b);
+  --ta-backdrop:radial-gradient(ellipse at 12% 0%,#254650 0,transparent 55%),radial-gradient(ellipse at 95% 32%,#283d38 0,transparent 55%),radial-gradient(ellipse at 75% 100%,#282d45 0,transparent 50%),linear-gradient(145deg,#12232b,#101c24);
+  --ta-shadow:0 12px 32px #0003,0 2px 7px #0002;
+}
+:root:has(main:is(.overview-layout,.monitor-layout)) body:not(:has(main.explore-layout,main.simulation-layout)) {
+  background:var(--ta-backdrop) fixed; min-height:100vh;
+}
+body .app-header {
+  background:color-mix(in srgb,var(--color-surface) 83%,transparent);
+  border-color:var(--ta-edge); backdrop-filter:blur(16px);
+}
+body .wordmark {color:var(--ta-green);letter-spacing:-.045em}
+body .top-nav a {border-radius:999px;transition:background .22s,color .22s,box-shadow .22s}
+body .top-nav a[aria-current='page'] {background:var(--color-accent-soft);box-shadow:0 3px 10px #173e3214;font-weight:650}
+main:is(.overview-layout,.monitor-layout) {--dashboard-padding:clamp(18px,2.2vw,30px);padding-top:clamp(24px,3vw,44px)}
+main:is(.overview-layout,.monitor-layout) :is(.overview-intro,.page-masthead) h1 {
+  color:var(--ta-title);font-weight:650;letter-spacing:-.07em;line-height:1.04;
+  font-size:clamp(42px,6.2vw,88px);padding-bottom:.05em;
+}
+@supports (background-clip:text) {
+ main:is(.overview-layout,.monitor-layout) :is(.overview-intro,.page-masthead) h1 {
+  background:linear-gradient(100deg,var(--ta-title),var(--ta-title-end));background-clip:text;color:transparent;width:fit-content;max-width:100%;
+ }
+}
+main:is(.overview-layout,.monitor-layout) .eyebrow {font-family:var(--font-ui);font-weight:650;letter-spacing:.13em;color:var(--ta-green);font-size:11px}
+main:is(.overview-layout,.monitor-layout) :is(.overview-scope,.masthead-description) {color:var(--color-muted);font-weight:450;line-height:1.6}
+main:is(.overview-layout,.monitor-layout) :is(.panel,.monitor-card,.forecast-hero):not(.map-workspace) {
+  background:var(--ta-card);border:1px solid var(--ta-edge);border-radius:var(--dashboard-radius);box-shadow:var(--ta-shadow);
+}
+main:is(.overview-layout,.monitor-layout) :is(.briefing,.region-forecast,.forecast-hero) {background:var(--ta-weather)}
+main:is(.overview-layout,.monitor-layout) :is(.alert-banner,.operations-hero) {background:linear-gradient(145deg,var(--color-accent-soft),var(--color-surface))}
+main:is(.overview-layout,.monitor-layout) :is(.panel,.monitor-card) h2 {font-weight:650;color:var(--ta-green);letter-spacing:-.045em}
+main:is(.overview-layout,.monitor-layout) .section-heading h2 {color:var(--ta-title);font-weight:650;letter-spacing:-.04em}
+main:is(.overview-layout,.monitor-layout) .weather-lead strong,
+main:is(.overview-layout,.monitor-layout) .hero-temperature {color:var(--ta-amber);font-weight:500;letter-spacing:-.065em;font-variant-numeric:tabular-nums}
+main:is(.overview-layout,.monitor-layout) .weather-lead svg {color:var(--ta-amber)}
+main:is(.overview-layout,.monitor-layout) :is(.regional-measures,.conditions,.operations-metrics) dd,
+main:is(.overview-layout,.monitor-layout) .operations-metrics strong {font-variant-numeric:tabular-nums;letter-spacing:-.045em}
+main:is(.overview-layout,.monitor-layout) .regional-measures > div {padding:12px 9px;border-radius:13px;background:color-mix(in srgb,var(--color-surface) 55%,transparent);border:1px solid color-mix(in srgb,var(--color-line) 45%,transparent)}
+main:is(.overview-layout,.monitor-layout) .regional-measures dd {color:var(--ta-blue)}
+main:is(.overview-layout,.monitor-layout) .conditions dd {color:var(--ta-blue)}
+main:is(.overview-layout,.monitor-layout) .operations-metrics strong {color:var(--ta-green)}
+main:is(.overview-layout,.monitor-layout) .rain-forecast strong {color:var(--ta-blue)}
+main:is(.overview-layout,.monitor-layout) .daily-outlook-item {border-radius:16px;background:color-mix(in srgb,var(--color-subtle) 65%,transparent)}
+main:is(.overview-layout,.monitor-layout) .hazard-tile[data-hazard] {
+  border:1px solid color-mix(in srgb,var(--hazard-hue) 32%,var(--color-line));border-radius:21px;
+  background:linear-gradient(155deg,color-mix(in srgb,var(--hazard-hue) 21%,var(--color-surface)),color-mix(in srgb,var(--hazard-hue) 8%,var(--color-surface)));
+  box-shadow:0 7px 18px #16382f12;padding:clamp(14px,1.6vw,21px);transition:box-shadow .25s ease,border-color .25s ease;
+}
+main:is(.overview-layout,.monitor-layout) .hazard-tile[data-hazard='flood'] {--hazard-hue:var(--ta-blue)}
+main:is(.overview-layout,.monitor-layout) .hazard-tile[data-hazard='wildfire'] {--hazard-hue:#a34e29}
+main:is(.overview-layout,.monitor-layout) .hazard-tile[data-hazard='heatwave'] {--hazard-hue:var(--ta-amber)}
+main:is(.overview-layout,.monitor-layout) .hazard-tile[data-hazard='coldwave'] {--hazard-hue:var(--ta-violet)}
+:root[data-theme='dark'] main:is(.overview-layout,.monitor-layout) .hazard-tile[data-hazard='wildfire'] {--hazard-hue:#f3ac85}
+main:is(.overview-layout,.monitor-layout) .hazard-tile[data-hazard] header svg {color:var(--hazard-hue)}
+main:is(.overview-layout,.monitor-layout) .hazard-tile h3 {color:var(--hazard-hue);font-size:clamp(16px,1.5vw,20px);letter-spacing:-.035em;font-weight:650}
+main:is(.overview-layout,.monitor-layout) .hazard-tile > strong {font-size:clamp(16px,1.7vw,23px);letter-spacing:-.035em;font-weight:650}
+main:is(.overview-layout,.monitor-layout) .hazard-tile p {font-size:13px;line-height:1.6}
+main:is(.overview-layout,.monitor-layout) .hazard-tile[data-state='unavailable'] > strong {color:var(--color-muted)}
+main:is(.overview-layout,.monitor-layout) :is(.workspace-tabs,.chart-filters,.date-controls) {border-radius:18px;border-color:var(--ta-edge);background:color-mix(in srgb,var(--color-surface) 82%,transparent)}
+main:is(.overview-layout,.monitor-layout) .workspace-tabs button {border-radius:13px;transition:background .22s,color .22s}
+main:is(.overview-layout,.monitor-layout) :is(.monitor-control select,.monitor-control input,.text-button,.primary-button) {border-radius:12px;transition:background .22s,color .22s,box-shadow .22s}
+main:is(.overview-layout,.monitor-layout) .monitor-table {border-radius:12px;border:1px solid var(--ta-edge)}
+main:is(.overview-layout,.monitor-layout) .monitor-table tbody tr:hover {background:color-mix(in srgb,var(--color-accent-soft) 48%,transparent)}
+main:is(.overview-layout,.monitor-layout) .monitor-table thead {color:var(--ta-green)}
+main:is(.overview-layout,.monitor-layout) .science-update strong {color:var(--ta-green)}
+.global-geoai .geoai {background:var(--ta-card);border-color:var(--ta-edge);box-shadow:var(--ta-shadow)}
+.global-geoai .geoai-prompt {background:var(--color-accent-soft);color:var(--color-ink)}
+.global-geoai .geoai-insight {background:color-mix(in srgb,var(--color-surface) 80%,transparent);border-color:var(--ta-edge);border-radius:18px}
+.global-geoai .geoai-insight-stat strong {color:var(--ta-blue)}
+.global-geoai .geoai-insight-delta strong {color:var(--ta-green)}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+ main:is(.overview-layout,.monitor-layout) .hazard-tile:hover {box-shadow:0 12px 26px #16382f26;border-color:color-mix(in srgb,var(--hazard-hue) 55%,var(--color-line))}
+ main:is(.overview-layout,.monitor-layout) .primary-button:hover {box-shadow:0 5px 16px #16382f28}
+}
+@media (prefers-reduced-motion:reduce) {
+ main:is(.overview-layout,.monitor-layout) *,body .top-nav a {transition-duration:0s!important}
+}
+
+/* Map chrome only: no geometry, tile filters, overlays or positioning changes. */
+.explore-layout :is(.map-panel,.map-legend,.map-title,.map-action,.basemap-control,.icon-button,.search-field) {
+  border-color:var(--ta-edge);background-color:var(--color-surface);box-shadow:var(--ta-shadow);
+}
+.explore-layout :is(.map-panel,.map-legend) {border-radius:18px}
+.explore-layout :is(.map-panel h2,.map-title) {color:var(--ta-green)}
+.explore-layout :is(.map-action,.basemap-control,.icon-button) {transition:background-color .22s,color .22s,border-color .22s}
+.explore-layout .geoai-insight-stat strong {color:var(--ta-blue)}
+.explore-layout .geoai-insight-delta strong {color:var(--ta-green)}
+.explore-layout .map-calendar-popup {background:var(--color-surface);color:var(--color-ink);border-color:var(--color-line)}
+.explore-layout .map-calendar-selectors select {background:var(--color-subtle);color:var(--color-ink);border-color:var(--color-line)}
+.explore-layout .map-calendar-grid small {color:var(--color-muted)}
+.explore-layout .map-calendar-grid button:hover {background:var(--color-subtle)}
+.explore-layout .map-calendar-grid button[aria-pressed="true"] {background:var(--color-accent-fill);color:var(--color-on-accent)}
+.simulation-layout .simulation-disclaimer {background:var(--color-surface);color:var(--color-muted)}
+@media(prefers-reduced-motion:reduce){.explore-layout :is(.map-action,.basemap-control,.icon-button){transition:none}}
+
+/* Simplified analytical displays */
+.monitor-layout .analytics-chart {padding:clamp(16px,2.5vw,30px)}
+.monitor-layout .monitor-figure {margin:16px 0 0;min-width:0}
+.monitor-layout .monitor-figure figcaption {color:var(--color-muted);font-size:12px;line-height:1.6;padding-top:10px}
+.monitor-layout .advanced-analysis {border:1px solid var(--ta-edge);border-radius:16px;padding:14px 18px;margin-top:16px;background:var(--color-surface)}
+.monitor-layout .advanced-analysis > summary {color:var(--ta-green);font-weight:650;cursor:pointer;list-style-position:inside}
+.monitor-layout .advanced-analysis[open] > summary {margin-bottom:16px}
+.thermal-timeline {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-block:18px}
+.thermal-day {background:var(--color-subtle);border:1px solid var(--ta-edge);border-radius:16px;padding:14px;display:grid;gap:8px;min-width:0}
+.thermal-day time {font-weight:650;color:var(--ta-green)}
+.thermal-day span {font-size:12px;line-height:1.45;display:block}
+.thermal-day .heat-crossed {color:var(--ta-amber);font-weight:650}
+.thermal-day .cold-crossed {color:var(--ta-blue);font-weight:650}
+.thermal-day small {color:var(--color-muted)}
+.monitor-layout .echart {max-width:100%;min-height:260px}
+
+
+/* TERRALERT matched execution panels */
+@media (min-width: 741px) {
+  .operations-grid:has(> [aria-labelledby="execution-stages"])
+  > [aria-labelledby="execution-history"] {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .operations-grid:has(> [aria-labelledby="execution-stages"])
+  .execution-list {
+    flex: 1 1 0;
+    min-height: 0;
+    contain: size;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding-right: 8px;
+  }
+}
+
+@media (max-width: 740px) {
+  .execution-list {
+    max-height: 280px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+
+/* TERRALERT operations and date controls V2 */
+
+.operations-grid {
+    --operations-panel-height: clamp(300px, 38vh, 420px);
+    align-items: stretch;
+}
+
+.operations-grid > [aria-labelledby="execution-history"],
+.operations-grid > [aria-labelledby="execution-stages"] {
+    box-sizing: border-box;
+    height: var(--operations-panel-height);
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.operations-grid .execution-list,
+.operations-grid .stage-list {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding-right: 8px;
+}
+
+.operations-grid .stage-list {
+    contain: size;
+}
+
+.operations-grid h2,
+.operations-grid .monitor-section-heading,
+.operations-grid .panel-note {
+    flex-shrink: 0;
+}
+
+.operations-grid .panel-note {
+    overflow-wrap: anywhere;
+}
+
+.monitor-controls.date-controls {
+    box-sizing: border-box;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 14px;
+    padding: 16px 20px;
+    border: 1px solid var(--color-line);
+    border-radius: 16px;
+    background: var(--color-surface);
+}
+
+.date-controls .monitor-control {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    flex: 0 1 auto;
+    min-width: 145px;
+}
+
+.date-controls input[type="date"] {
+    box-sizing: border-box;
+    min-height: 42px;
+    padding: 9px 12px;
+    border: 1px solid var(--color-line);
+    border-radius: 10px;
+    background: var(--color-subtle);
+    color: var(--color-ink);
+    font: inherit;
+}
+
+.date-controls button[type="submit"] {
+    min-height: 42px;
+    padding: 9px 18px;
+    border-radius: 10px;
+    background: var(--color-accent-fill);
+    color: var(--color-on-accent);
+    font-weight: 600;
+}
+
+@media (max-width: 740px) {
+    .operations-grid {
+        --operations-panel-height: 340px;
+    }
+
+    .monitor-controls.date-controls {
+        padding: 14px;
+        gap: 12px;
+    }
+
+    .date-controls .monitor-control {
+        flex: 1 1 140px;
+    }
+}

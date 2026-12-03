@@ -711,3 +711,30 @@
   background: #f8edda;
   border-color: #d9bf8c;
 }
+
+/* TERRALERT DAYLIGHT MIDNIGHT OVERRIDES */
+.app {
+ --panel-bg:rgba(29,48,56,.97);--panel-border:#38565c;--panel-text:#e2eee8;
+ --panel-muted:#b0c7c6;--panel-accent:#a5e1bf;--metric-bg:#29434c;
+ --sim-blue:#8bd1ef;--sim-amber:#f3c486;--sim-button:#2a5148;--sim-exposure:#f3ac85;
+}
+[data-theme="light"] .app {
+ --panel-bg:rgba(195,215,210,.98);--panel-border:#8faea7;--panel-text:#193f3b;
+ --panel-muted:#375c5a;--panel-accent:#165e4d;--metric-bg:#b1cbd0;
+ --sim-blue:#165a80;--sim-amber:#875016;--sim-button:#aecdc0;--sim-exposure:#913e20;
+}
+.app :is(.info-panel,.workspace-panel){background:var(--panel-bg);border-color:var(--panel-border);color:var(--panel-text);border-radius:18px;box-shadow:0 10px 26px #102a3430;font-family:system-ui,sans-serif}
+.app .info-panel h1,.app .workspace-panel h2,.app .workspace-panel h3,.app .location-heading{color:var(--panel-accent);letter-spacing:-.035em}
+.app .flood-controls,.app .hint{border-color:var(--panel-border)}
+.app .flood-controls label,.app .flood-controls h3,.app .info-panel p{color:var(--panel-muted)}
+.app .flood-readout,.app .status{background:var(--metric-bg);color:var(--panel-text);border-radius:12px}
+.app .flood-readout strong,.app .rainfall-value,.app .hydraulic-metric strong{color:var(--sim-blue);font-variant-numeric:tabular-nums}
+.app .population-stats strong{color:var(--panel-accent)}
+.app .exposure-stats strong,.app .exposure-number{color:var(--sim-exposure)}
+.app .hydraulic-warning{color:var(--sim-amber)}
+.app input[type="range"]{accent-color:var(--panel-accent)}
+.app .reset-button{background:var(--sim-button);color:var(--panel-text);border-color:var(--panel-border);border-radius:12px;transition:filter .22s}
+.app .reset-button:hover{filter:brightness(1.08)}
+.app :is(.hydraulic-metric,.flow-regime,.population-context){border-radius:12px}
+.app :is(.loading,.error){background:var(--panel-bg);color:var(--panel-text);border:1px solid var(--panel-border)}
+@media(prefers-reduced-motion:reduce){.app .reset-button{transition:none}}

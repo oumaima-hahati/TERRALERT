@@ -1,3 +1,4 @@
+// TERRALERT refined charts
 import { useEffect, useRef } from 'react';
 import { m, useReducedMotion } from 'motion/react';
 import { rise } from '../motion/transitions';
@@ -33,16 +34,23 @@ export default function EChartCanvas({ label, option, children }) {
       const surface = style.getPropertyValue('--color-surface').trim();
       const isDark = document.documentElement.dataset.theme === 'dark';
       const axes = { axisLine: { lineStyle: { color: line } }, axisLabel: { color: ink },
-        splitLine: { lineStyle: { color: line } } };
+        splitLine: { lineStyle: { color: line, opacity: .42 } }, axisTick: { show: false } };
       const colors = isDark ? ['#70cfad', '#bca8ff', '#efa464', '#79b9eb', '#f491b0'] : palette;
       chart.current?.setOption({
         color: colors, textStyle: { color: ink, fontFamily: 'Geist, sans-serif' },
         backgroundColor: 'transparent',
         aria: { enabled: true },
-        animationDuration: reduced ? 0 : 390,
+        animationDuration: reduced ? 0 : 500,
         animationDurationUpdate: reduced ? 0 : 480,
         animationEasingUpdate: 'cubicOut',
         ...option,
+        series: (option.series ?? []).map((entry, index) => {
+          const color = entry.itemStyle?.color ?? colors[index % colors.length];
+          if (entry.type === 'bar') return { ...entry, itemStyle: { borderRadius: option.yAxis?.type === 'category' ? [0, 5, 5, 0] : [5, 5, 0, 0], ...entry.itemStyle } };
+          if (entry.type === 'line') return { ...entry, symbolSize: 5, lineStyle: { width: 2.5, ...entry.lineStyle },
+            ...(option.series.length === 1 && !entry.stack && !entry.markLine && !entry.areaStyle && typeof color === 'string' && option.yAxis?.type === 'value' && !option.yAxis.scale ? { areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color }, { offset: 1, color: 'transparent' }] }, opacity: .12 } } : {}) };
+          return entry;
+        }),
         tooltip: { trigger: 'axis', backgroundColor: surface, borderColor: line,
           textStyle: { color: ink }, confine: true, renderMode: 'richText', transitionDuration: reduced ? 0 : .22, ...option.tooltip },
         grid: { left: 52, right: 18, top: 24, bottom: 48, ...option.grid },
