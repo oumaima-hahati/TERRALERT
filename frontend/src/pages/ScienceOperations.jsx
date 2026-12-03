@@ -33,8 +33,11 @@ export function ScienceOperations({ result }) {
   const runs = data.runs;
   const run = runs.find(item => item.run_id === selected) ?? runs[0];
   const predictions = data.predictions;
-  const monitor = run?.model_monitor;
-  const collection = run?.observation_collection;
+  const monitoringRun = data.latest_model_monitoring ?? runs.find(item => item.model_monitor || item.stages?.continuous_model_monitor);
+  const monitor = monitoringRun?.model_monitor;
+  const collection = monitoringRun?.observation_collection;
+  const monitorDecision = { no_persistent_drift: 'No persistent change detected', insufficient_new_observations: 'More observations needed', persistent_drift: 'Persistent change detected' };
+  const decision = monitor?.status ? monitorDecision[monitor.status] ?? monitor.status.replaceAll('_', ' ') : null;
   return <m.div variants={stage} className="operations-content">
     <m.section variants={rise} className="operations-hero panel" aria-labelledby="operations-status">
       <div className="monitor-section-heading"><div><p className="eyebrow">Automated monitoring</p><h2 id="operations-status">Latest monitoring run</h2></div><Activity size={24} aria-hidden="true" /></div>
@@ -78,31 +81,46 @@ export function ScienceOperations({ result }) {
     </div>
     <details className="analytics-disclosure analytics-expert"><summary>Continuous model monitoring</summary>
     <section className="analytics-expert-body" aria-labelledby="continuous-monitor-title">
-      <div className="monitor-section-heading"><div><p className="eyebrow">Model research and monitoring</p><h2 id="continuous-monitor-title">Continuous model monitoring</h2></div>
-        <span className="data-badge">No automatic model replacement</span></div>
-      {!monitor ? <p className="quiet-state">No continuous monitoring report for this execution. Enable the optional worker stage and run it.</p> : <>
-        <p className="panel-note">Model v{monitor.model_version} · data through {monitor.data_through} · {format(monitor.new_observations ?? 0, 0)} new commune-days</p>
-        <dl className="stage-list"><div><dt>Observation collection</dt><dd>{(collection?.status ?? 'External feed or unavailable').replaceAll('_', ' ')}</dd></div>
-          <div><dt>Monitoring decision</dt><dd>{monitor.status.replaceAll('_', ' ')}</dd></div>
-          <div><dt>Candidate model</dt><dd>{monitor.candidate ? monitor.candidate.status.replaceAll('_', ' ') : 'Not triggered'}</dd></div></dl>
+      <div className="monitor-section-heading"><h2 id="continuous-monitor-title">Latest model check</h2></div>
+      <p className="panel-note">The approved model stays in use unless a replacement is independently reviewed and approved.</p>
+      {monitoringRun?.finished_at_utc && <p className="panel-note">Last monitoring attempt · {stamp(monitoringRun.finished_at_utc)}</p>}
+      {!monitor ? <p className="quiet-state">{monitoringRun?.stages?.continuous_model_monitor?.status === 'failed' ? 'The latest model check failed. The approved model remains in use.' : 'A model monitoring report is not available. Forecast and satellite updates do not run this daily check.'}</p> : <>
+        <div className="model-evaluation-metrics"><div><small>Monitoring decision</small><strong>{decision}</strong></div><div><small>New commune-days checked</small><strong>{format(monitor.new_observations ?? 0, 0)}</strong></div></div>
+        <p className="panel-note">Model v{monitor.model_version} · observations through {monitor.data_through}</p>
+        <dl className="stage-list"><div><dt>Observation collection</dt><dd>{collection?.status === 'up_to_date' ? 'Up to date' : (collection?.status ?? 'Unavailable').replaceAll('_', ' ')}</dd></div>
+          <div><dt>Candidate model</dt><dd>{monitor.candidate ? monitor.candidate.status.replaceAll('_', ' ') : 'Not needed for this check'}</dd></div></dl>
+        <details className="analytics-disclosure"><summary>Technical monitoring details</summary>
         {monitor.windows?.length > 0 && <div className="monitor-table"><table><thead><tr><th>Observation window</th><th>Reference flagged share</th><th>Current flagged share</th><th>Score distribution difference (KS)</th><th>Screening</th></tr></thead>
           <tbody>{monitor.windows.map(window => <tr key={window.start}><th scope="row">{window.start} – {window.end}</th><td>{format(window.reference.flagged_share * 100, 2)}%</td><td>{format(window.current.flagged_share * 100, 2)}%</td><td>{format(window.score_ks, 3)}</td><td>{window.drift_detected ? 'Shift detected' : 'No trigger'}</td></tr>)}</tbody></table></div>}
         {monitor.candidate?.reasons?.length > 0 && <ul>{monitor.candidate.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
         <p className="panel-note">Drift measures whether the distribution has shifted. Score KS compares the reference and current score distributions. Independent performance validation remains unavailable.</p>
+        </details>
       </>}
     </section></details>
-    <details className="analytics-disclosure analytics-expert"><summary>Model validation and MLflow evaluation</summary>
-    <section className="analytics-expert-body" aria-labelledby="training-title">
-      <div className="monitor-section-heading"><div><p className="eyebrow">Model evaluation records (MLflow)</p><h2 id="training-title">Historical model evaluation</h2></div>
-        {data.model && <span className="data-badge">Cutoff {format(data.model.anomaly_threshold, 6)}</span>}</div>
-      <p className="panel-note">Training, validation and test rows count unique model feature records. Flagged shares describe the Isolation Forest score distribution.</p>
-      {data.training.length ? <div className="monitor-table"><table>
-        <thead><tr><th>Split</th><th>Period</th><th>Unique feature records</th><th>Mean score</th><th>Flagged records</th><th>Flagged share</th></tr></thead>
-        <tbody>{data.training.map(row => <tr key={row.split}><th scope="row">{modelSplits[row.split]}</th><td>{row.start}–{row.end}</td>
-          <td>{format(row.records, 0)}</td><td>{format(row.mean_score, 6)}</td><td>{format(row.anomaly_count, 0)}</td><td>{format(row.anomaly_pct, 2)}%</td></tr>)}</tbody>
-      </table></div> : <p className="quiet-state">Evaluation records could not be verified for this model version.</p>}
-      {predictions && <p className="prediction-coverage"><strong>{format(predictions.predictions, 0)} commune-day predictions</strong>
-        <span>{predictions.start} to {predictions.end} · {format(predictions.flagged, 0)} flagged. These published results include the expansion from model features to individual communes.</span></p>}
-    </section></details>
+    <section className="panel model-evaluation-panel" aria-labelledby="training-title">
+      <div className="monitor-section-heading"><h2 id="training-title">Weather anomaly model</h2></div>
+      <p className="panel-note">Isolation Forest identifies unusual weather patterns relative to historical observations. A flagged record is not a prediction of a natural disaster.</p>
+      {predictions && <>
+        <div className="model-evaluation-metrics">
+          <div><small>Scored commune-days</small><strong>{format(predictions.predictions, 0)}</strong></div>
+          <div><small>Unusual weather records</small><strong>{format(predictions.flagged, 0)}</strong><small>{predictions.predictions > 0 ? format(100 * predictions.flagged / predictions.predictions, 2) + '% of scored commune-days' : 'No scored days'}</small></div>
+        </div>
+        <p className="panel-note">Published predictions · {predictions.start} to {predictions.end}</p>
+      </>}
+      <h3>Historical evaluation</h3>
+      {data.training.length ? <div className="model-split-list">{data.training.map(row => <div key={row.split}>
+        <div className="model-split-heading"><strong>{modelSplits[row.split]}</strong><small>{row.start}–{row.end}</small><strong>{format(row.anomaly_pct, 2)}%</strong></div>
+        <div className="model-split-track" aria-hidden="true"><i style={{width:Math.max(0, Math.min(100, row.anomaly_pct))+'%'}}/></div>
+        <small>{format(row.records, 0)} unique model feature records</small>
+      </div>)}</div> : <p className="quiet-state">Evaluation records could not be verified for this model version.</p>}
+      <p className="panel-note">Percentages show the share of records flagged as unusual (0–100%), not model accuracy. Training features and published commune-days are different units.</p>
+      <details className="analytics-disclosure"><summary>Advanced model evaluation (MLflow)</summary>
+        {data.model && <p className="panel-note">Anomaly score threshold: {format(data.model.anomaly_threshold, 6)}. Scores at or below the configured cutoff are classified according to the approved model rule.</p>}
+        {data.training.length > 0 && <div className="monitor-table"><table>
+          <thead><tr><th>Split</th><th>Period</th><th>Unique feature records</th><th>Mean score</th><th>Flagged records</th><th>Flagged share</th></tr></thead>
+          <tbody>{data.training.map(row => <tr key={row.split}><th scope="row">{modelSplits[row.split]}</th><td>{row.start}–{row.end}</td><td>{format(row.records, 0)}</td><td>{format(row.mean_score, 6)}</td><td>{format(row.anomaly_count, 0)}</td><td>{format(row.anomaly_pct, 2)}%</td></tr>)}</tbody>
+        </table></div>}
+      </details>
+    </section>
   </m.div>;
 }

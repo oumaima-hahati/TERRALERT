@@ -287,6 +287,23 @@ def mlflow_operator_url():
     return None
 
 
+def latest_model_monitoring_run():
+    """Select the newest daily monitoring attempt, independently of frequent forecasts."""
+    for path in sorted((ROOT / "logs/science").glob("run_*.json"), reverse=True):
+        try:
+            report = json.loads(path.read_text(encoding="utf-8"))
+            if report.get("public_alerts_enabled") is not False:
+                continue
+            if "continuous_model_monitor" not in report.get("stages", {}) and not report.get("model_monitor"):
+                continue
+            return {key: report.get(key) for key in (
+                "run_id", "status", "finished_at_utc", "stages", "model_monitor", "observation_collection",
+            )}
+        except DATA_ERRORS:
+            continue
+    return None
+
+
 @router.get("/science/operations")
 def science_operations():
     runs = science_runs(12)["data"]
@@ -319,7 +336,7 @@ def science_operations():
             }})
     except (StopIteration, *DATA_ERRORS):
         training = []
-    return {"runs": runs, "forecast": forecast, "model": manifest, "model_integrity": "verified" if manifest else "unavailable",
+    return {"runs": runs, "latest_model_monitoring": latest_model_monitoring_run(), "forecast": forecast, "model": manifest, "model_integrity": "verified" if manifest else "unavailable",
             "predictions": coverage, "training": training, "weather_period": [WEATHER_START, WEATHER_END],
             "next_scheduled_at": next_science_execution(utc_now()), "operator_url": mlflow_operator_url(),
             "public_alerts_enabled": False}
