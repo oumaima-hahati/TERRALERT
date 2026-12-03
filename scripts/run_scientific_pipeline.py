@@ -251,7 +251,24 @@ def main():
                 msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                deadline = time.monotonic() + 1800
+                waiting = False
+                while True:
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        if time.monotonic() >= deadline:
+                            raise
+                        if not waiting:
+                            print(
+                                "Waiting for the active scientific worker...",
+                                flush=True
+                            )
+                            waiting = True
+                        time.sleep(5)
+                if waiting:
+                    print("Scientific worker lock acquired.", flush=True)
         except (BlockingIOError, PermissionError, OSError):
             parser.error("A scientific worker run is already active")
         return execute(args, now().strftime("%Y%m%dT%H%M%S%fZ"))
