@@ -1,5 +1,4 @@
 import { calculateConnectedScenario } from './components/Hydraulics'
-import HydraulicPanel from './components/HydraulicPanel'
 import VillageRoadNetwork from './components/VillageRoadNetwork'
 import PopulationDensity from './components/PopulationDensity'
 import BuildingExposure, { getBuildingFloodReport } from './components/BuildingExposure'
@@ -31,16 +30,18 @@ function App() {
   const [rainfall, setRainfall] = useState(30)
   const [duration, setDuration] = useState(3)
   const [infiltration, setInfiltration] = useState(35)
+  const [capacity, setCapacity] = useState(70)
   const [displayRise, setDisplayRise] = useState(0)
   const currentRise = useRef(0)
 
 
-  const [hydraulicParams, setHydraulicParams] = useState({
+  const hydraulicParams = {
     catchmentArea: 1,
-    width: 12,
+    // Illustrative capacity-to-width mapping.
+    width: 12 * capacity / 70,
     slope: 0.005,
     roughness: 0.035
-  })
+  }
 
   const hydraulic = calculateConnectedScenario({
     rainfall,
@@ -142,7 +143,7 @@ function App() {
           <h3>Weather inputs</h3>
 
           <label htmlFor="rainfall">
-            Rainfall intensity <strong>{rainfall} mm/h</strong>
+            Rainfall intensity <span className="science-symbol">(i)</span> <strong>{rainfall} mm/h</strong>
           </label>
           <input
             id="rainfall"
@@ -155,7 +156,7 @@ function App() {
           />
 
           <label htmlFor="duration">
-            Rainfall duration <strong>{duration} h</strong>
+            Rainfall duration <span className="science-symbol">(t)</span> <strong>{duration} h</strong>
           </label>
           <input
             id="duration"
@@ -167,7 +168,7 @@ function App() {
           />
 
           <label htmlFor="infiltration">
-            Infiltration <strong>{infiltration}%</strong>
+            Infiltration <span className="science-symbol">(f)</span> <strong>{infiltration}%</strong>
           </label>
           <input
             id="infiltration"
@@ -181,18 +182,33 @@ function App() {
 
 
 
-          <div className="flood-readout">
-            <div>Effective rainfall : {runoff.toFixed(1)} mm</div>
-            <div>Illustrative water rise : {displayRise.toFixed(2)} m</div>
-            <div>River width : {riverWidth.toFixed(0)} m</div>
-            <strong>
-              {displayRise < 2
-                ? 'Low-intensity scenario'
-                : displayRise < 12
-                  ? 'Rising water'
-                  : 'Simulated overflow'}
-            </strong>
+
+
+          <label htmlFor="capacity">
+            Relative river capacity <span className="science-symbol">(C)</span>
+            <strong>{capacity}</strong>
+          </label>
+          <input
+            id="capacity"
+            type="range"
+            min="20"
+            max="100"
+            step="5"
+            value={capacity}
+            onChange={e => setCapacity(Number(e.target.value))}
+          />
+          <p className="capacity-hint">
+            Higher capacity represents a wider effective channel.
+          </p>
+
+<div className="flood-readout">
+            <div>Effective rainfall <span className="science-symbol">(P<sub>e</sub>)</span></div>
+            <strong>{runoff.toFixed(1)} mm</strong>
+            <div>Estimated water depth <span className="science-symbol">(h)</span></div>
+            <strong>{hydraulic.depth.toFixed(2)} m</strong>
           </div>
+
+
 
           <button
             className="reset-button"
@@ -201,6 +217,7 @@ function App() {
               setRainfall(0)
               setDuration(3)
               setInfiltration(35)
+              setCapacity(70)
 
             }}
           >
@@ -228,18 +245,76 @@ function App() {
       </div>
 
 
-      <div className="simulation-left-secondary">
-                <HydraulicPanel
-          params={hydraulicParams}
-          setParams={setHydraulicParams}
-          result={hydraulic}
-          rainfall={rainfall}
-          duration={duration}
-          infiltration={infiltration}
-        />
-      </div>
 
-      <div className="simulation-right">
+
+
+      <aside className="hydraulic-sidebar workspace-panel">
+        <h2>Hydraulic analysis</h2>
+        <p className="panel-description">
+          Manning equation · Uniform channel flow
+        </p>
+
+        <div className="hydraulic-equation">
+          Q = (1/n) A R<sub>h</sub><sup>2/3</sup> √S
+        </div>
+
+        <div className="hydraulic-discharge">
+          <small>Calculated discharge (Q)</small>
+          <div className="hydraulic-answer">
+            {hydraulic.discharge.toFixed(2)}
+            <small> m³/s</small>
+          </div>
+        </div>
+
+        <h3>Equation variables</h3>
+
+        <div className="equation-variables">
+          {[
+            ['Q', 'Water discharge',
+              hydraulic.discharge.toFixed(2), 'm³/s'],
+            ['n', 'Manning roughness',
+              hydraulicParams.roughness, 's/m⅓'],
+            ['A', 'Wetted cross-sectional area',
+              (hydraulicParams.width * hydraulic.depth)
+                .toFixed(2), 'm²'],
+            ['Rₕ', 'Hydraulic radius',
+              hydraulic.hydraulicRadius.toFixed(3), 'm'],
+            ['S', 'Riverbed slope',
+              hydraulicParams.slope.toFixed(3), 'm/m']
+          ].map(([symbol, label, value, unit]) => (
+            <div className="equation-variable" key={symbol}>
+              <span className="variable-symbol">{symbol}</span>
+              <div>
+                <small>{label}</small>
+                <strong>{value} {unit}</strong>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <details className="technical-details">
+          <summary>Model assumptions</summary>
+          <p>Drainage area: {hydraulicParams.catchmentArea} km²</p>
+          <p>Effective width: {riverWidth.toFixed(2)} m</p>
+          <p>Water velocity: {hydraulic.velocity.toFixed(2)} m/s</p>
+          <p>Runoff volume: {hydraulic.runoffVolume.toFixed(0)} m³</p>
+          <p>
+            Relative capacity scales an assumed 12 m channel
+            width, with 70 as the reference setting.
+          </p>
+          <p>
+            Duration affects accumulated rainfall and runoff
+            volume, not steady-state depth at fixed intensity.
+          </p>
+        </details>
+
+        <p className="panel-description">
+          Illustrative hydraulic estimates.
+          Not a validated flood forecast.
+        </p>
+      </aside>
+
+<div className="simulation-right">
                 <PopulationDensity
           approaching={
             terrain && rivers
