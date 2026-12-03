@@ -532,14 +532,14 @@ export function Alerts({ inspect }) {
         </dl>
       </m.section>
       </div>
-      <m.section variants={rise} className="monitor-card panel">
-        <h2>Forecast updates</h2>
+      <m.section variants={rise} className="monitor-card panel alert-updates-card" aria-labelledby="alert-updates-title">
+        <h2 id="alert-updates-title">Forecast updates</h2>
         <div className="alert-update-summary">
           <span className={`data-badge ${update.data?.status === 'completed' ? 'operational' : 'provisional'}`}>{freshnessLabel(update.data?.status ?? update.status)}</span>
           <span>{lastUpdate ? <>Last execution · <time dateTime={lastUpdate}>{localTime(lastUpdate)}</time></> : 'Last execution timestamp unavailable'}</span>
         </div>
         <p className="panel-note">Last successful scientific execution: {lastSuccessful ? localTime(lastSuccessful.finished_at_utc) : 'Unavailable in recent history'}</p>
-        <dl className="stage-list alert-stage-list">
+        <dl className="stage-list alert-stage-list" tabIndex={0} aria-label="Pipeline stages; scroll for additional stages">
           {stageKeys.map(([key, label]) => {
             const item = stageData[key];
             const status = item?.status ?? 'missing';
