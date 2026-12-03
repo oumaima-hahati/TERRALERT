@@ -1,4 +1,5 @@
 import { MapDatePicker } from './MapDatePicker';
+import { useImpactAssessment } from '../impact/ImpactPanel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { rise } from '../motion/transitions';
@@ -54,6 +55,7 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
     if (typeof state.geoAiFlood?.value === 'boolean') setFloodOpen(state.geoAiFlood.value);
   }, [state.geoAiFlood]);
   const [floodLayer, setFloodLayer] = useState('hazard');
+  const [hcpHazard,setHcpHazard]=useState('');
   const showFloodGrid = false;
   const flood = useFloodForecast(visible && expanded && floodOpen, 'grid');
   const handledFocus = useRef(0);
@@ -74,6 +76,10 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
   const activeLayers = mapLayers.filter(layer => state.layers[layer.id]);
   const selected = entries.find(entry => entry.code === state.selectedCommuneCode);
   const metric = activeLayers.find(layer => layer.field);
+  const hcpActive=metric?.dataset==='hcp';
+  const outlinedHazard=floodOpen?'flood':hcpHazard;
+  const hcpImpact=useImpactAssessment({enabled:visible&&expanded&&hcpActive&&Boolean(outlinedHazard),validAt:floodOpen?flood.time:undefined,runId:floodOpen?flood.meta?.run_id:undefined,includeFlood:floodOpen&&Boolean(flood.time&&flood.meta?.freshness==='fresh')});
+  const outlinedCodes=hcpImpact.data?.signals?.filter(s=>s.hazard===outlinedHazard).map(s=>s.code)??[];
   const product = historicalProfiles[metric?.dataset];
   const temporal = ['weather', 'anomalies'].includes(metric?.dataset);
   const fallbackStart = metric?.dataset === 'anomalies' ? '2024-01-01' : '2025-01-01';
@@ -93,9 +99,9 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
     setInspectorOpen(code !== null);
     setAssistantOpen(false);
     if (window.matchMedia(compact).matches) setLayersOpen(false);
-    if (zoom) fitMap(map.current, entry.feature, true);
+    if (zoom) fitMap(map.current, entry.feature, true, !reduced);
     return code !== null;
-  }, [setAssistantOpen, setState, state.selectedCommuneCode]);
+  }, [setAssistantOpen, setState, state.selectedCommuneCode, reduced]);
 
   useEffect(() => {
     if (!expanded || !selected || !state.focusCommune || handledFocus.current === state.focusCommune) return;
@@ -155,8 +161,8 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
       }}
       hidden={!visible} aria-labelledby="map-title">
       <StudyAreaMap datasets={datasets} entries={entries} visible={visible} basemap={basemap}
-        metric={expanded && floodOpen ? undefined : metric} activeLayers={activeLayers} mapRef={map} onSelect={selectCommune}
-        flood={expanded && floodOpen ? {
+        metric={expanded && floodOpen && !hcpActive ? undefined : metric} activeLayers={activeLayers} hazardOutline={expanded && hcpActive && outlinedHazard ? {kind:outlinedHazard,codes:outlinedCodes} : null} mapRef={map} onSelect={selectCommune}
+        flood={expanded && floodOpen && !hcpActive ? {
           ...flood,
           layer: floodLayer,
           showGrid: showFloodGrid
@@ -199,6 +205,8 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
               </button>
             </div>
 
+            {hcpActive && !floodOpen && <label className="active-map-period">Forecast overlay <select value={hcpHazard} onChange={e=>setHcpHazard(e.target.value)}><option value="">None</option><option value="heatwave">Heatwave areas</option><option value="coldwave">Cold-wave areas</option><option value="wildfire">High fire danger areas</option></select></label>}
+            {hcpActive && outlinedHazard && <p className="hcp-map-note">Amber dashed borders: communes with qualifying forecasts. {hcpImpact.status==='ready' ? (hcpImpact.data.status[outlinedHazard]?.assessed===0?'Forecast unavailable':outlinedCodes.length?new Set(outlinedCodes).size+' communes concerned':'No qualifying events'):'Checking forecast…'}. Not actual affected footprints.</p>}
             {floodOpen && <div className="flood-map-controls"><FloodControls feed={flood} compact />
               <label>
                 Flood visualization
@@ -214,7 +222,7 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
 
 
 
-              {flood.data && <div className="flood-map-legend">
+              {flood.data && !hcpActive && <div className="flood-map-legend">
                 <FloodLegend data={flood.data}
                   layer={floodLayer}
                   showGrid={showFloodGrid} />
@@ -264,7 +272,7 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
             restoreFocus('layers-button');
           }} />
           <AnimatePresence>{showInspector &&
-            <CommuneInspector entry={selected} result={datasets.profiles} historical={historical} onClose={() => {
+            <CommuneInspector entry={selected} result={datasets.profiles} historical={historical} forecastTime={floodOpen ? flood.time : undefined} forecastRun={floodOpen ? flood.meta?.run_id : undefined} onClose={() => {
               setInspectorOpen(false);
               restoreFocus('commune-profile-button');
             }} />}</AnimatePresence>
@@ -304,7 +312,7 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
         <IconButton icon={LocateFixed} label="Reset Tangier map" disabled={communes.status !== 'ready'}
           onClick={() => fitMap(map.current, communes.data)} />
       </div>
-      <MapLegend activeLayers={expanded && floodOpen ? activeLayers.filter(layer => !layer.field) : activeLayers} datasets={datasets} />
+      <MapLegend activeLayers={expanded && floodOpen && !hcpActive ? activeLayers.filter(layer => !layer.field) : activeLayers} datasets={datasets} />
     </section>
   );
 }

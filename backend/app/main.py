@@ -180,3 +180,6 @@ app.include_router(analytics_router)
 
 from .flood_forecast_routes import router as flood_forecast_router
 app.include_router(flood_forecast_router)
+
+from .impact_routes import router as impact_router
+app.include_router(impact_router)

@@ -853,3 +853,13 @@ main.monitor-layout, main.overview-layout { max-width: none; width: 100%; box-si
 main.monitor-layout .compact-hazard-tile[data-hazard]:not([data-state='unavailable']) > strong {
   color: var(--hazard-hue);
 }
+
+/* Full-width application shell; preserve map and 3D workspace internals. */
+.header-content,.app-footer {width:100%;max-width:none;margin-inline:0;padding-inline:clamp(10px,1.2vw,20px)}
+main:is(.overview-layout,.monitor-layout) {width:100%;max-width:none;margin-inline:0;padding-inline:clamp(10px,1.2vw,20px)}
+.overview-layout {grid-template-areas:'intro intro' 'briefing map' 'hazards hazards' 'impact impact' 'planning planning' 'attention science'}
+.overview-layout > .impact-card[aria-label="HCP population and potential impact"] {grid-area:impact;margin-block:0}
+.overview-layout > .impact-card[aria-label="Flood economic scenario"] {grid-area:planning;margin-block:0}
+@media(max-width:740px){
+ .overview-layout {grid-template-columns:minmax(0,1fr);grid-template-areas:'intro' 'briefing' 'map' 'hazards' 'impact' 'planning' 'attention' 'science'}
+}

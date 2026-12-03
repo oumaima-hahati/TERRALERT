@@ -1,0 +1,31 @@
+{
+  "population.xlsx": {
+    "url": "https://www.hcp.ma/reg-casablanca/attachment/2664423/",
+    "sha256": "814b335bfe5cba525471f5ff92ee4a69056f49fad94679d7229c3a3de4004b2b",
+    "sheets": [
+      "Population_légale"
+    ]
+  },
+  "demography.xlsx": {
+    "url": "https://www.hcp.ma/region-tanger/attachment/2680158/",
+    "sha256": "51e2c80e0fa7b1a3d498a0cc699b560a8cff4f90a61c10415762b7fc9990969c",
+    "sheets": [
+      "Population",
+      "Population_Urbaine",
+      "Population_Rurale",
+      "Ménages",
+      "Ménages_Urbains",
+      "Ménages_Ruraux",
+      "Définitions_des_Concepts",
+      "Signes_Conventionnels",
+      "Avis_aux_Utilisateurs"
+    ]
+  },
+  "economy.xlsx": {
+    "url": "https://www.hcp.ma/region-tanger/attachment/2815882/",
+    "sha256": "48dfd97ea6942cabc6e7cbb3ff63ce56a742913d4b7ade83d64a35a8770558c3",
+    "sheets": [
+      "CEE"
+    ]
+  }
+}

@@ -77,12 +77,12 @@ function thermalSummary(rows, kind) {
   const events = assessed.flatMap(row => row.thermal.events.filter(event => event.hazard === kind)
     .map(event => ({ ...event, code: row.code, name: row.name, evidence: thermalEvidence(kind,row.thermal.data,event) })));
   const threshold = assessed.filter(row => row.thermal.data.some(item => item[flag])).map(row=>({ ...row, evidence:thermalEvidence(kind,row.thermal.data) }));
-  if (!assessed.length) return { state: 'unavailable', label: 'Assessment unavailable', detail: 'The latest temperature forecast is needed to assess this hazard.' };
+  if (!assessed.length) return { state: 'unavailable', label: 'Forecast unavailable', detail: 'The latest temperature forecast is needed to assess this hazard.' };
   if (events.length) return { state: 'signal', label: kind === 'heatwave' ? 'Possible heatwave' : 'Possible cold wave',
     detail: new Set(events.map(event => event.code)).size + ' of ' + rows.length + ' communes meet the consecutive-day criteria for ' + (kind === 'heatwave' ? 'unusually warm' : 'unusually cold') + ' weather for this month.', totalCommunes: rows.length, events, crossings: threshold.filter(row=>!events.some(event=>event.code===row.code)) };
   if (threshold.length) return { state: 'signal', label: kind === 'heatwave' ? 'Unusually warm days' : 'Unusually cold days',
-    detail: threshold.length + ' of ' + rows.length + ' communes have ' + (kind === 'heatwave' ? 'unusually warm' : 'unusually cold') + ' days, but not enough consecutive days to qualify as an event.', totalCommunes: rows.length, crossings: threshold };
-  return { state: 'quiet', totalCommunes: rows.length, label: 'No threshold crossing', detail: 'Forecasts assessed ' + assessed.length + ' of ' + rows.length + ' communes in the published window.' };
+    detail: threshold.length + ' of ' + rows.length + ' communes have ' + (kind === 'heatwave' ? 'unusually warm' : 'unusually cold') + ' days, but not expected to last long enough for an event.', totalCommunes: rows.length, crossings: threshold };
+  return { state: 'quiet', totalCommunes: rows.length, label: 'No unusual temperatures expected', detail: 'Forecasts assessed ' + assessed.length + ' of ' + rows.length + ' communes in the published window.' };
 }
 
 export function hazardSummaries(rows, candidateFeed, flood) {
@@ -93,9 +93,9 @@ export function hazardSummaries(rows, candidateFeed, flood) {
     .sort((a, b) => b.index - a.index)[0];
   const above = assessed.flatMap(row => row.wildfire.data.filter(item => ['High', 'Very High', 'Extreme'].includes(item.level)));
   const firePlaces = assessed.flatMap(row => row.wildfire.data.filter(item => ['Moderate','High','Very High','Extreme'].includes(item.level)&&Number.isFinite(item.index)).map(item=>({...item,code:row.code,name:row.name}))).sort((a,b)=>b.index-a.index);
-  const fire = !peak ? { state: 'unavailable', label: 'Assessment unavailable', detail: 'A current three-day fire weather forecast is needed.' } :
+  const fire = !peak ? { state: 'unavailable', label: 'Forecast unavailable', detail: 'A current three-day fire weather forecast is needed.' } :
     { state: candidateRows?.length || above.length ? 'signal' : 'quiet',
-      label: candidateRows?.length ? 'High fire danger screening' : above.length ? 'High or higher fire danger' : 'Below high fire danger',
+      label: candidateRows?.length ? 'High fire danger screening' : above.length ? 'High or higher fire danger' : 'Fire danger below High',
       detail: 'Highest fire danger index (FWI): ' + format(peak.index) + ' · ' + peak.level + ' · ' + peak.name + ' · ' + dayLabel(peak.date) + '.',
       candidates: candidateRows, peak, firePlaces, totalCommunes: rows.length, covered: assessed.length };
   return { flood: flood ?? { state: 'unavailable', label: 'Forecast unavailable', detail: 'A current experimental forecast is required.' },
@@ -112,7 +112,7 @@ export function HazardSummary({ summaries, onInvestigate, detail = false, danger
     return <article className={dangerLevels?"hazard-tile compact-hazard-tile":"hazard-tile"} key={id} data-state={item.state} data-hazard={id}>
       <header><Icon aria-hidden="true" size={19} /><h3>{title}</h3></header>
 
-      <strong>{id === 'flood' && item.label === 'No rainfall trigger' ? 'Rain below flood screening threshold' : item.label}</strong>
+      <strong>{id === 'flood' && item.label === 'No rainfall trigger' ? 'Rainfall below flood screening level' : item.label}</strong>
       {dangerLevels && item.state!=='unavailable' && total>0 && <div className="hazard-coverage">
         <div><strong>{count} / {total}</strong> <span>communes with {id==='wildfire'?'moderate+ fire weather':id==='flood'?'rainfall signals':'unusual temperatures'}</span></div>
         <div className="hazard-coverage-track"><i style={{width:Math.min(100,count/total*100)+'%'}}/></div>

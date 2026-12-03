@@ -3,6 +3,8 @@ import { endpoints, readCommuneIndicators, readFeatures, readHeatwaveExposure } 
 import { useApiQuery } from './useApiQuery';
 import { useMapState } from '../context/MapState';
 
+const readHcp = value => { if(!Array.isArray(value?.data)) throw new Error("Invalid HCP reference"); return value; };
+
 function normalizeName(value) {
   return typeof value === 'string' ? value.normalize('NFC').trim().toLowerCase() : '';
 }
@@ -67,6 +69,17 @@ export function useStudyAreaData() {
     });
   }, [communes.data, profiles.data]);
 
+  const hcpSource = useLayer('/impact/profiles', readHcp);
+  const hcpGeo = useMemo(() => {
+    if (!hcpSource.data?.data || !communes.data) return null;
+    const byCode = new Map(hcpSource.data.data.map(p=>[p.commune_code,p]));
+    const byFeature = new Map(entries.map(e=>[e.feature,e]));
+    return {type:'FeatureCollection',features:communes.data.features.map(f=>{
+      const e=byFeature.get(f), p=byCode.get(e?.code), area=e?.profile?.area;
+      return {...f,properties:{...f.properties,...p,commune_code:e?.code,hcp_density:p && Number(area)>0 ? p.population/Number(area):null}};
+    })};
+  },[hcpSource.data,communes.data,entries]);
+  const hcp = {...hcpSource,data:hcpGeo,status:hcpSource.status==='ready'&&!hcpGeo?'loading':hcpSource.status,revision:[hcpSource.data?.revision,hcpSource.revision,communes.revision,profiles.revision].join(':')};
   const heatwave = useHistoricalLayer(endpoints.heatwaveExposure, communes, entries, readHeatwaveExposure);
   const coldwave = useHistoricalLayer(endpoints.coldwaveIndicators, communes, entries);
   const fwi = useHistoricalLayer(endpoints.wildfireFwiHistory, communes, entries);
@@ -83,5 +96,5 @@ export function useStudyAreaData() {
     query: { product: 'anomalies', start: range.start, end: range.end },
   });
 
-  return { datasets: { communes, rivers, profiles, heatwave, coldwave, fwi, liveFires, weather, anomalies }, entries };
+  return { datasets: { communes, rivers, profiles, heatwave, coldwave, fwi, liveFires, weather, anomalies, hcp }, entries };
 }

@@ -1123,6 +1123,12 @@ def cloud_conversation(request):
 
 @router.post("/geoai")
 def map_question(request: MapQuestion):
+    from .impact_routes import geoai_hcp
+    hcp_reply = geoai_hcp(request.question, request.selected_commune_code or request.commune_code)
+    if hcp_reply is not None:
+        return {"status": "ok", "answer": hcp_reply, "actions": [],
+                "context": request.context or ConversationContext(), "contract": CONTRACT,
+                "language": language(request.question), "provider_status": provider_status()["state"]}
     config = configuration()
 
     if config and config[0] == "gemini":

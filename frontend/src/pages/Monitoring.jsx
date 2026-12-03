@@ -1,5 +1,6 @@
 import { oldestForecastUpdate } from './hazard-danger.mjs';
 // TERRALERT thermal timeline
+import { ImpactPanel } from "../components/impact/ImpactPanel";
 import { m, useReducedMotion } from 'motion/react';
 import { MotionReading, rise, stage } from '../components/motion/transitions';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -564,11 +565,12 @@ export function Alerts({ inspect }) {
       ))}</ul>}
     </section>}
     <m.section variants={rise} aria-labelledby="alert-assessments">
-      <div className="monitor-section-heading section-heading"><div><h2 id="alert-assessments">Forecast assessments</h2>{assessmentUpdate&&<p className="panel-note">Oldest available forecast update · {localTime(assessmentUpdate)}</p>}</div>
+      <div className="monitor-section-heading section-heading"><div><h2 id="alert-assessments">Risk outlook</h2>{assessmentUpdate&&<p className="panel-note">Oldest available forecast update · {localTime(assessmentUpdate)}</p>}</div>
         <a className="inline-link" href="#/forecasts">View forecast details</a></div>
       <HazardSummary summaries={hazardSummaries(regionalRows, candidates.data, floodSummary(flood, null, localTime(flood.time)))} detail dangerLevels onInvestigate={code => inspect(code, 'forecasts')} />
       <p className="hazard-color-note">Colors distinguish hazard types, not danger levels. Flood assessments apply to the selected forecast hour.</p>
     </m.section>
+    {!testing && <ImpactPanel rows={regionalRows} flood={flood} />}
     <section aria-labelledby="alert-monitoring-title"><div className="monitor-section-heading section-heading"><h2 id="alert-monitoring-title">Technical monitoring and fire danger diagnostics{testing ? " · Live data" : ""}</h2></div><div className="operations-grid alert-operations-grid">
       <div className="alert-left-column">
       <m.section variants={rise} className="monitor-card panel">

@@ -1,3 +1,5 @@
+import { EconomicScenario } from "../components/impact/EconomicScenario";
+import { ImpactPanel } from "../components/impact/ImpactPanel";
 import { Activity, ArrowRight, ArrowUpRight, ChartNoAxesCombined, Map, Radio } from 'lucide-react';
 import { m, useReducedMotion } from 'motion/react';
 import { rise, stage } from '../components/motion/transitions';
@@ -58,11 +60,13 @@ export function Overview({ entries, code, name, onChange, inspect }) {
           <RegionalWeather rows={rows} />}
     </m.section>
     <m.section variants={rise} initial={reduced ? false : 'initial'} animate="enter" className="overview-hazards" aria-labelledby="overview-hazard-title">
-      <div className="monitor-section-heading section-heading"><h2 id="overview-hazard-title">Upcoming hazards</h2>
-        <a href="#/alerts" className="inline-link">Assessment details <ArrowRight size={15} aria-hidden="true" /></a>
+      <div className="monitor-section-heading section-heading"><h2 id="overview-hazard-title">Risk outlook</h2>
+        <a href="#/alerts" className="inline-link">View details <ArrowRight size={15} aria-hidden="true" /></a>
       </div>
       <HazardSummary summaries={reports} />
     </m.section>
+    <ImpactPanel rows={rows} flood={flood} code={code} regionalSummary />
+    <EconomicScenario />
     <section className="overview-next panel" aria-labelledby="attention-title">
       <div className="monitor-section-heading"><h2 id="attention-title">Communes to check</h2><Radio size={18} aria-hidden="true" /></div>
       {attention.length ? <ul className="priority-list">{attention.slice(0, 5).map(item => <li key={item.name + item.start_date_utc + item.topic}>

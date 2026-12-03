@@ -1,6 +1,7 @@
 """Read-only experimental flood forecast API."""
 
 import json
+import os
 import re
 
 from pathlib import Path
@@ -14,7 +15,7 @@ from fastapi import APIRouter, HTTPException
 router = APIRouter(prefix="/api/flood/forecast")
 
 ROOT = Path(__file__).resolve().parents[2]
-RUNS = ROOT / "outputs/flood_delivery/runs"
+RUNS = Path(os.getenv("TERRALERT_FLOOD_RUNS") or ROOT / "outputs/flood_delivery/runs").resolve()
 
 RUN_PATTERN = re.compile(r"^\d{8}T\d{12}Z$")
 

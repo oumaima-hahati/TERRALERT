@@ -6,6 +6,10 @@ export const missingColor = '#949ca6';
 const fixed = (breaks, colors = blue, domain = [0, Infinity], method = 'fixed') => ({method, breaks, colors, domain});
 const pct = (breaks, colors = blue) => fixed(breaks, colors, [0, 100]);
 export const registry = {
+  'hcp-children': fixed([1000,5000,20000,50000],green),
+  'hcp-seniors': fixed([1000,5000,15000,30000],green),
+  'hcp-establishments': fixed([100,500,2000,10000],green),
+  'hcp-vulnerability': fixed([15,30,45,60], ['#e9e5f5','#c8bde4','#a28aca','#7755a6','#4e287a'], [0,100]),
   population: fixed([10000, 50000, 100000, 250000], slate),
   'population-density': fixed([100, 500, 1000, 5000], slate),
   elevation: fixed([25, 50, 100, 200], slate, [-Infinity, Infinity]),
@@ -90,6 +94,6 @@ export function classification(layer, dataset) {
   const breaks = spec.breaks ?? derivedBreaks(values,spec);
   const colors = breaks.length ? Array.from({length:breaks.length+1},(_,i)=>spec.colors[Math.round(i*(spec.colors.length-1)/breaks.length)]) : [spec.colors[2]];
   const classes = colors.map((color,i)=>({color,label: (breaks.length===0 ? (values.length ? fmt(values[0]) : 'All values') : i===0 ? '< '+fmt(breaks[0]) : i===breaks.length ? '≥ '+fmt(breaks[i-1]) : fmt(breaks[i-1])+' – < '+fmt(breaks[i]))+unit}));
-  const note = spec.method==='quantile' ? 'Relative classes · selected date range' : spec.method==='logarithmic' ? 'Fixed, log-spaced descriptive classes' : 'Fixed descriptive classes';
+  const note = layer.id==='hcp-vulnerability' ? 'Experimental score · descriptive classes, not risk levels' : spec.method==='quantile' ? 'Relative classes · selected date range' : spec.method==='logarithmic' ? 'Fixed, log-spaced descriptive classes' : 'Fixed descriptive classes';
   return {spec,classes,missing,hasValues:values.length>0,note,color:raw=>{const v=metricNumber(raw,spec);return v===null?missingColor:colors[breaks.filter(b=>v>=b).length];}};
 }

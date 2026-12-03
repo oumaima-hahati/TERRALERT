@@ -7,7 +7,8 @@ from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-FORECAST_REPORT = ROOT / "logs/forecast/published.json"
+FORECAST_ROOT = Path(os.getenv("TERRALERT_FORECAST_ROOT") or ROOT).resolve()
+FORECAST_REPORT = FORECAST_ROOT / "logs/forecast/published.json"
 ANOMALY_REPORT = ROOT / "logs/science/anomalies.json"
 
 

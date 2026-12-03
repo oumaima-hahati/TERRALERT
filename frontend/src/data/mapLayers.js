@@ -103,13 +103,15 @@ const completeLayerGroups = [
   {
     label: 'People and terrain',
     layers: [
-      ...territoryLayers,
+      ...territoryLayers.filter(l=>!['population','population-density'].includes(l.id)),
       overlay('dem', 'Terrain elevation model', 'raster', 'elevation', 'Verified GIS'),
       overlay('slope-raster', 'Terrain steepness (map)', 'raster', 'slope', 'Verified GIS'),
       overlay('land-cover-raster', 'Land-cover types', 'raster', 'landcover', 'Provisional'),
       overlay('urban-raster', 'Built-up areas', 'raster', 'urban-landcover', 'Provisional'),
       overlay('tree-raster', 'Tree-covered areas', 'raster', 'tree-cover', 'Provisional'),
       overlay('vegetation-raster', 'Vegetation distribution', 'raster', 'vegetation-cover', 'Provisional'),
+      metric('hcp-establishments','Economic establishments','establishments','establishments',0,{dataset:'hcp',source:'HCP CEE 2023-2024'}),
+      metric('hcp-vulnerability','Social vulnerability','vulnerability','points',1,{dataset:'hcp',source:'TERRALERT / HCP RGPH 2024',detail:'Experimental CRITIC relative social vulnerability score, not a hazard probability or official HCP index.'}),
     ],
   },
   {

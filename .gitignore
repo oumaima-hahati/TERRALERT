@@ -83,3 +83,6 @@ Thumbs.db
 .venv-flood/
 
 /deploy/credentials/
+
+# HCP source workbooks: download from documented official URLs.
+/data/hcp/raw/

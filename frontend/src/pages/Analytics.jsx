@@ -12,6 +12,7 @@ import { ClimateDetails, AnomalyFrequency, WeatherDistributions } from './Analys
 import { ScienceOperations } from './ScienceOperations';
 import { AnalyticsChart, AnalyticsHeatmap, HazardCompanion, ObservationExtremes, analyticalSeries, displayValue, rankingOptions } from './AnalyticsVisuals';
 import './analytics-workspace.css';
+import { HcpComparison } from '../components/impact/ImpactPanel';
 
 const modes = {
   climate: 'Climate averages', observations: 'Weather trends', indicators: 'Commune statistics', detections: 'Fire archive', anomalies: 'Weather anomalies',
@@ -312,6 +313,7 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
         onClick={() => chooseWorkspace(key)}>{name}</button>)}
     </m.div>
     <p className="workspace-description">{workspaces[workspace][2]}</p>
+    {workspace === 'comparisons' && <HcpComparison/>}
     {isOperations ? <ScienceOperations result={operations} /> : <>
     {(workspace === 'comparisons' || workspace === 'hazards' && hazard === 'fire') && <div className="monitor-tabs sub-tabs" role="group" aria-label="Chart selection">
       {(workspace === 'comparisons' ? [['indicators', 'Indicator rankings'], ['observations', 'Compare weather time series']] :

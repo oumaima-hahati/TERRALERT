@@ -240,7 +240,7 @@ function TerritoryMask({ boundaries }) {
     style={{ visibility: 'hidden', maskSize: '100% 100%', maskRepeat: 'no-repeat' }} />;
 }
 
-export function StudyAreaMap({ datasets, entries, visible, basemap, metric, activeLayers, mapRef, onSelect, flood }) {
+export function StudyAreaMap({ datasets, entries, visible, basemap, metric, activeLayers, mapRef, onSelect, flood, hazardOutline }) {
   const { state } = useMapState();
   const { communes, rivers } = datasets;
   const selected = entries.find(entry => entry.code === state.selectedCommuneCode);
@@ -303,6 +303,9 @@ export function StudyAreaMap({ datasets, entries, visible, basemap, metric, acti
         {state.layers.communes && communes.status === 'ready' &&
           <GeoJSON key={communes.revision} data={communes.data} style={boundaryStyle} onEachFeature={bindBoundary} />}
       </Pane>
+      {hazardOutline?.codes?.length>0 && <Pane name="hcp-hazard-outline" style={{zIndex:404,pointerEvents:'none'}}>
+        <GeoJSON key={hazardOutline.kind+':'+[...new Set(hazardOutline.codes)].sort().join(',')} data={{type:'FeatureCollection',features:entries.filter(e=>hazardOutline.codes.includes(e.code)).map(e=>e.feature)}} style={{color:'#e6a64f',weight:3,fillOpacity:0,dashArray:'6 4'}} interactive={false}/>
+      </Pane>}
       <Pane name="commune-selection" style={{ zIndex: 405, pointerEvents: 'none' }}>
         {selected && <GeoJSON key={selected.code + communes.revision} data={selected.feature} style={selectedStyle} interactive={false} />}
       </Pane>
