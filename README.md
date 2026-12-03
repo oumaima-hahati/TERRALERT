@@ -1,5 +1,35 @@
 # TERRALERT
 
+## Current team installation guide
+
+For new installations, use the updated
+[Installation and Team Runbook](docs/INSTALLATION.md).
+
+The guide includes the current PostGIS configuration,
+frontend and 3D build instructions, backend setup,
+optional scientific worker configuration and health checks.
+
+### Ubuntu/Linux quick start
+
+After installing the prerequisites, run:
+
+    bash scripts/setup.sh
+    bash scripts/start.sh
+    bash scripts/check_health.sh
+
+To stop the frontend and backend:
+
+    bash scripts/stop.sh
+
+The PostGIS database is preserved.
+
+The installation runbook takes precedence over older
+setup instructions below. Fresh-machine validation
+is still required.
+
+---
+
+
 **AI-Powered Multi-Hazard Risk Assessment and Early-Warning Platform**
 
 TERRALERT is a geospatial platform designed to support natural hazard risk assessment and, eventually, predictive early warnings in Tangier, Morocco.

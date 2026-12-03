@@ -77,3 +77,7 @@ Thumbs.db
 
 # Generated 3D frontend bundle
 /frontend/public/simulation/
+
+.terralert-runtime/
+
+.venv-flood/
