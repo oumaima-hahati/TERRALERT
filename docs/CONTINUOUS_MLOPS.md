@@ -68,3 +68,36 @@ Analytics > Scientific operations > Continuous model monitoring displays the sel
 ## 6. Limitations and next verification
 
 The code was unit-tested using the local environment's installed numpy/pandas/scipy/scikit-learn, not the project's exact pinned environment. Provider calls, actual 2026 collection, model scoring of the new observations, actual shadow retraining on real data, scheduler, MLflow and dashboard rendering must be checked on the team's Ubuntu checkout. No fabricated observational data are delivered, no operational database changes, no public alerts, and no automatic model replacement. Independent labels, policy calibration and approved promotion/rollback procedure are still required for full lifecycle deployment.
+
+
+## Live integration verification - December 3, 2026
+
+The controlled scientific worker execution completed
+successfully with the following verified results:
+
+- Observation collection: published.
+- New commune-day records: 11.
+- Total extension records: 3212.
+- Latest observation date: 2026-10-19.
+- Total anomaly predictions: 11253.
+- Flagged anomalies: 571.
+- Approved model: Isolation Forest v1.0.0.
+- Approved cutoff: -0.563954.
+- PostGIS: 11 new records inserted.
+- MLflow tracking: successful.
+- Monitoring decision: no_persistent_drift.
+- Score KS statistics: 0.159 and 0.075.
+- Flagged-share shifts: 2.56 and 2.37 percentage points.
+
+Candidate retraining was not triggered because the
+combined drift screening criteria were not satisfied.
+
+Automatic model promotion and public alerts remained disabled.
+
+The deployment issue was caused by a systemd override
+resetting EnvironmentFile. A later drop-in restored
+the private worker configuration.
+
+Live integration is verified. Independent predictive
+accuracy, live candidate retraining and unattended
+scheduler reliability remain separate validation tasks.

@@ -47,3 +47,29 @@ must be installed separately on each deployment.
 - Automatic model promotion remains disabled.
 - Observation collection retains its configured lag.
 - Model drift monitoring does not establish accuracy.
+
+
+## Daily worker environment configuration
+
+The daily worker must load its private configuration after
+any systemd overrides that reset EnvironmentFile.
+
+Create the following user service drop-in:
+
+    ~/.config/systemd/user/terralert-weather.service.d/zz-worker-env.conf
+
+With the following contents:
+
+    [Service]
+    EnvironmentFile=%h/.config/terralert/worker.env
+
+Enable TERRALERT_CONTINUOUS_MLOPS=1 in the private worker.env
+when continuous monitoring is required.
+
+Reload and verify:
+
+    systemctl --user daemon-reload
+    systemctl --user show terralert-weather.service -p EnvironmentFiles
+
+Never commit private credentials or worker.env.
+Automatic model promotion remains disabled.
