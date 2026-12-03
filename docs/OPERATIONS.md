@@ -166,6 +166,24 @@ docker compose -f deploy/compose.yaml --profile ollama exec geoai ollama pull qw
 docker compose -f deploy/compose.yaml logs worker
 ```
 
+Before starting the worker, copy `deploy/worker.env.example` to
+`deploy/worker.env` with mode 0600 and configure its authorized server
+database URL and matching TERRALERT_AUTHORIZED_DB_HOST and TERRALERT_AUTHORIZED_DB_PORT. Enable daily observation collection and PostGIS synchronization
+only after verifying the database, Earth Engine project and ADC credentials.
+The ADC file is mounted read-only from `deploy/credentials/` and must be
+readable by UID 10001; never commit it. Keep the worker database role separate
+from the API read-only role. Do not start this stack alongside the existing
+host timers against the same operational database.
+
+The daily scheduler runs at 07:10 Africa/Casablanca; forecasts run every
+three hours at minute 05 UTC, and optional satellite collection runs hourly
+at minute 35 UTC. These periodic UTC slots avoid ambiguous clock changes.
+The shared science log volume serializes execution; the API mounts published
+GIS and flood-run outputs read-only. The flood worker uses its own pinned
+Python environment and existing versioned artifact, without retraining.
+Experimental flood prediction remains disabled until explicitly enabled and
+validated. Its raw scores remain uncalibrated; public alerts stay disabled.
+
 For hosted GeoAI, set the hosted variables and leave off `--profile ollama`.
 Put `FIRMS_MAP_KEY` in private `deploy/worker.env` and enable
 `--profile satellite` when that credential is configured. The API reads the
@@ -183,7 +201,7 @@ The Scientific operations workspace reads the existing worker logs and the
 approved model release. The historical evaluation table uses the sanitized
 MLflow export. To show the next scheduled time, set
 `TERRALERT_SCIENCE_SCHEDULE_AT` on the API to the same Tangier-local time as
-your deployed scheduler (for example, `07:00`). To show an operator link,
+your deployed scheduler (for example, `07:10`). To show an operator link,
 optionally set `TERRALERT_MLFLOW_OPERATOR_URL` to the authenticated MLflow UI.
 MLflow access remains controlled by that deployment. The API does not expose
 tracking credentials.

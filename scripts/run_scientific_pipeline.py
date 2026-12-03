@@ -143,7 +143,7 @@ def execute(args, run_id):
             return "verified"
 
         stage("postgis_archive", import_archive)
-    if not args.skip_forecasts and not args.satellite_only:
+    if not args.skip_forecasts and not args.satellite_only and not getattr(args, "daily_only", False):
         def forecasts():
             subprocess.run([sys.executable, str(ROOT / "scripts/run_automated_forecast.py")],
                            cwd=ROOT, check=True, timeout=1800)
@@ -162,7 +162,8 @@ def execute(args, run_id):
 
         if os.getenv("TERRALERT_ENABLE_EXPERIMENTAL_FLOOD") == "1":
             stage("experimental_flood_forecast", flood_forecasts, retries=1)
-    stage("satellite_detections", lambda: satellite(run_id), retries=1)
+    if not getattr(args, "daily_only", False) and not args.forecasts_only:
+        stage("satellite_detections", lambda: satellite(run_id), retries=1)
 
     if os.getenv("TERRALERT_ARCHIVE_DATABASE_URL"):
         from scripts.ingest_operational_forecasts import (
@@ -200,6 +201,7 @@ def execute(args, run_id):
         if (
             not args.satellite_only
             and not args.skip_forecasts
+            and not getattr(args, "daily_only", False)
             and weather_ready
             and flood_ready
         ):
@@ -231,7 +233,10 @@ def main():
     parser.add_argument("--forecasts-only", action="store_true",
                         help="Refresh forecasts without daily observation processing")
     parser.add_argument("--satellite-only", action="store_true", help="Refresh only the validated FIRMS product")
+    parser.add_argument("--daily-only", action="store_true", help="Run daily observation and anomaly stages without forecast or satellite collection")
     args = parser.parse_args()
+    if args.daily_only and (args.forecasts_only or args.satellite_only):
+        parser.error("--daily-only cannot be combined with periodic modes")
     if args.forecasts_only and (args.satellite_only or args.skip_forecasts or args.apply_archive):
         parser.error("--forecasts-only cannot be combined with other execution modes")
     if args.satellite_only and args.apply_archive:

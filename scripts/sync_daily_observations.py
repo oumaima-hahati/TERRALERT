@@ -8,7 +8,6 @@ import math
 import os
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlparse
 
 START = date(2026, 1, 1)
 SOURCE = "NASA POWER + CHIRPS"
@@ -77,13 +76,23 @@ def release(root):
     return rows, end, checksum
 
 
+def validate_target(dsn):
+    """Default to the legacy local target; remote writes require explicit authorization."""
+    from psycopg.conninfo import conninfo_to_dict
+    target = conninfo_to_dict(dsn)
+    allowed = os.getenv("TERRALERT_AUTHORIZED_DB_HOST", "127.0.0.1")
+    port = os.getenv("TERRALERT_AUTHORIZED_DB_PORT", "5433")
+    hosts = {"localhost", "127.0.0.1"} if allowed == "127.0.0.1" else {allowed}
+    if (target.get("host") not in hosts or target.get("port", "5432") != port
+            or target.get("dbname") != "terralert" or target.get("hostaddr")
+            or target.get("service") or target.get("options")):
+        raise ValueError("Unexpected database target")
+
+
 def ingest(dsn, rows):
     import psycopg
     from psycopg.types.json import Jsonb
-    # Only the explicitly configured local TERRALERT target is supported by this installer.
-    target = urlparse(dsn)
-    if target.hostname not in ("localhost", "127.0.0.1") or target.port != 5433 or target.path != "/terralert":
-        raise ValueError("Unexpected database target")
+    validate_target(dsn)
     names = ", ".join((*FIELDS, "metadata"))
     with psycopg.connect(dsn, connect_timeout=5) as connection, connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("terralert-daily-weather-release",))
