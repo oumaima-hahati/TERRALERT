@@ -741,3 +741,29 @@ main:is(.overview-layout,.monitor-layout) .science-update strong {color:var(--ta
 .alert-stage-list dd { min-width:105px; }
 .alert-stage-list dd strong { font-size:12px; }
 @media (max-width:740px) { .alert-metrics { grid-template-columns:1fr 1fr; } .alert-band-counts { grid-template-columns:1fr 1fr; } }
+
+/* Alert lists need their intrinsic height, unlike the fixed-height execution history panels. */
+/* The left column determines the grid row height; stage content cannot enlarge it. */
+.alerts-view .alert-operations-grid > .alert-updates-card {
+  align-self:stretch; min-height:0; min-width:0; contain:size;
+  display:flex; flex-direction:column; overflow:hidden;
+}
+.alert-updates-card > :not(.alert-stage-list) { flex-shrink:0; }
+.alerts-view .operations-grid .alert-stage-list {
+  contain:none; flex:1 1 0; min-height:0; max-height:none;
+  overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; padding-right:8px;
+}
+@media (max-width:740px) {
+  .alerts-view .alert-operations-grid > .alert-updates-card { contain:none; max-height:640px; }
+  .alerts-view .operations-grid .alert-stage-list { flex:0 1 auto; }
+}
+.alerts-view .alert-metrics strong { font-size:clamp(15px,2vw,24px); overflow-wrap:normal; }
+.alerts-view .alert-metrics { grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); }
+.alerts-view .alert-band-counts { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.alert-left-column { display:grid; gap:16px; min-width:0; align-content:start; }
+.alert-operations-grid { align-items:start; }
+.alert-freshness-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:14px; }
+.alert-freshness-list > div { min-width:0; padding:12px; border:1px solid var(--color-line); border-radius:12px; background:var(--color-subtle); display:grid; gap:8px; align-content:start; }
+.alert-freshness-list dt { color:var(--color-muted); font-size:12px; line-height:1.4; }
+.alert-freshness-list dd { font-size:13px; font-weight:600; line-height:1.4; overflow-wrap:anywhere; }
+@media (max-width:360px) { .alert-freshness-list { grid-template-columns:minmax(0,1fr); } }
