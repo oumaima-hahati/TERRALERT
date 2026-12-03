@@ -501,7 +501,8 @@ export function Alerts({ inspect }) {
       <HazardSummary summaries={hazardSummaries(regionalRows, candidates.data, floodSummary(flood, null, localTime(flood.time)))} detail onInvestigate={code => inspect(code, 'forecasts')} />
       <p className="hazard-color-note">Colors identify hazard types, not warning severity. Read each screening status; flood status refers to the selected forecast hour.</p>
     </m.section>
-    <div className="operations-grid">
+    <div className="operations-grid alert-operations-grid">
+      <div className="alert-left-column">
       <m.section variants={rise} className="monitor-card panel">
         <div className="monitor-section-heading"><h2>Fire-weather candidates</h2><span className="data-badge provisional">Research only</span></div>
         <p className="panel-note">The published rule selects forecast FWI in the High, Very High or Extreme bands. These candidates describe conditions at local noon.</p>
@@ -520,6 +521,17 @@ export function Alerts({ inspect }) {
           </tr>)}</tbody></table></div> : <p className="quiet-state">No High-or-higher candidates in this current publication. This is a research screening result, not an official warning.</p> :
           <p className="quiet-state">{candidates.status === 'loading' ? 'Loading candidate publication…' : `Candidate publication: ${freshnessLabel(candidates.data?.status ?? 'unavailable')}. Metrics are not inferred from old forecast files.`}</p>}
       </m.section>
+      <m.section variants={rise} className="monitor-card panel alert-freshness-card">
+        <h2>Data freshness</h2>
+        <p className="panel-note">Publication and processing status, not hazard severity.</p>
+        <dl className="alert-freshness-list">
+          <div><dt>Fire-weather outlook</dt><dd>{freshnessLabel(fwiFreshness)}</dd></div>
+          <div><dt>Candidate publication</dt><dd>{candidates.data?.status === 'current' ? 'Current' : freshnessLabel(candidates.data?.status ?? candidates.status)}</dd></div>
+          <div><dt>Forecast pipeline</dt><dd>{freshnessLabel(update.data?.status ?? update.status)}</dd></div>
+          <div><dt>Scientific execution reports</dt><dd>{science.status === 'error' ? 'Unavailable' : runs.length ? (runs[0].status === 'SUCCESS' ? 'Latest run succeeded' : ['FAILED','FAILURE'].includes(runs[0].status) ? 'Processing failed' : runs[0].status) : 'No reports available'}</dd></div>
+        </dl>
+      </m.section>
+      </div>
       <m.section variants={rise} className="monitor-card panel">
         <h2>Forecast updates</h2>
         <div className="alert-update-summary">
@@ -537,16 +549,6 @@ export function Alerts({ inspect }) {
         </dl>
         <p className="panel-note">Each stage shows its latest reported attempt across available execution history. Not reported does not mean failed.</p>
         <a className="inline-link" href="#/analytics?workspace=operations">Open scientific operations</a>
-      </m.section>
-      <m.section variants={rise} className="monitor-card panel alert-freshness-card">
-        <h2>Data freshness</h2>
-        <p className="panel-note">Publication and processing status, not hazard severity.</p>
-        <dl className="alert-freshness-list">
-          <div><dt>Fire-weather outlook</dt><dd>{freshnessLabel(fwiFreshness)}</dd></div>
-          <div><dt>Candidate publication</dt><dd>{candidates.data?.status === 'current' ? 'Current' : freshnessLabel(candidates.data?.status ?? candidates.status)}</dd></div>
-          <div><dt>Forecast pipeline</dt><dd>{freshnessLabel(update.data?.status ?? update.status)}</dd></div>
-          <div><dt>Scientific execution reports</dt><dd>{science.status === 'error' ? 'Unavailable' : runs.length ? (runs[0].status === 'SUCCESS' ? 'Latest run succeeded' : ['FAILED','FAILURE'].includes(runs[0].status) ? 'Processing failed' : runs[0].status) : 'No reports available'}</dd></div>
-        </dl>
       </m.section>
     </div>
   </div>;
