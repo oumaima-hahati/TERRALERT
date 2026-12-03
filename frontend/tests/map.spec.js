@@ -378,7 +378,9 @@ test('uses the six monitoring views and keeps GeoAI on the current page', async 
 
   await nav.getByRole('link', { name: 'Alerts' }).click();
   await expect(page.getByText('No active alerts were reported.')).toBeVisible();
-  await expect(page.getByText(/Delayed update/)).toBeVisible();
+  await expect(page.locator('.alert-update-summary').getByText('Delayed update', { exact: true })).toBeVisible();
+  await expect(page.locator('.alert-stage-list')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Data freshness' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
 });
 
