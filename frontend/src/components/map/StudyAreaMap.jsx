@@ -177,22 +177,67 @@ function ForegroundPopupPanes() {
 
 function TerritoryMask({ boundaries }) {
   const map = useMap();
-  const [path, setPath] = useState(null);
+  const maskRef = useRef(null);
   useEffect(() => {
-    function update() {
+    const mask = maskRef.current;
+    let frame = 0;
+    let reference = null;
+    // Use Leaflet's own animated renderer as a projection reference. Its CSS
+    // transform follows the exact easing and timing of the visible map.
+    const anchor = document.createElement('div');
+    anchor.className = 'leaflet-zoom-animated';
+    Object.assign(anchor.style, { position: 'absolute', width: '1px', height: '1px', pointerEvents: 'none', opacity: '0', transformOrigin: '0 0' });
+    map.getPane('mapPane').appendChild(anchor);
+    function paint() {
+      if (!reference) return;
       const size = map.getSize();
-      setPath(outsideMaskPath(boundaries, size.x, size.y, ([lng, lat]) => {
-        const point = map.latLngToContainerPoint([lat, lng]);
-        return [point.x, point.y];
-      }));
+      const matrix = new DOMMatrixReadOnly(getComputedStyle(anchor).transform);
+      const pane = map.getPane('mapPane').getBoundingClientRect();
+      const container = map.getContainer().getBoundingClientRect();
+      const x = pane.left - container.left + matrix.e;
+      const y = pane.top - container.top + matrix.f;
+      // SVG mask is kept at viewport size, so the exterior never disappears.
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size.x}" height="${size.y}" viewBox="0 0 ${size.x} ${size.y}"><rect width="100%" height="100%" fill="white"/><path fill="black" fill-rule="evenodd" transform="translate(${x} ${y}) scale(${matrix.a} ${matrix.d})" d="${reference.path}"/></svg>`;
+      mask.style.maskImage = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+      mask.style.maskMode = 'luminance';
+      mask.style.visibility = 'visible';
     }
-    update();
-    map.on('move zoom zoomend resize viewreset', update);
-    return () => map.off('move zoom zoomend resize viewreset', update);
+    function reset() {
+      cancelAnimationFrame(frame);
+      const size = map.getSize();
+      const origin = map.getPixelOrigin();
+      const full = outsideMaskPath(boundaries, size.x, size.y, ([lng, lat]) => {
+        const p = map.project([lat, lng]).subtract(origin);
+        return [p.x, p.y];
+      });
+      if (!full) { reference = null; mask.style.visibility = 'hidden'; return; }
+      reference = { zoom: map.getZoom(), origin, path: full.slice(full.indexOf(' M ', 1) + 1) };
+      anchor.style.transform = 'translate3d(0px,0px,0px) scale(1)';
+      paint();
+    }
+    function animate(e) {
+      if (!reference) return;
+      const scale = map.getZoomScale(e.zoom, reference.zoom);
+      const targetOrigin = map.project(e.center, e.zoom).subtract(map.getSize().divideBy(2)).add(map.containerPointToLayerPoint([0,0]).multiplyBy(-1)).round();
+      const offset = reference.origin.multiplyBy(scale).subtract(targetOrigin);
+      anchor.style.transform = `translate3d(${offset.x}px,${offset.y}px,0px) scale(${scale})`;
+      cancelAnimationFrame(frame);
+      function tick() { paint(); frame = requestAnimationFrame(tick); }
+      tick();
+    }
+    function move() { if (!map.getPane('mapPane').classList.contains('leaflet-zoom-anim')) reset(); }
+    reset();
+    map.on('zoomanim', animate);
+    map.on('move zoom resize viewreset zoomend', move);
+    return () => {
+      cancelAnimationFrame(frame);
+      map.off('zoomanim', animate);
+      map.off('move zoom resize viewreset zoomend', move);
+      anchor.remove();
+    };
   }, [map, boundaries]);
-  if (!path) return null;
-  return <div className="territory-blur-mask" aria-hidden="true"
-    style={{ clipPath: `path(evenodd, "${path}")` }} />;
+  return <div ref={maskRef} className="territory-blur-mask" aria-hidden="true"
+    style={{ visibility: 'hidden', maskSize: '100% 100%', maskRepeat: 'no-repeat' }} />;
 }
 
 export function StudyAreaMap({ datasets, entries, visible, basemap, metric, activeLayers, mapRef, onSelect, flood }) {

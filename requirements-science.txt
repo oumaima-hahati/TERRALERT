@@ -4,7 +4,7 @@ pandas==3.1.1
 scipy==1.18.1
 scikit-learn==1.9.1
 joblib==1.6.0
-mlflow-skinny==3.18.0
+mlflow==3.18.0
 pytest==9.2.0
 cffdrs @ git+https://github.com/cffdrs/cffdrs_py.git@2480d4351e7f63efd3060c4ef5afc86b19cd3d74
 # Shared API contracts, PostGIS client and existing forecast GIS writer.
