@@ -31,7 +31,7 @@ export function Simulation() {
         allowFullScreen
       />
       <p className="simulation-disclaimer">
-        Illustrative flood scenario based on real GIS terrain.
+        Illustrative flood scenario using real terrain. Not a prediction of flood extent or an official warning.
       </p>
     </div>
   );

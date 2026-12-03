@@ -122,7 +122,7 @@ function App() {
       <div className="info-panel">
 
 
-        <h1>Rainfall scenario</h1>
+        <h1>Explore a rainfall scenario</h1>
         <p>Adjust the conditions to explore flooding.</p>
 
         <details className="terrain-information">
@@ -142,7 +142,7 @@ function App() {
 
         {/* INTERACTIVE FLOOD CONTROLS */}
         <div className="flood-controls">
-          <h3>Weather inputs</h3>
+          <h3>Scenario settings</h3>
 
           <label htmlFor="rainfall">
             Rainfall intensity <span className="science-symbol">(i)</span> <strong>{rainfall} mm/h</strong>
@@ -253,7 +253,7 @@ function App() {
 
 
       <aside className="hydraulic-sidebar workspace-panel">
-        <h2>Hydraulic analysis</h2>
+        <h2>Estimated water flow</h2>
         <p className="panel-description">
           Manning equation · Uniform channel flow
         </p>
@@ -270,7 +270,7 @@ function App() {
           </div>
         </div>
 
-        <h3>Equation variables</h3>
+        <h3>Water flow calculation details</h3>
 
         <div className="equation-variables">
           {[
@@ -299,8 +299,8 @@ function App() {
         <details className="technical-details">
           <summary>Model assumptions</summary>
           <p>Drainage area: {hydraulicParams.catchmentArea} km²</p>
-          <p>Effective width: {riverWidth.toFixed(2)} m</p>
-          <p>Water velocity: {hydraulic.velocity.toFixed(2)} m/s</p>
+          <p>Estimated flow width: {riverWidth.toFixed(2)} m</p>
+          <p>Water flow speed: {hydraulic.velocity.toFixed(2)} m/s</p>
           <p>Runoff volume: {hydraulic.runoffVolume.toFixed(0)} m³</p>
           <p>
             Relative capacity scales an assumed 12 m channel

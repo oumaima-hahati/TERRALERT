@@ -22,7 +22,7 @@ const landCover = {
 const merit = { source: profileSource + ' · ' + meritSource, href: floodDocs + 'MERIT_MFD_UPDATE.md' };
 const mfd = {
   ...merit, status: 'Provisional', source: profileSource + ' · GRASS r.watershed MFD',
-  detail: 'Upstream contributing area summarized over pixels in each commune. The product has localized artifacts and uncertain upstream coverage.',
+  detail: 'Estimated upstream land area draining toward locations in each commune, using the Multiple Flow Direction (MFD) method. The product has localized artifacts and uncertain upstream coverage.',
   legendLabel: 'Contributing area range',
 };
 const coldwave = {
@@ -41,31 +41,31 @@ export const territoryLayers = [
     { detail: 'Population in the authoritative combined indicator snapshot. Reference year is unconfirmed.' }),
   metric('population-density', 'Population density', 'population_density', 'people/km²', 0,
     { detail: 'Population per square kilometre of commune area in the authoritative combined snapshot.' }),
-  metric('elevation', 'Mean elevation', 'avg_elevation', 'm', 2,
-    { detail: 'Commune mean elevation from the project DEM.' }),
-  metric('slope', 'Mean slope', 'avg_slope', '°', 2,
-    { detail: 'Commune mean slope from the project DEM.' }),
+  metric('elevation', 'Average altitude', 'avg_elevation', 'm', 2,
+    { detail: 'Average height of the land above sea level, from the terrain elevation model.' }),
+  metric('slope', 'Average terrain steepness', 'avg_slope', '°', 2,
+    { detail: 'Average steepness of the terrain, in degrees.' }),
   metric('land-cover', 'Urban land cover (%)', 'urban_coverage', '%', 2, landCover),
   metric('tree-cover', 'Tree cover (%)', 'tree_coverage', '%', 2, landCover),
   metric('vegetation', 'Vegetation cover (%)', 'vegetation_coverage', '%', 2, landCover),
 ];
 
 export const drainageLayers = [
-  metric('drainage-density', 'Drainage density', 'drainage_density', 'km/km²', 3,
-    { ...merit, detail: 'Clipped MERIT reach length per square kilometre of commune area.' }),
-  metric('distance-to-rivers', 'Mean distance to rivers', 'distance_to_river_mean', 'm', 0,
+  metric('drainage-density', 'River network density', 'drainage_density', 'km/km²', 3,
+    { ...merit, detail: 'Total mapped river and stream length per square kilometre. Higher values indicate a denser mapped network.' }),
+  metric('distance-to-rivers', 'Average distance to rivers', 'distance_to_river_mean', 'm', 0,
     { ...merit, detail: 'Mean distance from commune pixels to the MERIT Hydro–Vector network.' }),
-  metric('stream-order', 'Maximum stream order', 'stream_order_max', '', 0,
+  metric('stream-order', 'Highest river branching order (Strahler)', 'stream_order_max', '', 0,
     { ...merit, discrete: true, detail: 'Maximum Strahler order of reaches intersecting the commune. Souani has no mapped reach and its order is unavailable.' }),
 ];
 
 export const mfdLayers = [
-  metric('mfd', 'Mean MFD contributing area', 'mfd_mean_km2', 'km²', 4, mfd),
-  metric('mfd-median', 'Median MFD contributing area', 'mfd_median_km2', 'km²', 6, mfd),
-  metric('mfd-p95', '95th-percentile MFD contributing area', 'mfd_p95_km2', 'km²', 4, mfd),
-  metric('mfd-p99', '99th-percentile MFD contributing area', 'mfd_p99_km2', 'km²', 4, mfd),
-  metric('mfd-max', 'Maximum MFD contributing area', 'mfd_max_km2', 'km²', 2, mfd),
-  metric('mfd-coverage', 'MFD valid pixel coverage', 'mfd_valid_pct', '%', 2, {
+  metric('mfd', 'Average upstream water collection area (MFD)', 'mfd_mean_km2', 'km²', 4, mfd),
+  metric('mfd-median', 'Median upstream water collection area (MFD)', 'mfd_median_km2', 'km²', 6, mfd),
+  metric('mfd-p95', '95th percentile of upstream water collection area (MFD)', 'mfd_p95_km2', 'km²', 4, mfd),
+  metric('mfd-p99', '99th percentile of upstream water collection area (MFD)', 'mfd_p99_km2', 'km²', 4, mfd),
+  metric('mfd-max', 'Largest upstream water collection area (MFD)', 'mfd_max_km2', 'km²', 2, mfd),
+  metric('mfd-coverage', 'Upstream area data coverage (MFD)', 'mfd_valid_pct', '%', 2, {
     ...mfd, detail: 'Share of commune pixels with valid MFD values. Measures data completeness.',
     legendLabel: 'Coverage range',
   }),
@@ -78,13 +78,13 @@ const coldwaveLayers = [
 ];
 
 const fwiLayers = [
-  metric('fwi-history', 'Historical mean FWI', 'fwi_mean', '', 3,
+  metric('fwi-history', 'Average historical fire danger index (FWI)', 'fwi_mean', '', 3,
     { ...fwi, legendLabel: 'Unitless FWI index' }),
-  metric('fwi-max', 'Historical maximum FWI', 'fwi_max', '', 3,
+  metric('fwi-max', 'Highest historical fire danger index (FWI)', 'fwi_max', '', 3,
     { ...fwi, legendLabel: 'Unitless FWI index' }),
-  metric('fwi-high-days', 'Historical high-or-higher FWI days', 'high_days', 'days', 0, fwi),
-  metric('fwi-high-share', 'Historical high-or-higher FWI day share', 'high_pct', '%', 2, fwi),
-  metric('fwi-extreme-days', 'Historical extreme FWI days', 'extreme_days', 'days', 0, fwi),
+  metric('fwi-high-days', 'Past days with high or higher fire danger', 'high_days', 'days', 0, fwi),
+  metric('fwi-high-share', 'Share of past days with high or higher fire danger', 'high_pct', '%', 2, fwi),
+  metric('fwi-extreme-days', 'Past days with extreme fire danger', 'extreme_days', 'days', 0, fwi),
 ];
 
 const completeLayerGroups = [
@@ -96,7 +96,7 @@ const completeLayerGroups = [
         status: 'Operational', source: communeSource,
         detail: 'Official boundaries for the 11 monitored communes of Tangier.',
       },
-      overlay('watersheds', 'Watershed boundaries', 'vector', 'watersheds', 'Provisional'),
+      overlay('watersheds', 'Drainage basin boundaries', 'vector', 'watersheds', 'Provisional'),
       overlay('infrastructure', 'Mapped critical facilities', 'vector', 'facilities'),
     ],
   },
@@ -104,35 +104,35 @@ const completeLayerGroups = [
     label: 'People and terrain',
     layers: [
       ...territoryLayers,
-      overlay('dem', 'Elevation raster', 'raster', 'elevation', 'Verified GIS'),
-      overlay('slope-raster', 'Slope raster', 'raster', 'slope', 'Verified GIS'),
-      overlay('land-cover-raster', 'Land-cover classification', 'raster', 'landcover', 'Provisional'),
+      overlay('dem', 'Terrain elevation model', 'raster', 'elevation', 'Verified GIS'),
+      overlay('slope-raster', 'Terrain steepness (map)', 'raster', 'slope', 'Verified GIS'),
+      overlay('land-cover-raster', 'Land-cover types', 'raster', 'landcover', 'Provisional'),
       overlay('urban-raster', 'Built-up areas', 'raster', 'urban-landcover', 'Provisional'),
       overlay('tree-raster', 'Tree-covered areas', 'raster', 'tree-cover', 'Provisional'),
       overlay('vegetation-raster', 'Vegetation distribution', 'raster', 'vegetation-cover', 'Provisional'),
     ],
   },
   {
-    label: 'Drainage',
+    label: 'Rivers and water flow',
     layers: [
       {
-        id: 'rivers', label: 'MERIT Hydro–Vector', dataset: 'rivers',
+        id: 'rivers', label: 'River and stream network (MERIT)', dataset: 'rivers',
         status: 'Operational', source: meritSource,
         detail: 'Clipped to the 11 monitored communes of Tangier. Select a reach for its identifier, order and length.',
         href: 'https://doi.org/10.6084/m9.figshare.13256744.v1',
       },
       ...drainageLayers,
-      overlay('river-distance-raster', 'River distance raster', 'raster', 'river-distance'),
+      overlay('river-distance-raster', 'Distance to rivers', 'raster', 'river-distance'),
       ...mfdLayers,
-      overlay('mfd-raster', 'Upstream contributing area raster', 'raster', 'mfd', 'Provisional'),
+      overlay('mfd-raster', 'Upstream water collection area (map)', 'raster', 'mfd', 'Provisional'),
     ],
   },
   {
     label: 'Observations',
     layers: [
       pending('flood-observations', 'Historical flood observations', 'Unavailable', 'Shared flood event inventory', archivePending),
-      overlay('wildfire-observations', 'Historical thermal detections', 'vector', 'fire-archive', 'Historical'),
-      { ...overlay('firms', 'Recent thermal detections', 'vector', 'firms'), dataset: 'liveFires' },
+      overlay('wildfire-observations', 'Past heat sources detected by satellite', 'vector', 'fire-archive', 'Historical'),
+      { ...overlay('firms', 'Recent heat sources detected by satellite', 'vector', 'firms'), dataset: 'liveFires' },
     ],
   },
   {
@@ -142,15 +142,15 @@ const completeLayerGroups = [
       metric('historic-temperature', 'Historical mean temperature', 'temperature_mean_c', '°C', 1, { dataset: 'weather', status: 'Historical' }),
       metric('historic-humidity', 'Historical mean humidity', 'humidity_pct', '%', 1, { dataset: 'weather', status: 'Historical' }),
       metric('historic-wind', 'Historical mean wind speed', 'wind_speed_kmh', 'km/h', 1, { dataset: 'weather', status: 'Historical' }),
-      metric('weather-anomalies', 'Statistical anomaly day share', 'anomaly_share', '%', 1, { dataset: 'anomalies', status: 'Historical model' }),
-      metric('weather-anomaly-score', 'Lowest anomaly score', 'anomaly_min_score', 'score', 3, { dataset: 'anomalies', status: 'Historical model' }),
+      metric('weather-anomalies', 'Share of days flagged as unusual', 'anomaly_share', '%', 1, { dataset: 'anomalies', status: 'Historical model' }),
+      metric('weather-anomaly-score', 'Lowest weather anomaly score', 'anomaly_min_score', 'score', 3, { dataset: 'anomalies', status: 'Historical model' }),
     ],
   },
   {
     label: 'Hazard products',
     layers: [
       ...fwiLayers,
-      pending('fwi-forecast', 'Wildfire FWI forecast', 'Provisional', 'Open-Meteo FWI pipeline'),
+      pending('fwi-forecast', 'Fire danger index forecast (FWI)', 'Provisional', 'Open-Meteo FWI pipeline'),
       {
         id: 'heatwave', label: 'Heatwave exposure (2001–2025)', dataset: 'heatwave',
         field: 'potential_person_days_2024', unit: 'person-days', decimals: 0, status: 'Historical',
@@ -186,8 +186,8 @@ export const historicalProfiles = {
   anomalies: {
     title: 'Weather anomalies · Isolation Forest', status: 'Historical model',
     fields: [
-      { label: 'Flagged days', field: 'anomaly_days', decimals: 0, unit: 'days' },
-      { label: 'Flagged share', field: 'anomaly_share', decimals: 1, unit: '%' },
+      { label: 'Days flagged as unusual', field: 'anomaly_days', decimals: 0, unit: 'days' },
+      { label: 'Share flagged as unusual', field: 'anomaly_share', decimals: 1, unit: '%' },
       { label: 'Lowest score', field: 'anomaly_min_score', decimals: 3, unit: '' },
       { label: 'Days scored', field: 'covered_days', decimals: 0, unit: 'days' },
     ],

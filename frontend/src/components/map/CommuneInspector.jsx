@@ -9,8 +9,8 @@ import { formatValue } from './popups';
 
 const sections = [
   ['Territory', [...territoryLayers, { label: 'Area', field: 'area', decimals: 2, unit: 'km²' }]],
-  ['MERIT drainage', [
-    { label: 'Clipped network', field: 'river_length', decimals: 2, unit: 'km' },
+  ['River and stream network (MERIT)', [
+    { label: 'Mapped river and stream length', field: 'river_length', decimals: 2, unit: 'km' },
     ...drainageLayers,
   ]],
 ];
@@ -37,7 +37,7 @@ export function CommuneInspector({ entry, result, historical, onClose }) {
           <p className="eyebrow">Commune profile</p>
           <h2 id="inspector-title">{entry.name}</h2>
         </div>
-        <IconButton icon={X} label="Close commune inspector" onClick={onClose} />
+        <IconButton icon={X} label="Close commune details" onClick={onClose} />
       </div>
       <p className="inspector-identity">{studyArea.name}</p>
       {!profile && (
@@ -61,8 +61,8 @@ export function CommuneInspector({ entry, result, historical, onClose }) {
               <IndicatorValues values={profile} fields={fields} />
             </section>
           ))}
-          <section className="inspector-section" aria-label="MFD contributing area">
-            <h3>MFD contributing area</h3>
+          <section className="inspector-section" aria-label="Upstream water collection area (MFD)">
+            <h3>Upstream water collection area (MFD)</h3>
 
             <IndicatorValues values={profile} fields={mfdLayers} />
           </section>

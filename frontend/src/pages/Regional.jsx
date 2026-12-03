@@ -35,15 +35,15 @@ export function RegionalWeather({ rows }) {
   return <>
     <div className="regional-readings">
       <div className="weather-lead"><Thermometer aria-hidden="true" /><strong>{range(current('temperature_c'), '°C')}</strong>
-        <span>Current-hour temperature</span></div>
+        <span>Current forecast temperature</span></div>
       <dl className="regional-measures">
         <div><dt><Wind aria-hidden="true" /> Wind</dt><dd>{range(current('wind_speed_kmh'), 'km/h', 0)}</dd></div>
         <div><dt><Droplets aria-hidden="true" /> Humidity</dt><dd>{range(current('relative_humidity_pct'), '%', 0)}</dd></div>
-        <div><dt><CloudRain aria-hidden="true" /> Next 24 hours</dt><dd>{rainfall(24)}</dd></div>
-        <div><dt><CloudRain aria-hidden="true" /> Next 72 hours</dt><dd>{rainfall(72)}</dd></div>
+        <div><dt><CloudRain aria-hidden="true" /> Rain in next 24 hours</dt><dd>{rainfall(24)}</dd></div>
+        <div><dt><CloudRain aria-hidden="true" /> Rain in next 72 hours</dt><dd>{rainfall(72)}</dd></div>
       </dl>
     </div>
-    <p className="panel-note">{covered.length} of {rows.length} communes · Open-Meteo forecast snapshot · <time dateTime={received}>{stamp(received)}</time></p>
+    <p className="panel-note">{covered.length} of {rows.length} communes · Open-Meteo forecast update · <time dateTime={received}>{stamp(received)}</time></p>
     <div className="regional-days" aria-label="Regional daily outlook">
       {days.slice(0, 4).map(([date, readings]) => <div key={date}>
         <time dateTime={date}>{dayLabel(date)}</time>
@@ -57,7 +57,7 @@ export function RegionalWeather({ rows }) {
 
 const hazards = [
   { id: 'flood', title: 'Flooding', icon: Waves },
-  { id: 'wildfire', title: 'Fire weather', icon: Flame },
+  { id: 'wildfire', title: 'Forest fire weather', icon: Flame },
   { id: 'heatwave', title: 'Heatwaves', icon: Sun },
   { id: 'coldwave', title: 'Cold waves', icon: Snowflake },
 ];
@@ -68,11 +68,11 @@ function thermalSummary(rows, kind) {
   const events = assessed.flatMap(row => row.thermal.events.filter(event => event.hazard === kind)
     .map(event => ({ ...event, code: row.code, name: row.name })));
   const threshold = assessed.filter(row => row.thermal.data.some(item => item[flag]));
-  if (!assessed.length) return { state: 'unavailable', label: 'Assessment unavailable', detail: 'A current published thermal forecast is required.' };
-  if (events.length) return { state: 'signal', label: 'Potential conditions',
-    detail: new Set(events.map(event => event.code)).size + ' of ' + rows.length + ' communes meet the published duration rule.', events };
-  if (threshold.length) return { state: 'signal', label: 'Threshold crossings',
-    detail: threshold.length + ' of ' + rows.length + ' communes crossed a daily threshold. The duration rule was not met.', crossings: threshold };
+  if (!assessed.length) return { state: 'unavailable', label: 'Assessment unavailable', detail: 'The latest temperature forecast is needed to assess this hazard.' };
+  if (events.length) return { state: 'signal', label: kind === 'heatwave' ? 'Possible heatwave' : 'Possible cold wave',
+    detail: new Set(events.map(event => event.code)).size + ' of ' + rows.length + ' communes meet the consecutive-day criteria for ' + (kind === 'heatwave' ? 'unusually warm' : 'unusually cold') + ' weather for this month.', events };
+  if (threshold.length) return { state: 'signal', label: kind === 'heatwave' ? 'Unusually warm days' : 'Unusually cold days',
+    detail: threshold.length + ' of ' + rows.length + ' communes have ' + (kind === 'heatwave' ? 'unusually warm' : 'unusually cold') + ' days, but not enough consecutive days to qualify as an event.', crossings: threshold };
   return { state: 'quiet', label: 'No threshold crossing', detail: 'Forecasts assessed ' + assessed.length + ' of ' + rows.length + ' communes in the published window.' };
 }
 
@@ -83,10 +83,10 @@ export function hazardSummaries(rows, candidateFeed, flood) {
   const peak = assessed.flatMap(row => row.wildfire.data.map(item => ({ ...item, code: row.code, name: row.name })))
     .sort((a, b) => b.index - a.index)[0];
   const above = assessed.flatMap(row => row.wildfire.data.filter(item => ['High', 'Very High', 'Extreme'].includes(item.level)));
-  const fire = !peak ? { state: 'unavailable', label: 'Assessment unavailable', detail: 'A valid three-day FWI publication is required.' } :
+  const fire = !peak ? { state: 'unavailable', label: 'Assessment unavailable', detail: 'A current three-day fire weather forecast is needed.' } :
     { state: candidateRows?.length || above.length ? 'signal' : 'quiet',
-      label: candidateRows?.length ? 'Research candidates' : above.length ? 'Potential conditions' : 'Below the High band',
-      detail: 'Peak ' + format(peak.index) + ' FWI · ' + peak.level + ' · ' + peak.name + ' · ' + dayLabel(peak.date) + '.',
+      label: candidateRows?.length ? 'High fire danger screening' : above.length ? 'High or higher fire danger' : 'Below high fire danger',
+      detail: 'Highest fire danger index (FWI): ' + format(peak.index) + ' · ' + peak.level + ' · ' + peak.name + ' · ' + dayLabel(peak.date) + '.',
       candidates: candidateRows, peak, covered: assessed.length };
   return { flood: flood ?? { state: 'unavailable', label: 'Forecast unavailable', detail: 'A current experimental forecast is required.' },
     wildfire: fire, heatwave: thermalSummary(rows, 'heatwave'), coldwave: thermalSummary(rows, 'coldwave') };
@@ -98,7 +98,7 @@ export function HazardSummary({ summaries, onInvestigate, detail = false }) {
     const places = item.events ?? item.crossings ?? (id === 'wildfire' && item.state === 'signal' ? [item.peak] : []);
     return <article className="hazard-tile" key={id} data-state={item.state} data-hazard={id}>
       <header><Icon aria-hidden="true" size={19} /><h3>{title}</h3></header>
-      <strong>{item.label}</strong>
+      <strong>{id === 'flood' && item.label === 'No rainfall trigger' ? 'Rain below flood screening threshold' : item.label}</strong>
       <p>{item.detail}</p>
       {detail && <div className="hazard-events-scroll">{places.map(place => <button type="button" key={place.code + (place.start_date_utc ?? '')}
         className="hazard-event" onClick={() => onInvestigate(place.code)}>

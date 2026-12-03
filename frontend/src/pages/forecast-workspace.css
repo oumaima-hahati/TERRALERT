@@ -1,0 +1,94 @@
+/* Rules are scoped to the Forecasts route. */
+.forecast-investigation { --dashboard-radius: 12px; --dashboard-padding: clamp(12px, 2vw, 20px); gap: 14px; }
+.forecast-investigation .workspace-tabs { margin-bottom: 0; }
+.forecast-investigation .weather-lead strong, .forecast-investigation .hero-temperature { font-size: clamp(30px, 4vw, 44px); }
+.forecast-investigation .hazard-tile { background: var(--color-surface); box-shadow: none; }
+.forecast-investigation .hazard-tile[data-state="quiet"] > strong { color: var(--color-muted); }
+.forecast-investigation .hazard-tile[data-state="signal"] > strong { color: var(--color-provisional); }
+.forecast-investigation .hazard-tile[data-state="unavailable"] > strong { color: var(--color-muted); }
+.forecast-investigation .forecast-map-panel { padding: 0; overflow: clip; background: var(--color-surface); }
+.forecast-investigation .forecast-map-controls { padding: var(--dashboard-padding); display: grid; gap: 12px; }
+.forecast-investigation .forecast-map-controls h2 { font-size: 23px; }
+.forecast-investigation .forecast-map-heading, .forecast-investigation .forecast-map-tools {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+}
+.forecast-investigation .forecast-map-heading p, .forecast-investigation .forecast-meta { color: var(--color-muted); font-size: 13px; }
+.forecast-investigation .forecast-hazards, .forecast-investigation .forecast-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.forecast-investigation .forecast-hazards button, .forecast-investigation .forecast-control {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 5px 10px;
+  border: 1px solid var(--color-line); border-radius: 7px; background: var(--color-bg); color: var(--color-ink);
+}
+.forecast-investigation .forecast-hazards button[aria-pressed="true"] { background: var(--color-accent-soft); border-color: var(--color-accent); font-weight: 650; }
+.forecast-investigation .forecast-swatch { width: 10px; height: 10px; flex: none; border-radius: 2px; background: var(--swatch); }
+.forecast-investigation .forecast-legend > span { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; }
+.forecast-investigation .forecast-timeline { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+.forecast-investigation .forecast-timeline input { width: 100%; min-height: 44px; margin: 0; }
+.forecast-investigation .forecast-timeline label { display: grid; gap: 0; }
+.forecast-investigation .forecast-timeline time { font-variant-numeric: tabular-nums; font-weight: 650; }
+.forecast-investigation .forecast-timeline-ticks { grid-column: 2; display: flex; justify-content: space-between; color: var(--color-muted); font-size: 11px; margin-top: -11px; }
+.forecast-investigation .forecast-map-body { position: relative; isolation: isolate; }
+.forecast-investigation .forecast-map-canvas { width: 100%; height: clamp(420px, 62vh, 710px); background: var(--color-subtle); }
+.forecast-investigation .forecast-map-canvas path.leaflet-interactive:focus-visible { outline-offset: 0; stroke: #fff; stroke-width: 4px; }
+.forecast-investigation .forecast-map-loading { min-height: 420px; margin: 0; }
+.forecast-investigation .forecast-map-footer { padding: 12px var(--dashboard-padding); display: grid; gap: 8px; }
+.forecast-investigation .forecast-drawer {
+  position: absolute; z-index: 500; inset: 12px 12px 27px auto; width: min(390px, 46%);
+  overflow: auto; overscroll-behavior: contain; padding: 16px; border: 1px solid var(--color-line);
+  border-radius: 10px; color: var(--color-ink); background: var(--color-surface); box-shadow: var(--panel-shadow);
+}
+.forecast-investigation .forecast-drawer section { padding-block: 12px; border-top: 1px solid var(--color-line); }
+.forecast-investigation .forecast-drawer h3 { margin-bottom: 5px; }
+.forecast-investigation .forecast-drawer p + p { margin-top: 6px; }
+.forecast-investigation .forecast-drawer-header { display: flex; align-items: start; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+.forecast-investigation .forecast-drawer-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 7px; }
+.forecast-investigation .forecast-status { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
+.forecast-investigation .forecast-stat-lines { display: grid; gap: 4px; padding: 0; list-style: none; }
+.forecast-investigation .forecast-stat-lines li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.forecast-investigation .forecast-stat-lines strong { text-align: end; font-variant-numeric: tabular-nums; }
+.forecast-investigation .forecast-sparkline { display: block; width: 100%; height: 42px; color: var(--color-accent); margin-block: 4px; }
+.forecast-investigation .forecast-thermal-bars { display: grid; gap: 7px; margin-block: 8px; }
+.forecast-investigation .forecast-thermal-track { display: block; height: 6px; background: var(--color-subtle); border-radius: 4px; position: relative; }
+.forecast-investigation .forecast-thermal-track i { position: absolute; inset-block: 0; border-radius: 4px; min-width: 3px; background: var(--color-accent-fill); }
+.forecast-investigation .forecast-chart-note { color: var(--color-muted); font-size: 12px; }
+.forecast-investigation :is(details, .forecast-map-tools) summary { color: var(--color-accent); }
+@media (max-width: 700px) {
+  .forecast-investigation .forecast-map-canvas { height: 430px; }
+  .forecast-investigation .forecast-drawer { position: relative; inset: auto; width: 100%; max-height: none; border-radius: 0; box-shadow: none; }
+  .forecast-investigation .forecast-map-tools { align-items: flex-start; }
+  .forecast-investigation .forecast-hazards button { flex: 1 0 42%; justify-content: flex-start; }
+}
+
+.forecast-investigation .forecast-drawer .chart-skeleton { min-height: 56px; height: 56px; }
+
+.forecast-investigation .forecast-timeline label { display: block; }
+.forecast-investigation .forecast-map-controls { gap: 8px; padding-block: 12px; }
+@media (min-width: 701px) {
+  .forecast-investigation .forecast-map-canvas { height: clamp(440px, 58vh, 680px); }
+}
+.monitor-layout > section:has(> .forecast-investigation) > .page-masthead h1 { font-size: clamp(42px, 5.5vw, 72px); }
+.forecast-investigation .forecast-map-canvas .leaflet-tile-pane { filter: saturate(.57); }
+:root[data-theme='dark'] .forecast-investigation .forecast-map-canvas .leaflet-tile-pane {
+  filter: invert(.92) hue-rotate(180deg) saturate(.52) brightness(.77);
+}
+.forecast-investigation .forecast-map-controls .forecast-meta:empty { display: none; }
+.forecast-investigation .forecast-legend { gap: 6px; }
+.forecast-investigation .forecast-legend > span {
+  padding: 4px 8px; border: 1px solid var(--color-line); border-radius: 6px;
+  font-size: 13px; font-weight: 550; background: var(--color-surface);
+}
+.forecast-investigation .forecast-swatch { width: 12px; height: 12px; outline: 1px solid var(--color-strong); }
+.forecast-investigation .forecast-boundary-status {
+  position: absolute; z-index: 450; inset: 12px 12px auto auto; padding: 7px 10px;
+  background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 8px;
+}
+.forecast-investigation .region-forecast > .chart-skeleton { min-height: 110px; height: 110px; }
+
+.forecast-investigation .forecast-map-canvas :is(.leaflet-bar a, .leaflet-tooltip, .leaflet-control-attribution) {
+  background: var(--color-surface); color: var(--color-ink); border-color: var(--color-line);
+}
+.forecast-investigation .forecast-map-canvas .leaflet-control-attribution a { color: var(--color-accent); }
+.forecast-investigation .forecast-map-canvas .leaflet-bar a:hover { background: var(--color-accent-soft); }
+.forecast-investigation .forecast-map-canvas .leaflet-tooltip-top::before { border-top-color: var(--color-surface); }
+.forecast-investigation .forecast-map-canvas .leaflet-tooltip-bottom::before { border-bottom-color: var(--color-surface); }
+.forecast-investigation .forecast-map-canvas .leaflet-tooltip-left::before { border-left-color: var(--color-surface); }
+.forecast-investigation .forecast-map-canvas .leaflet-tooltip-right::before { border-right-color: var(--color-surface); }

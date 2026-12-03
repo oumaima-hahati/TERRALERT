@@ -20,7 +20,7 @@ export function useFloodForecast(enabled = true, level = 'commune') {
   const time = selectTime(meta, wanted);
   const map = useApiQuery(base + '/map', {
     enabled: enabled && Boolean(time && meta?.run_id) && meta?.freshness !== 'expired',
-    query: { level, valid_at: time, run_id: meta?.run_id }, revision, pollMs: 60_000,
+    query: { level, valid_at: time, run_id: meta?.run_id }, revision, pollMs: 60_000, cacheMs: 45_000,
   });
   const data = enabled ? verifiedMap(map.data, meta, level, time) : null;
   return { level, time, setWanted, meta, latest, map, data,
@@ -103,7 +103,7 @@ function bindFlood(feature, layer, names) {
     ['Commune', names.get(p.commune_code) ?? p.commune_code], ['Status', floodClass(p.hazard_display_status)[0]],
     ['Grid ID', p.grid_id],
     ['Hybrid hazard index', number(p.experimental_hazard_index, 3)],
-    ['Static GIS susceptibility', number(p.gis_susceptibility, 3)],
+    ['Areas naturally prone to flooding', number(p.gis_susceptibility, 3)],
     ['Rainfall indicator', number(p.rainfall_indicator, 3)],
     ['Valid time', local(p.valid_at_utc)],
     ['Coverage', Number.isFinite(p.coverage_pct) ? `${number(p.coverage_pct, 1)}%` : null],
@@ -155,10 +155,10 @@ export function FloodForecastPanel({ entries = [], feed }) {
     {data && <><MapContainer className="flood-preview-map" center={[35.65,-5.83]} zoom={10} scrollWheelZoom={true} touchZoom={true} zoomSnap={0.5} zoomDelta={0.5} aria-label="Experimental flood forecast map">
       <TileLayer url={basemap.url} attribution={basemap.attribution} /><FloodOverlay feed={feed} entries={entries} />
     </MapContainer><FloodLegend data={data} />
-    <p className="panel-note">11 monitored communes · {feed.meta.commune_predictions} commune-hour predictions. Hybrid hazard index combines rainfall and static GIS susceptibility. Static susceptibility is not current hazard. Experimental screening, not inundation boundaries or flood probabilities. No rainfall trigger does not mean no flood risk. No public warnings.</p>
+    <p className="panel-note">11 monitored communes · {feed.meta.commune_predictions} commune-hour predictions. Combined experimental hazard index uses rainfall and terrain-based flood susceptibility. Static susceptibility is not current hazard. Experimental screening, not inundation boundaries or flood probabilities. No rainfall trigger does not mean no flood risk. No public warnings.</p>
     <div className="monitor-table"><table><thead><tr><th>Area</th>
 <th>Hybrid hazard index (0–1)</th>
-<th>Static susceptibility (0–1)</th>
+<th>Terrain-based flood susceptibility (0–1)</th>
 <th>Screening status</th>
 <th>Coverage</th></tr></thead>
       <tbody>{data.features.map(f => { const p = f.properties; const id = p.commune_code; return <tr key={id}><th scope="row">{names.get(id) ?? id}</th><td>{number(p.experimental_hazard_index, 3)}</td>

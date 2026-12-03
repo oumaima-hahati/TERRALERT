@@ -39,7 +39,7 @@ export function floodSummary(feed, code, timeLabel) {
   const maximum = Math.max(...ranks);
   const triggered = ranks.filter(rank => rank > 0).length;
   return { state: maximum > 0 ? 'signal' : 'quiet', label: floodClass(statusOrder[maximum])[0],
-    detail: `${timeLabel} · ${triggered} of ${features.length} communes with rainfall screening triggers. Experimental, not a flood probability.` };
+    detail: `${timeLabel} · ${triggered} of ${features.length} communes meeting rainfall criteria for further assessment. Experimental result, not a flood probability.` };
 }
 
 function polygonRings(geometry) {

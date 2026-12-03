@@ -13,25 +13,25 @@ export const FLOOD_LAYERS = {
   hazard: {
     id: 'flood-weighted',
     field: 'experimental_hazard_index',
-    label: 'Hybrid flood hazard index',
+    label: 'Combined experimental flood hazard index',
     colors: hazardColors,
   },
   susceptibility: {
     id: 'flood-susceptibility',
     field: 'gis_susceptibility',
-    label: 'Static GIS susceptibility',
+    label: 'Areas naturally prone to flooding',
     colors: hazardColors,
   },
   xgboost: {
     id: 'flood-xgboost',
     field: 'flood_score',
-    label: 'Uncalibrated XGBoost score',
+    label: 'Experimental flood prediction score (not a probability)',
     colors: hazardColors,
   },
   rainfall: {
     id: 'flood-rainfall',
     field: 'rainfall_indicator',
-    label: 'Normalized rainfall indicator',
+    label: 'Rainfall intensity score (0–1)',
     colors: [
       '#edf8fb',
       '#66c2a4',
