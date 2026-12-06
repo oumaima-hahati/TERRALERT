@@ -8,6 +8,7 @@ import { useMapState } from '../context/MapState';
 import { useFloodForecast } from '../components/map/FloodForecast';
 import { ForecastWorkspace, ThermalRangeBars } from './ForecastWorkspace';
 import { AlertAdvisories } from './AlertAdvisories';
+import { NotificationCenter } from './NotificationCenter';
 import { forecastHours, selectedFlood } from './forecast-status.mjs';
 import { floodSummary } from '../components/map/flood-display.mjs';
 import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Snowflake, Sun, Thermometer, Wind } from 'lucide-react';
@@ -553,6 +554,7 @@ export function Alerts({ inspect }) {
   const testFlood = demo==='below-threshold'?null:{meta:{freshness:'fresh'},data:{freshness:'fresh',features:[{properties:{commune_code:'test-flood',hazard_display_status:'ELEVATED_EXPERIMENTAL',valid_at_utc:day+'T12:00:00Z'}}]}};
   return <div className="alerts-view">
     <AlertAdvisories rows={testing?testRows:regionalRows} flood={testing?testFlood:flood} inspect={inspect} regionStatus={testing?'ready':region.status} simulated={testing} />
+    {!testing && (import.meta.env.VITE_TERRALERT_NOTIFICATION_LAB === '1' || import.meta.env.VITE_TERRALERT_NOTIFICATIONS === '1') && <NotificationCenter />}
     {!testing && alerts.status === 'ready' && alerts.data.data.length > 0 && <section className="panel alert-banner">
       <h2>Issued alerts</h2>
       {alerts.status === 'ready' && <ul className="monitor-list alert-list">{alerts.data.data.map(row => (
