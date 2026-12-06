@@ -1,3 +1,4 @@
+import {t} from '../../i18n/ui.mjs';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { useId, useState } from 'react';
 import { Search } from 'lucide-react';
@@ -67,7 +68,7 @@ export function CommuneSearch({ entries, selected, onSelect }) {
               </li>
             ))}
         </m.ul>}</AnimatePresence>
-      {open && !matches.length && <p className="search-empty" role="status">No matching communes.</p>}
+      {open && !matches.length && <p className="search-empty" role="status">{t("No matching communes.")}</p>}
     </div>
   );
 }

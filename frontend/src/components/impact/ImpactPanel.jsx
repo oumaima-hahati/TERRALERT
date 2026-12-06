@@ -1,3 +1,4 @@
+import {t} from '../../i18n/ui.mjs';
 import { useState } from 'react';
 import { Users, Shield, Wallet, FileText, ChevronDown, Waves, Flame, Sun, Snowflake, House } from 'lucide-react';
 import { useApiQuery } from '../../hooks/useApiQuery';
@@ -38,7 +39,7 @@ function Ranking({profiles}){
  const [measure,setMeasure]=useState('vulnerability');
  const rows=[...profiles].filter(p=>Number.isFinite(p[measure])).sort((a,b)=>b[measure]-a[measure]);
  const scale=measure.startsWith('vulnerability')?100:Math.max(1,...rows.map(p=>p[measure]));
- return <div className="impact-ranking"><label>Compare <select value={measure} onChange={e=>setMeasure(e.target.value)}>{[...metrics.map(([k,label])=>[k,label]),['vulnerability','Social vulnerability (CRITIC)'],['vulnerability_equal_normalized','Social vulnerability (equal-weight comparison)']].map(([k,l])=><option value={k} key={k}>{l}</option>)}</select></label>
+ return <div className="impact-ranking"><label>{t("Compare")} <select value={measure} onChange={e=>setMeasure(e.target.value)}>{[...metrics.map(([k,label])=>[k,label]),['vulnerability','Social vulnerability (CRITIC)'],['vulnerability_equal_normalized','Social vulnerability (equal-weight comparison)']].map(([k,l])=><option value={k} key={k}>{l}</option>)}</select></label>
  {rows.map(p=><div key={p.commune_code} className="impact-rank-row"><span>{p.name}</span><div className="impact-rank-track"><i style={{width:100*p[measure]/scale+'%'}}/></div><strong>{fmt(p[measure])}{measure.startsWith('vulnerability')?'/100':''}</strong></div>)}
  <p className="impact-note">{measure==='vulnerability'?method:measure==='vulnerability_equal_normalized'?'Comparison only: equal weights after normalization.':'HCP RGPH 2024 / CEE 2023–2024. Bars compare commune totals.'}</p></div>;
 }
@@ -86,12 +87,12 @@ export function ImpactPanel({code,compact=false,regionalSummary=false,flood,fore
  return <section className={'impact-card '+(compact?'impact-compact':'panel')} aria-label="HCP population and potential impact">
  <div className="impact-heading"><div><h3>{compact?'Forecast impact':'Potential impact'}</h3></div><Shield size={22} aria-hidden="true"/></div>
  {code&&!compact&&<Profile profiles={selected}/>}
- {code&&compact&&selected.length===1&&<dl className="data-list"><div><dt>Economic establishments</dt><dd>{fmt(selected[0].establishments)}</dd></div><div><dt>Social vulnerability</dt><dd>{fmt(selected[0].vulnerability)} / 100</dd></div></dl>}
+ {code&&compact&&selected.length===1&&<dl className="data-list"><div><dt>{t("Economic establishments")}</dt><dd>{fmt(selected[0].establishments)}</dd></div><div><dt>{t("Social vulnerability")}</dt><dd>{fmt(selected[0].vulnerability)} / 100</dd></div></dl>}
  {code&&compact&&selected.length===1&&<details><summary>About social vulnerability</summary><p className="impact-note">{method} Higher values indicate greater relative sensitivity, not a probability of damage.</p></details>}
- {!code&&regionalSummary&&<details className="impact-regional"><summary>Regional population and vulnerability</summary><Profile profiles={ps} regional/><Ranking profiles={ps}/></details>}
- {code&&!compact&&<h3 className="impact-divider">Forecast impact</h3>}
+ {!code&&regionalSummary&&<details className="impact-regional"><summary>{t("Regional population and vulnerability")}</summary><Profile profiles={ps} regional/><Ranking profiles={ps}/></details>}
+ {code&&!compact&&<h3 className="impact-divider">{t("Forecast impact")}</h3>}
  {!compact&&<div className="impact-tabs" role="group" aria-label="Hazard filter">{[['all','All hazards'],...Object.entries(labels)].map(([k,label])=>{const Icon=icons[k];return <button key={k} type="button" aria-pressed={filter===k} onClick={()=>setFilter(k)}>{Icon&&<Icon size={15} aria-hidden="true"/>}{label}</button>})}</div>}
- {assessment.status==='loading'?<div className="impact-skeleton" role="status">Checking forecasts…</div>:!data?<p className="impact-note">Impact assessment unavailable. Census profiles remain available.</p>:<>
+ {assessment.status==='loading'?<div className="impact-skeleton" role="status">{t("Checking forecasts…")}</div>:!data?<p className="impact-note">Impact assessment unavailable. Census profiles remain available.</p>:<>
  {(compact||!has)&&<div className="impact-status-list">{Object.keys(labels).filter(k=>filter==='all'||k===filter).map(k=>{const st=data.status[k];const Icon=icons[k];return <div key={k} data-state={st.state}><Icon size={18}/><div><strong>{labels[k]} · {statusText(k,st)}</strong><Coverage status={st}/></div>{st.concerned>0&&<span>{st.concerned}</span>}</div>})}</div>}
  {has&&<><div className="impact-lead"><strong>{s.communes} commune{s.communes===1?'':'s'} concerned</strong><small>{s.matched}/{s.communes} HCP profiles matched</small></div>
  {!code&&<div className="impact-grid">{metrics.filter(([k])=>k!=='households').map(([k,label,Icon])=><Metric key={k} icon={Icon} label={k==='population'?'Residents in concerned areas':label} value={fmt(s[k])}/>)}<Metric icon={Shield} label="Highest vulnerability" value={s.vulnerability==null?'Unavailable':fmt(s.vulnerability)+'/100'}/></div>}
@@ -102,7 +103,7 @@ export function ImpactPanel({code,compact=false,regionalSummary=false,flood,fore
  {details&&<div className="impact-details">{active.map((x,i)=><p key={i}>{x.name} · {labels[x.hazard]} · {x.period}{x.current_day?' (includes today)':''}</p>)}<p>{method}</p>{selectedStatus&&<Coverage status={selectedStatus}/>}<p>Source: {data.source} · {data.storage}</p></div>}
  </>}
  {!has&&<p className="impact-note">No impact total is calculated without a qualifying forecast. This does not establish absence of danger.</p>}
- <button type="button" className="impact-report" onClick={()=>report(data,filter,ps,code)}><FileText size={16}/>View impact report</button>
+ <button type="button" className="impact-report" onClick={()=>report(data,filter,ps,code)}><FileText size={16}/>{t("View impact report")}</button>
  {Object.values(data.status).some(x=>x.partial)&&<p className="impact-note">Some forecast data may be unavailable; exposure totals only cover identified events.</p>}
  </>}
  {!compact&&!regionalSummary&&filter==='flood'&&<EconomicScenario/>}

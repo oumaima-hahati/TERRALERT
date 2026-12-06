@@ -1,13 +1,13 @@
+import {t,uiLanguage} from '../i18n/ui.mjs';
 import { eventDanger, thermalEvidence, sortForecastEvents, relativeForecastDay, affectedCount } from './hazard-danger.mjs';
 import { CloudRain, Droplets, Flame, Snowflake, Sun, Thermometer, Waves, Wind } from 'lucide-react';
 import { useApiQuery } from '../hooks/useApiQuery';
 import { endpoints, readRecords } from '../services/api';
 
-const locale = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Casablanca' });
-const day = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-export const stamp = value => value && Number.isFinite(+new Date(value)) ? locale.format(new Date(value)) : 'Unavailable';
-export const dayLabel = value => day.format(new Date(value + 'T12:00:00Z'));
-export const format = (value, digits = 1) => new Intl.NumberFormat('en-GB', { maximumFractionDigits: digits }).format(value);
+const locale=()=>uiLanguage()==='fr'?'fr-FR':'en-GB';
+export const stamp = value => value && Number.isFinite(+new Date(value)) ? new Intl.DateTimeFormat(locale(),{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Casablanca'}).format(new Date(value)) : t('Unavailable');
+export const dayLabel = value => new Intl.DateTimeFormat(locale(),{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'));
+export const format = (value,digits=1)=>new Intl.NumberFormat(locale(),{maximumFractionDigits:digits}).format(value);
 
 export function useRegional() {
   return useApiQuery(endpoints.regionalOutlook, { read: readRecords, pollMs: 60_000 });
@@ -43,12 +43,12 @@ export function RegionalWeather({ rows }) {
   return <>
     <div className="regional-readings">
       <div className="weather-lead"><Thermometer aria-hidden="true" /><strong>{range(current('temperature_c'), '°C')}</strong>
-        <span>Current forecast temperature</span></div>
+        <span>{t("Current forecast temperature")}</span></div>
       <dl className="regional-measures">
-        <div><dt><Wind aria-hidden="true" /> Wind</dt><dd>{range(current('wind_speed_kmh'), 'km/h', 0)}</dd></div>
-        <div><dt><Droplets aria-hidden="true" /> Humidity</dt><dd>{range(current('relative_humidity_pct'), '%', 0)}</dd></div>
-        <div><dt><CloudRain aria-hidden="true" /> Rain in next 24 hours</dt><dd>{rainfall(24)}</dd></div>
-        <div><dt><CloudRain aria-hidden="true" /> Rain in next 72 hours</dt><dd>{rainfall(72)}</dd></div>
+        <div><dt><Wind aria-hidden="true" /> {t("Wind")}</dt><dd>{range(current('wind_speed_kmh'), 'km/h', 0)}</dd></div>
+        <div><dt><Droplets aria-hidden="true" /> {t("Humidity")}</dt><dd>{range(current('relative_humidity_pct'), '%', 0)}</dd></div>
+        <div><dt><CloudRain aria-hidden="true" /> {t("Rain in next 24 hours")}</dt><dd>{rainfall(24)}</dd></div>
+        <div><dt><CloudRain aria-hidden="true" /> {t("Rain in next 72 hours")}</dt><dd>{rainfall(72)}</dd></div>
       </dl>
     </div>
     <p className="panel-note">{covered.length} of {rows.length} communes · Open-Meteo forecast update · <time dateTime={received}>{stamp(received)}</time></p>
@@ -58,7 +58,7 @@ export function RegionalWeather({ rows }) {
         <strong>{range(readings.flatMap(item => [item.temperature_min_c, item.temperature_max_c]), '°C', 0)}</strong>
         {dailyRanges[index].min!==null&&<div className="weather-range-track" aria-hidden="true"><i style={{left:((dailyRanges[index].min-lower)/spread*100)+'%',width:Math.max(3,(dailyRanges[index].max-dailyRanges[index].min)/spread*100)+'%'}}/></div>}
         <span>{range(readings.map(item => item.precipitation_mm), 'mm')}</span>
-        {readings.some(item => item.complete === false) && <small>Partial day</small>}
+        {readings.some(item => item.complete === false) && <small>{t("Partial day")}</small>}
       </div>)}
     </div>
   </>;
@@ -110,9 +110,9 @@ export function HazardSummary({ summaries, onInvestigate, detail = false, danger
     const count = affectedCount(places);
     const total = item.totalCommunes;
     return <article className={dangerLevels?"hazard-tile compact-hazard-tile":"hazard-tile"} key={id} data-state={item.state} data-hazard={id}>
-      <header><Icon aria-hidden="true" size={19} /><h3>{title}</h3></header>
+      <header><Icon aria-hidden="true" size={19} /><h3>{t(title)}</h3></header>
 
-      <strong>{id === 'flood' && item.label === 'No rainfall trigger' ? 'Rainfall below flood screening level' : item.label}</strong>
+      <strong>{t(id === 'flood' && item.label === 'No rainfall trigger' ? 'Rainfall below flood screening level' : item.label)}</strong>
       {dangerLevels && item.state!=='unavailable' && total>0 && <div className="hazard-coverage">
         <div><strong>{count} / {total}</strong> <span>communes with {id==='wildfire'?'moderate+ fire weather':id==='flood'?'rainfall signals':'unusual temperatures'}</span></div>
         <div className="hazard-coverage-track"><i style={{width:Math.min(100,count/total*100)+'%'}}/></div>
@@ -129,7 +129,7 @@ export function HazardSummary({ summaries, onInvestigate, detail = false, danger
         const e=place.evidence;
         return <button type="button" key={place.code+(place.start_date_utc??place.date??'')+i}
           className="hazard-event" title={dangerLevels&&e&&e.peak!==null ? format(e.peak)+"°C vs "+format(e.threshold)+"°C threshold" : undefined} onClick={()=>onInvestigate(place.code)}>
-          <div className="hazard-event-heading">{place.name}{level&&<span className="hazard-danger-label event-level" data-tone={level.tone}>{level.label}</span>}</div>
+          <div className="hazard-event-heading">{place.name}{level&&<span className="hazard-danger-label event-level" data-tone={level.tone}>{t(level.label)}</span>}</div>
           {place.start_date_utc&&<span>{dangerLevels?'Possible unusually '+(id==='heatwave'?'warm':'cold')+' weather: ':''}{dayLabel(place.start_date_utc)}–{dayLabel(place.end_date_utc)}{dangerLevels&&place.duration_days>0?' · '+place.duration_days+' days':''}</span>}
           {dangerLevels&&id==='wildfire'&&<span>{relativeForecastDay(place.date)?relativeForecastDay(place.date)+' · ':''}{dayLabel(place.date)} · Fire Weather Index: {format(place.index)}</span>}
           {dangerLevels&&id==='flood'&&<span>{place.date?stamp(place.date):'Forecast time unavailable'}</span>}

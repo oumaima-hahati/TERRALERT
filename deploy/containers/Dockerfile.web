@@ -11,6 +11,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
 COPY --from=simulation /app/modules/3d-flood/dist/ ./public/simulation/
+ENV VITE_TERRALERT_NOTIFICATIONS=1
 RUN npm run build && test -s dist/simulation/index.html && test -s dist/simulation/data/terrain.json
 
 FROM nginx:1.28-alpine

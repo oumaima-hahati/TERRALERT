@@ -1,3 +1,5 @@
+import {useViewContext} from '../geoai/useViewContext';
+import {t} from '../i18n/ui.mjs';
 // TERRALERT simplified analytics
 import { m } from 'motion/react';
 import { rise, stage } from '../components/motion/transitions';
@@ -114,7 +116,7 @@ function UnusualObservations({ rows }) {
   return <div className="anomaly-observations">
     <p className="panel-note">Weather on the most unusual days</p>
     <div className="monitor-table"><table>
-      <thead><tr><th>Commune</th><th>Date</th><th>Score</th><th>Min / max °C</th><th>Rainfall mm</th>
+      <thead><tr><th>{t("Commune")}</th><th>{t("Date")}</th><th>{t("Score")}</th><th>Min / max °C</th><th>Rainfall mm</th>
         <th>3-day rain mm</th><th>Humidity %</th><th>Wind m/s</th></tr></thead>
       <tbody>{results.slice(0, 12).map(row => <tr key={row.name + row.date}>
         <th scope="row">{row.name}</th><td>{row.date}</td><td>{number(row.score, 4)}</td>
@@ -129,7 +131,7 @@ function UnusualObservations({ rows }) {
 function AnalyticsDisclosure({ label, children }) {
   const [open, setOpen] = useState(false);
   return <details className="analytics-disclosure" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>{label}</summary>
+    <summary>{t(label)}</summary>
     {open && children}
   </details>;
 }
@@ -213,6 +215,11 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
   const rows = (updating ? previous.current.data : result.data?.data) ?? [];
   const plottedPeriod = updating ? previous.current.period : period;
   const data = chartData(rows, mode, heatmap ? 'monthly' : plottedPeriod, measure);
+  let peak=null;
+  if(result.status==='ready'&&!updating)for(const row of data)for(const [period,value] of row.points)if(Number.isFinite(value)&&(!peak||value>peak.value))peak={name:row.name,period,value};
+  let minimum=null, count=0, sum=0;
+  if(result.status==='ready'&&!updating)for(const row of data)for(const [period,value] of row.points)if(Number.isFinite(value)){count++;sum+=value;if(!minimum||value<minimum.value)minimum={name:row.name,period,value};}
+  useViewContext('chartSummary',{label,unit,peak,minimum,count,mean:count?sum/count:null,commune:regional?null:selectedName,code:regional?null:code,regional,product:mode,period:plottedPeriod,start,end,communes:selected.map(c=>entries.find(e=>e.code===c)?.name).filter(Boolean)});
   const dates = [...new Set(data.flatMap(item => item.points.map(([key]) => key)))].sort();
   const actualDates = mode === 'observations' ? rows.flatMap(row => row.data.map(item => item.date)).sort() : [];
   const rankedRows = mode === 'indicators' ? data.map(row => ({
@@ -308,69 +315,69 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
 
   return <m.div variants={stage} className="analytics-view analytics-workspace" data-chart-action={state.chartActionToken}
     data-chart-pending={Boolean(state.chartTarget) || !['ready', 'empty'].includes((isOperations ? operations : result).status)}>
-    <m.div variants={rise} className="monitor-tabs workspace-tabs" role="group" aria-label="Analytics workspaces">
+    <m.div variants={rise} className="monitor-tabs workspace-tabs" role="group" aria-label={t("Analytics workspaces")}>
       {Object.entries(workspaces).map(([key, [name]]) => <button type="button" key={key} aria-pressed={workspace === key}
-        onClick={() => chooseWorkspace(key)}>{name}</button>)}
+        onClick={() => chooseWorkspace(key)}>{t(name)}</button>)}
     </m.div>
-    <p className="workspace-description">{workspaces[workspace][2]}</p>
+    <p className="workspace-description">{t(workspaces[workspace][2])}</p>
     {workspace === 'comparisons' && <HcpComparison/>}
     {isOperations ? <ScienceOperations result={operations} /> : <>
     {(workspace === 'comparisons' || workspace === 'hazards' && hazard === 'fire') && <div className="monitor-tabs sub-tabs" role="group" aria-label="Chart selection">
       {(workspace === 'comparisons' ? [['indicators', 'Indicator rankings'], ['observations', 'Compare weather time series']] :
         [['indicators', 'Hazard indicators'], ['detections', 'Fire archive']]).map(([product, name]) =>
-        <button type="button" key={product} aria-pressed={mode === product} onClick={() => chooseMode(product)}>{name}</button>)}
+        <button type="button" key={product} aria-pressed={mode === product} onClick={() => chooseMode(product)}>{t(name)}</button>)}
     </div>}
-    <form className="analytics-filterbar" onSubmit={applyRange} aria-label="Analytics filters">
-      {workspace === 'hazards' && <label className="monitor-control">Hazard
-        <select aria-label="Hazard" value={hazard} onChange={event => chooseHazard(event.target.value)}>
-          {Object.entries(hazardFilters).map(([key, [name]]) => <option value={key} key={key}>{name}</option>)}
+    <form className="analytics-filterbar" onSubmit={applyRange} aria-label={t("Analytics filters")}>
+      {workspace === 'hazards' && <label className="monitor-control">{t("Hazard")}
+        <select aria-label={t("Hazard")} value={hazard} onChange={event => chooseHazard(event.target.value)}>
+          {Object.entries(hazardFilters).map(([key, [name]]) => <option value={key} key={key}>{t(name)}</option>)}
         </select>
       </label>}
-      {mode === 'indicators' && <label className="monitor-control">Communes to include<select aria-label="Communes to include" value={rankAll ? 'all' : 'selected'}
+      {mode === 'indicators' && <label className="monitor-control">{t("Communes to include")}<select aria-label={t("Communes to include")} value={rankAll ? 'all' : 'selected'}
         onChange={event => setRankAll(event.target.value === 'all')}>
-        <option value="all">All monitored communes</option><option value="selected">Selected communes</option>
+        <option value="all">{t("All monitored communes")}</option><option value="selected">{t("Selected communes")}</option>
       </select></label>}
       <CommunePicker entries={entries} code={code} onChange={onChange} />
-      {!regional && <label className="monitor-control">Compare with
-        <select aria-label="Compare with" value="" disabled={selected.length >= 5} onChange={event => setCompare(current => [...current, event.target.value])}>
-          <option value="" disabled>Add a commune</option>
+      {!regional && <label className="monitor-control">{t("Compare with")}
+        <select aria-label={t("Compare with")} value="" disabled={selected.length >= 5} onChange={event => setCompare(current => [...current, event.target.value])}>
+          <option value="" disabled>{t("Add a commune")}</option>
           {entries.filter(entry => !selected.includes(entry.code)).map(entry => <option key={entry.code} value={entry.code}>{entry.name}</option>)}
         </select>
       </label>}
-      {<label className="monitor-control">Measure
-        <select aria-label="Measure" value={measure} onChange={event => setMeasure(event.target.value)}>
-          {visibleMeasures.map(([key, [name]]) => <option key={key} value={key}>{name}</option>)}
+      {<label className="monitor-control">{t("Measure")}
+        <select aria-label={t("Measure")} value={measure} onChange={event => setMeasure(event.target.value)}>
+          {visibleMeasures.map(([key, [name]]) => <option key={key} value={key}>{t(name)}</option>)}
         </select>
       </label>}
-      {(mode === 'climate' || mode === 'observations' || mode === 'anomalies' && measure === 'flagged') && <label className="monitor-control">Interval
-        <select aria-label="Interval" value={period} onChange={event => { setPeriod(event.target.value); setHeatmap(false); }}>
+      {(mode === 'climate' || mode === 'observations' || mode === 'anomalies' && measure === 'flagged') && <label className="monitor-control">{t("Interval")}
+        <select aria-label={t("Interval")} value={period} onChange={event => { setPeriod(event.target.value); setHeatmap(false); }}>
           {(mode === 'climate' ? ['monthly', 'seasonal'] : mode === 'anomalies' ? ['monthly', 'annual'] : ['daily', 'monthly', 'seasonal', 'annual']).map(value =>
-            <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}
+            <option key={value} value={value}>{t(value[0].toUpperCase() + value.slice(1))}</option>)}
         </select>
       </label>}
       {(['climate', 'observations', 'detections', 'anomalies'].includes(mode)) && <>
-        <label className="monitor-control">From<input type="date" value={draftStart || start} onChange={event => setDraftStart(event.target.value)} required /></label>
-        <label className="monitor-control">To<input type="date" value={draftEnd || end} onChange={event => setDraftEnd(event.target.value)} required /></label>
-        <button type="submit" className="text-button">Apply dates</button>
+        <label className="monitor-control">{t("From")}<input type="date" value={draftStart || start} onChange={event => setDraftStart(event.target.value)} required /></label>
+        <label className="monitor-control">{t("To")}<input type="date" value={draftEnd || end} onChange={event => setDraftEnd(event.target.value)} required /></label>
+        <button type="submit" className="text-button">{t("Apply dates")}</button>
       </>}
-      <button type="button" className="text-button analytics-reset" onClick={resetFilters}><RotateCcw size={15} aria-hidden="true" /> Reset filters</button>
-      {rangeError && <p role="alert" className="analytics-range-error">{rangeError}</p>}
+      <button type="button" className="text-button analytics-reset" onClick={resetFilters}><RotateCcw size={15} aria-hidden="true" /> {t("Reset filters")}</button>
+      {rangeError && <p role="alert" className="analytics-range-error">{t(rangeError)}</p>}
     </form>
     {!regional && selected.length > 1 && <div className="comparison-chips" aria-label="Selected comparisons">
       {selected.slice(1).map(key => <button className="text-button" key={key} type="button" onClick={() => setCompare(current => current.filter(item => item !== key))}>
         {entries.find(row => row.code === key)?.name}<X size={14} aria-hidden="true" />
       </button>)}
     </div>}
-    {workspace === 'hazards' && <p className="panel-note analytics-hazard-note">{hazardFilters[hazard][3]}
+    {workspace === 'hazards' && <p className="panel-note analytics-hazard-note">{t(hazardFilters[hazard][3])}
       {hazard === 'flood' && <> <a className="inline-link" href="#/forecasts">Open forecast screening</a></>}</p>}
     <m.section variants={rise} className="monitor-card analytics-chart" data-expanded={expanded} data-ranked={bars}>
       <div className="monitor-section-heading">
-        <div><h2>{title}</h2>
-          {mode === 'climate' && <p className="muted">Average weather for 2001–2025. The selected dates apply only to the rainfall trends below.</p>}
+        <div><h2>{t(title)}</h2>
+          {mode === 'climate' && <p className="muted">{t("Average weather for 2001–2025. The selected dates apply only to the rainfall trends below.")}</p>}
           {mode === 'anomalies' && result.data?.model_version && <p className="muted">
             Statistical anomalies · Isolation Forest {result.data.model_version}. Lower scores are more unusual. A flag identifies an unusual combination of weather readings, and cannot establish a natural disaster.
           </p>}
-          {mode === 'indicators' && (/^(?:mfd|fwi|high_|extreme_)/).test(measure) && <span className="data-badge provisional">Preliminary results</span>}
+          {mode === 'indicators' && (/^(?:mfd|fwi|high_|extreme_)/).test(measure) && <span className="data-badge provisional">{t("Preliminary results")}</span>}
           {mode === 'observations' && <p className="panel-note">Historical observations · {start} to {end}</p>}
           {mode === 'detections' && <p className="panel-note">Past heat sources detected by satellite · {start} to {end}</p>}
           {mode === 'indicators' && <p className="panel-note">{regional ? 'All monitored communes' : 'Selected communes'} · ranked by available values
@@ -378,37 +385,37 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
         </div>
         <div className="chart-actions">
           {canLog && <label className="analytics-log"><input type="checkbox" checked={logarithmic}
-            onChange={event => setLogarithmic(event.target.checked)} /> Log scale</label>}
+            onChange={event => setLogarithmic(event.target.checked)} /> {t("Log scale")}</label>}
           <button type="button" className="text-button" aria-expanded={expanded} onClick={() => setExpanded(current => !current)}>
-            {expanded ? <><Minimize2 size={15} aria-hidden="true" /> Reduce chart</> : <><Maximize2 size={15} aria-hidden="true" /> Expand chart</>}
+            {expanded ? <><Minimize2 size={15} aria-hidden="true" /> {t("Reduce chart")}</> : <><Maximize2 size={15} aria-hidden="true" /> {t("Expand chart")}</>}
           </button>
           {mode === 'observations' && selected.length === 1 &&
-            <button type="button" className="text-button" aria-pressed={heatmap} onClick={() => setHeatmap(current => !current)}>Heatmap</button>}
+            <button type="button" className="text-button" aria-pressed={heatmap} onClick={() => setHeatmap(current => !current)}>{t("Heatmap")}</button>}
           <IconButton icon={Download} label="Export chart data" disabled={!hasData || updating} onClick={() =>
             exportCsv('terralert-' + measure, ['series', 'period', 'value', 'unit'],
               data.flatMap(item => item.points.map(([key, value]) => [item.name, key, value, unit])))} />
         </div>
       </div>
-      {updating && <p className="muted freshness" role="status">Updating chart…</p>}
+      {updating && <p className="muted freshness" role="status">{t("Updating chart…")}</p>}
       {result.status === 'loading' && !updating ? <div className="chart-skeleton" role="status" aria-label="Loading chart" /> :
         result.status === 'error' ? <div className="analytics-error" role="status">
           <strong>Could not load {mode === 'observations' ? 'daily observations' : 'analytics'}.</strong>
           <p>{result.error.message}</p>
-          <button className="text-button" type="button" onClick={result.retry}>Retry</button>
+          <button className="text-button" type="button" onClick={result.retry}>{t("Retry")}</button>
         </div> :
         !hasData ? <p className="monitor-empty">{mode === 'anomalies' && result.data?.status === 'missing'
           ? 'Approved anomaly results are unavailable.' : 'No records with values for this selection.'}</p> :
         heatmap ? <>
-          {data.length > 1 && <label className="monitor-control">Heatmap series
+          {data.length > 1 && <label className="monitor-control">{t("Heatmap series")}
             <select value={data.some(item => item.name === heatmapSeries) ? heatmapSeries : data[0].name}
               onChange={event => setHeatmapSeries(event.target.value)}>
               {data.map(item => <option key={item.name}>{item.name}</option>)}
             </select>
           </label>}
-          <AnalyticsHeatmap data={(data.find(item => item.name === heatmapSeries) ?? data[0]).points} label={label} unit={unit}
+          <AnalyticsHeatmap data={(data.find(item => item.name === heatmapSeries) ?? data[0]).points} label={t(label)} unit={unit}
             commune={(data.find(item => item.name === heatmapSeries) ?? data[0]).name} />
         </> :
-        <AnalyticsChart label={title} option={chartOptions}>
+        <AnalyticsChart label={t(title)} option={chartOptions}>
           {mode === 'anomalies' && measure === 'score' ? Number.isFinite(result.data?.threshold)
               ? 'The shaded region is below the published cutoff (' + result.data.threshold.toFixed(6) + '). Larger red points mark the lowest flagged scores.'
               : 'The published cutoff is unavailable. Red points show observations flagged in the data.' :
@@ -417,9 +424,9 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
             mode === 'detections' ? 'Archive detections by acquisition date.' : mode === 'observations' && measure === 'rainfall_mm' &&
             period !== 'daily' ? 'Rainfall totals require a complete period.' : null}
         </AnalyticsChart>}
-      {mode === 'observations' && hasData && !updating && <ObservationExtremes rows={rows} code={code} measure={measure} label={label} unit={unit} />}
-      {bars && hasData && <details className="analytics-data-details"><summary>View exact rankings</summary>
-        <div className="monitor-table"><table><thead><tr><th>Rank</th><th>Commune</th><th>{label}</th></tr></thead>
+      {mode === 'observations' && hasData && !updating && <ObservationExtremes rows={rows} code={code} measure={measure} label={t(label)} unit={unit} />}
+      {bars && hasData && <details className="analytics-data-details"><summary>{t("View exact rankings")}</summary>
+        <div className="monitor-table"><table><thead><tr><th>{t("Rank")}</th><th>{t("Commune")}</th><th>{t(label)}</th></tr></thead>
           <tbody>{rankedRows.map((row, index) => <tr key={row.name} data-selected={row.code === code}>
             <td>{index + 1}</td><th scope="row">{row.code ? <button className="text-link" type="button"
               aria-pressed={row.code === code} onClick={() => onChange(row.code)}>{row.name}</button> : row.name}</th>
@@ -430,12 +437,12 @@ export function Analytics({ entries, code, onChange, openAssistant }) {
       {mode === 'anomalies' && hasData && <details className="advanced-analysis"><summary>Detected anomalies and their weather readings</summary><UnusualObservations rows={rows} /></details>}
     </m.section>
     <div className="analytics-assistant">
-      <div><strong>Explore with GeoAI</strong><p className="panel-note">{assistantTarget ?
+      <div><strong>{t("Explore with GeoAI")}</strong><p className="panel-note">{assistantTarget ?
         'Context: ' + (measures[assistantTarget.product]?.[assistantTarget.measure]?.[0] ?? String(assistantTarget.measure).replaceAll('_', ' ')) :
         'Ask about the current chart, selected communes, or date range.'}</p></div>
-      {assistantTarget && <button type="button" className="text-button" onClick={() => setAssistantTarget(null)}>Use main chart</button>}
+      {assistantTarget && <button type="button" className="text-button" onClick={() => setAssistantTarget(null)}>{t("Use main chart")}</button>}
       <button type="button" className="text-button" ref={assistantButton} disabled={!chartContext}
-        onClick={askAbout}><Sparkles size={16} aria-hidden="true" /> Ask GeoAI</button>
+        onClick={askAbout}><Sparkles size={16} aria-hidden="true" /> {t("Ask GeoAI")}</button>
     </div>
     {workspace === 'hazards' && mode === 'indicators' && <HazardCompanion hazard={hazard} rows={rows} selected={selectedName} />}
     {mode === 'climate' && <AnalyticsDisclosure label="Rainfall over time"><ClimateDetails codes={codes} start={start} end={end} selectChart={selectContext} /></AnalyticsDisclosure>}

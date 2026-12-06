@@ -1,3 +1,4 @@
+import {t} from '../../i18n/ui.mjs';
 import { useState } from 'react';
 import { Wallet } from 'lucide-react';
 import './impact.css';
@@ -13,7 +14,7 @@ export function EconomicScenario(){
   const [fraction,setFraction]=useState(20);
   const result=scenarioDamage(area.trim()?Number(area):NaN,fraction);
   return <section className="impact-card panel" aria-label="Flood economic scenario">
-    <div className="impact-heading"><div><p className="eyebrow">Planning scenario · Flooding</p><h3>Economic impact</h3></div><Wallet size={22} aria-hidden="true"/></div>
+    <div className="impact-heading"><div><p className="eyebrow">Planning scenario · Flooding</p><h3>{t("Economic impact")}</h3></div><Wallet size={22} aria-hidden="true"/></div>
     <p className="impact-note">Explore potential building damage using Moroccan construction prices. Example inputs are assumptions, not a live forecast.</p>
     <div className="impact-scenario-controls">
       <label>Assumed affected floor area (m²)<input type="number" min="1" max="1000000000" value={area} onChange={e=>setArea(e.target.value)}/></label>

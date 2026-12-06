@@ -1,3 +1,5 @@
+import {useViewContext} from '../geoai/useViewContext';
+import {t} from '../i18n/ui.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { geoJSON } from 'leaflet';
 import { GeoJSON, MapContainer, TileLayer, useMap } from 'react-leaflet';
@@ -158,13 +160,13 @@ function FloodScience({ record }) {
     <summary>View flood model scores (0–1)</summary>
     <ul className="forecast-stat-lines">
       <li>Areas naturally prone to flooding <strong>{formatValue(record.gis_susceptibility, 3)}</strong></li>
-      <li>Rainfall indicator <strong>{formatValue(record.rainfall_indicator, 3)}</strong></li>
+      <li>{t("Rainfall indicator")} <strong>{formatValue(record.rainfall_indicator, 3)}</strong></li>
       <li>Hybrid hazard index <strong>{formatValue(record.experimental_hazard_index, 3)}</strong></li>
       <li>Hybrid index coverage <strong>{formatValue(record.experimental_hazard_index_coverage_pct, 1, '%')}</strong></li>
       {Number.isFinite(record.flood_score) && <li>Legacy flood score <strong>{formatValue(record.flood_score, 3)}</strong></li>}
       {[1, 3, 6, 12, 24, 48, 72].filter(hour => Number.isFinite(record['rainfall_' + hour + 'h_mm'])).map(hour =>
         <li key={hour}>{hour} h accumulated rainfall <strong>{formatValue(record['rainfall_' + hour + 'h_mm'], 1, 'mm')}</strong></li>)}
-      <li>Model version <strong>{record.model_version ?? 'Unavailable'}</strong></li>
+      <li>{t("Model version")} <strong>{record.model_version ?? 'Unavailable'}</strong></li>
     </ul>
   </details>;
 }
@@ -198,11 +200,11 @@ function ForecastDrawer({ hazard, entry, row, time, flood, status, onClose, onIn
     transition={{ duration: reduced ? 0 : .16 }}
     onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
     <header className="forecast-drawer-header">
-      <div><p className="eyebrow">Commune forecast</p><h2 id="forecast-drawer-title">{entry.name}</h2><Status hazard={hazard} status={status} /></div>
+      <div><p className="eyebrow">{t("Commune forecast")}</p><h2 id="forecast-drawer-title">{entry.name}</h2><Status hazard={hazard} status={status} /></div>
       <button ref={close} className="forecast-control" type="button" aria-label="Close commune details" onClick={onClose}><X size={18} aria-hidden="true" /></button>
     </header>
     <section aria-label="Weather forecast">
-      <h3>Weather outlook</h3>
+      <h3>{t("Weather outlook")}</h3>
       {weatherResult.status === 'loading' && !hasHourly ? <div className="chart-skeleton" role="status" aria-label="Loading commune weather" /> :
         <p>{weatherHour ? <>Valid {stamp(weatherHour.forecast_time_utc)} · {formatValue(weatherHour.temperature_c, 1, '°C')} · {formatValue(weatherHour.precipitation_mm, 1, 'mm')} rain</> :
           weatherResult.status === 'error' ? 'The hourly weather service could not be reached. Published daily ranges are shown when available.' :
@@ -213,14 +215,14 @@ function ForecastDrawer({ hazard, entry, row, time, flood, status, onClose, onIn
       <ThermalRangeBars days={weather?.daily ?? thermal?.data ?? []} />
     </section>
     <section aria-label="Experimental flood screening">
-      <h3>Flood screening</h3>
+      <h3>{t("Flood screening")}</h3>
       {flood ? <><p><strong>Final screening:</strong> {communeStatus('flood', time, null, flood).label}</p>
         <p><strong>Rainfall threshold:</strong> {flood.meteorological_activation === 'NO_RAINFALL_TRIGGER' ? 'Rain below screening threshold' :
           flood.meteorological_activation ? String(flood.meteorological_activation).replaceAll('_', ' ').toLowerCase() : 'Unavailable'}.</p>
         <FloodScience record={flood} /></> : <p>No verified flood screening is available for this hour.</p>}
     </section>
-    <section aria-label="Fire and thermal forecasts">
-      <h3>Fire and thermal forecasts</h3>
+    <section aria-label={t("Fire and thermal forecasts")}>
+      <h3>{t("Fire and thermal forecasts")}</h3>
       <p>{fwi ? <>Local noon · <Status hazard="fire" status={communeStatus('fire', time, { wildfire })} /></> : 'No published FWI for the selected local date.'}</p>
       {wildfire && <><Sparkline readings={wildfire.data.map(item => item.index)} label="Daily forecast fire weather index at local noon" />
         <p className="forecast-meta">FWI run {stamp(wildfire.retrieved_at)}{wildfire.freshness === 'stale' ? ' · Delayed' : ''}</p></>}
@@ -233,15 +235,15 @@ function ForecastDrawer({ hazard, entry, row, time, flood, status, onClose, onIn
       {historyLoading ? <div className="chart-skeleton" role="status" aria-label="Loading historical indicators" /> :
         <ul className="forecast-stat-lines">
           <li>Reference population ({historicalHeat?.reference_year ?? 'profile'}) <strong>{formatValue(historicalHeat?.population_2024 ?? entry.profile?.population, 0)}</strong></li>
-          <li>Historical heatwave days <strong>{formatValue(historicalHeat?.heatwave_days, 0)}</strong></li>
-          <li>Historical cold-wave days <strong>{formatValue(historicalCold?.coldwave_days, 0)}</strong></li>
-          <li>Historical mean FWI <strong>{formatValue(historicalFire?.fwi_mean, 1)}</strong></li>
-          <li>Potential heatwave exposure <strong>{formatValue(historicalHeat?.potential_person_days_2024, 0, 'person-days')}</strong></li>
+          <li>{t("Historical heatwave days")} <strong>{formatValue(historicalHeat?.heatwave_days, 0)}</strong></li>
+          <li>{t("Historical cold-wave days")} <strong>{formatValue(historicalCold?.coldwave_days, 0)}</strong></li>
+          <li>{t("Historical mean FWI")} <strong>{formatValue(historicalFire?.fwi_mean, 1)}</strong></li>
+          <li>{t("Potential heatwave exposure")} <strong>{formatValue(historicalHeat?.potential_person_days_2024, 0, 'person-days')}</strong></li>
         </ul>}
       <p className="forecast-meta">Historical indicators describe past conditions. Potential exposure uses the reference population across historical heatwave days; current affected population is unavailable.</p>
     </section>
-    <div className="forecast-drawer-actions"><button className="forecast-control" type="button" onClick={() => onInspect(entry.code)}>Open full commune forecast</button>
-      <a href="#/analytics" className="inline-link">Historical analytics</a></div>
+    <div className="forecast-drawer-actions"><button className="forecast-control" type="button" onClick={() => onInspect(entry.code)}>{t("Open full commune forecast")}</button>
+      <a href="#/analytics" className="inline-link">{t("Historical analytics")}</a></div>
   </m.aside>;
 }
 
@@ -256,6 +258,7 @@ export function ForecastWorkspace({ entries, boundaryFeed, active, flood, region
   const index = times.indexOf(time);
   const hasBoundaries = entries.some(item => item.feature?.geometry);
   const floodData = selectedFlood(flood, time);
+  useViewContext('forecastMap',active?{time,hazard,selectedCode:selection||null,freshness:hazard==='flood'?floodData?.freshness:undefined,rows:rows.map(r=>({code:r.code,name:r.name,label:communeStatus(hazard,time,r,floodData?.features?.find(f=>f.properties?.commune_code===r.code)?.properties).label}))}:null);
   const publishedTime = flood.meta?.future_timestamps?.find(value => Date.parse(value) === Date.parse(time));
   const loadingPublication = flood.latest.status === 'loading';
   const waiting = loadingPublication || Boolean(publishedTime && !floodData && flood.meta?.freshness !== 'expired' &&
@@ -299,8 +302,8 @@ export function ForecastWorkspace({ entries, boundaryFeed, active, flood, region
   return <section className="panel forecast-map-panel" aria-labelledby="forecast-map-title">
     <div className="forecast-map-controls">
       <div className="forecast-map-heading">
-        <div><h2 id="forecast-map-title">Forecast map</h2><p>{basis[hazard]}</p></div>
-        <a className="inline-link" href="#/explore-map">Explore map</a>
+        <div><h2 id="forecast-map-title">{t("Forecast map")}</h2><p>{basis[hazard]}</p></div>
+        <a className="inline-link" href="#/explore-map">{t("Explore map")}</a>
       </div>
       <div className="forecast-map-tools">
         <div className="forecast-hazards" role="group" aria-label="Forecast hazard">
@@ -317,25 +320,25 @@ export function ForecastWorkspace({ entries, boundaryFeed, active, flood, region
           <input aria-label="Forecast hour" aria-valuetext={stamp(time) + ' Tangier time'} type="range" min="0" max={times.length - 1}
             value={index} onChange={event => { setPlaying(false); onTimeChange(times[Number(event.target.value)]); }} />
         </label>
-        <div className="forecast-timeline-ticks"><span>First available hour</span><span>Last available hour</span></div>
-      </div> : flood.latest.status === 'loading' || regional.status === 'loading' ? <p className="forecast-meta" role="status">Loading forecast times…</p> :
-        <p role="status">No forecast times are available. <button type="button" className="text-button" onClick={flood.retry}>Retry flood publication</button></p>}
+        <div className="forecast-timeline-ticks"><span>{t("First available hour")}</span><span>{t("Last available hour")}</span></div>
+      </div> : flood.latest.status === 'loading' || regional.status === 'loading' ? <p className="forecast-meta" role="status">{t("Loading forecast times…")}</p> :
+        <p role="status">{t("No forecast times are available.")} <button type="button" className="text-button" onClick={flood.retry}>{t("Retry flood publication")}</button></p>}
       <div className="forecast-map-heading">
-        <p className="forecast-meta">{rangeStart && <>Window <time dateTime={rangeStart}>{stamp(rangeStart)}</time> – <time dateTime={rangeEnd}>{stamp(rangeEnd)}</time></>}
+        <p className="forecast-meta">{rangeStart && <>{t("Window")} <time dateTime={rangeStart}>{stamp(rangeStart)}</time> – <time dateTime={rangeEnd}>{stamp(rangeEnd)}</time></>}
           {updated ? <>{rangeStart && ' · '}Updated <time dateTime={updated}>{stamp(updated)}</time> · Tangier time</> : !loadingPublication && regional.status !== 'loading' ? (rangeStart ? ' · Update time unavailable' : 'Update time unavailable') : null}
           {delayed && ' · Delayed publication'}</p>
-        <button className="forecast-control" type="button" onClick={() => fitRef.current?.()} disabled={!hasBoundaries}><Crosshair size={16} aria-hidden="true" /> Show all communes</button>
+        <button className="forecast-control" type="button" onClick={() => fitRef.current?.()} disabled={!hasBoundaries}><Crosshair size={16} aria-hidden="true" /> {t("Show all communes")}</button>
       </div>
       {hazard === 'flood' && waiting && (time || slowHour && slowHour.time === time) && <p role="status" className="forecast-meta">
         {slowHour && slowHour.time === time ? <>The flood service is taking longer than expected.{' '}
-          <button type="button" className="text-button" onClick={flood.retry}>Retry</button></> :
+          <button type="button" className="text-button" onClick={flood.retry}>{t("Retry")}</button></> :
           'Loading flood screening for this hour…'}
       </p>}
       {hazard === 'flood' && !waiting && !floodData && <p role="status" className="forecast-meta">
         {flood.meta?.freshness === 'expired' ? 'The experimental flood run has expired. Awaiting a new publication.' :
           flood.map.status === 'error' || flood.latest.status === 'error' ? 'The flood service could not be reached.' :
           'No complete, verified flood screening is published for this hour.'}
-        {' '}<button className="text-button" type="button" onClick={flood.retry}>Retry</button>
+        {' '}<button className="text-button" type="button" onClick={flood.retry}>{t("Retry")}</button>
       </p>}
       {hazard === 'fire' && fireDate && !pending && <p className="forecast-meta" role="status">
         {fireDates.includes(fireDate) ? <>Map rating applies to <strong>{dayLabel(fireDate)} at noon in Tangier</strong>, regardless of which hour you select on that date.</> :
@@ -349,7 +352,7 @@ export function ForecastWorkspace({ entries, boundaryFeed, active, flood, region
       <ForecastMap hazard={hazard} pending={pending} entries={entries} statuses={statuses} selection={selection} onSelect={select} basemap={basemap} fitRef={fitRef} />
       {!hasBoundaries && <div className="forecast-boundary-status" role="status">
         {boundaryFeed.status === 'loading' ? 'Loading commune boundaries…' : <>Commune boundaries are unavailable.{' '}
-          <button type="button" className="text-button" onClick={boundaryFeed.retry}>Retry boundaries</button></>}
+          <button type="button" className="text-button" onClick={boundaryFeed.retry}>{t("Retry boundaries")}</button></>}
       </div>}
       <AnimatePresence>{active && entry && <ForecastDrawer hazard={hazard} key={entry.code} entry={entry} row={byCode.get(entry.code)} time={time}
         flood={records.get(entry.code)} status={pending ? { state: 'pending', label: 'Loading forecast' } : statuses.get(entry.code)} onClose={close}
@@ -357,19 +360,19 @@ export function ForecastWorkspace({ entries, boundaryFeed, active, flood, region
     </div>
     <div className="forecast-map-footer">
       <div className="forecast-map-tools">
-      <label className="monitor-control">Inspect a commune
+      <label className="monitor-control">{t("Inspect a commune")}
         <select value={selection} onChange={event => {
           if (event.target.value) select(event.target.value, event.currentTarget);
           else close();
-        }}><option value="">Choose a commune</option>
+        }}><option value="">{t("Choose a commune")}</option>
           {entries.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
-      <label className="monitor-control">Map style<select value={basemap.id} onChange={event => setBasemap(basemaps.find(item => item.id === event.target.value))}>
+      <label className="monitor-control">{t("Map style")}<select value={basemap.id} onChange={event => setBasemap(basemaps.find(item => item.id === event.target.value))}>
         {basemaps.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
       </div>
       <p className="panel-note">The flood assessment combines forecast rainfall with how prone the terrain is to flooding. Rain below the threshold does not guarantee safety. These experimental results do not predict flood extent or probability and are not official warnings.</p>
       {floodData && <details><summary>Flood assessments and model scores (0–1)</summary>
         <p className="panel-note">{floodData.features.length} communes · {flood.meta.commune_predictions} hourly assessments across all communes in the latest forecast.</p>
-        <div className="monitor-table"><table><thead><tr><th>Commune</th><th>Flood assessment</th><th>Data coverage</th><th>Model details</th></tr></thead>
+        <div className="monitor-table"><table><thead><tr><th>{t("Commune")}</th><th>{t("Flood assessment")}</th><th>{t("Data coverage")}</th><th>{t("Model details")}</th></tr></thead>
           <tbody>{floodData.features.map(feature => { const record = feature.properties; return <tr key={record.commune_code}>
             <th scope="row">{entries.find(item => item.code === record.commune_code)?.name ?? record.commune_code}</th>
             <td>{communeStatus('flood', time, null, record).label}</td><td>{formatValue(record.experimental_hazard_index_coverage_pct, 1, '%')}</td>

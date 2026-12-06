@@ -1,0 +1,10 @@
+FROM node:22.22.0-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-certificates && rm -rf /var/lib/apt/lists/* && mkdir -p /var/lib/terralert-notifications && chown node:node /var/lib/terralert-notifications
+WORKDIR /app/frontend
+COPY frontend/server/notification-lab.mjs frontend/server/notification-service.mjs ./server/
+COPY frontend/src/pages/alert-advisories.mjs ./src/pages/
+COPY frontend/src/components/map/flood-display.mjs ./src/components/map/
+COPY frontend/src/i18n/alert-language.mjs ./src/i18n/
+USER node
+EXPOSE 8091
+CMD ["node","server/notification-service.mjs"]

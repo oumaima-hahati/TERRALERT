@@ -1,3 +1,4 @@
+import {t} from '../../i18n/ui.mjs';
 import { FLOOD_LAYERS } from './FloodHeatmap';
 import { useRef, useState, useEffect } from 'react';
 import { GeoJSON, MapContainer, TileLayer } from 'react-leaflet';
@@ -44,8 +45,8 @@ export function FloodControls({ feed, compact = false }) {
   useEffect(()=>{if(error || expired) setPlaying(false);},[error,expired]);
   return <div className={'flood-controls' + (compact ? ' flood-compact' : '')}>
     <div className="flood-controls-row">
-      <label>Valid time (Tangier) <select value={time} disabled={!times.length} onChange={e => setWanted(e.target.value)}>
-        {!times.length && <option value="">Unavailable</option>}
+      <label>{t("Valid time (Tangier)")} <select value={time} disabled={!times.length} onChange={e => setWanted(e.target.value)}>
+        {!times.length && <option value="">{t("Unavailable")}</option>}
         {times.map(t => <option key={t} value={t}>{local(t)}</option>)}
       </select></label>
       <div className="flood-hour-nav">
@@ -58,9 +59,9 @@ export function FloodControls({ feed, compact = false }) {
       <input type="range" aria-label="Forecast hour" min={0} max={times.length-1} value={Math.max(0,index)} onChange={e=>{setPlaying(false);setWanted(times[Number(e.target.value)]);}}/>
       <select aria-label="Playback speed" value={speed} onChange={e=>setSpeed(Number(e.target.value))}><option value={1}>1x</option><option value={2}>2x</option><option value={4}>4x</option></select>
     </div>}
-    {error ? <p role="status">Flood forecast unavailable. <button type="button" onClick={retry}>Retry</button></p>
-      : expired ? <p role="status">Forecast expired. Awaiting a new published run. <button type="button" onClick={retry}>Refresh</button></p>
-      : !data ? <p role="status">{map.status === 'ready' ? 'Forecast consistency check failed.' : 'Loading verified flood forecast…'} <button type="button" onClick={retry}>Retry</button></p>
+    {error ? <p role="status">{t("Flood forecast unavailable.")} <button type="button" onClick={retry}>{t("Retry")}</button></p>
+      : expired ? <p role="status">{t("Forecast expired. Awaiting a new published run.")} <button type="button" onClick={retry}>{t("Refresh")}</button></p>
+      : !data ? <p role="status">{map.status === 'ready' ? 'Forecast consistency check failed.' : 'Loading verified flood forecast…'} <button type="button" onClick={retry}>{t("Retry")}</button></p>
       : <p role="status" className="flood-freshness">{meta.freshness === 'stale' || data.freshness === 'stale' ? 'Delayed update · ' : ''}Generated {local(meta.generated_at_utc)} · {data.features.length} areas · Experimental</p>}
   </div>;
 }
@@ -164,17 +165,17 @@ export function FloodForecastPanel({ entries = [], feed }) {
   const data = feed.data;
   const names = new Map(entries.map(e => [e.code, e.name]));
   return <section className="panel flood-panel" aria-label="Experimental flood forecasts">
-    <div className="monitor-section-heading"><div><p className="eyebrow">72-hour experimental outlook</p><h2>Flood forecast</h2></div><a className="inline-link" href="#/explore-map">Explore map</a></div>
+    <div className="monitor-section-heading"><div><p className="eyebrow">72-hour experimental outlook</p><h2>{t("Flood forecast")}</h2></div><a className="inline-link" href="#/explore-map">{t("Explore map")}</a></div>
     <FloodControls feed={feed} />
     {data && <><MapContainer className="flood-preview-map" center={[35.65,-5.83]} zoom={10} scrollWheelZoom={true} touchZoom={true} zoomSnap={0.5} zoomDelta={0.5} aria-label="Experimental flood forecast map">
       <TileLayer url={basemap.url} attribution={basemap.attribution} /><FloodOverlay feed={feed} entries={entries} />
     </MapContainer><FloodLegend data={data} />
     <p className="panel-note">11 monitored communes · {feed.meta.commune_predictions} commune-hour predictions. Combined experimental hazard index uses rainfall and terrain-based flood susceptibility. Static susceptibility is not current hazard. Experimental screening, not inundation boundaries or flood probabilities. No rainfall trigger does not mean no flood risk. No public warnings.</p>
-    <div className="monitor-table"><table><thead><tr><th>Area</th>
-<th>Hybrid hazard index (0–1)</th>
-<th>Terrain-based flood susceptibility (0–1)</th>
-<th>Screening status</th>
-<th>Coverage</th></tr></thead>
+    <div className="monitor-table"><table><thead><tr><th>{t("Area")}</th>
+<th>{t("Hybrid hazard index (0–1)")}</th>
+<th>{t("Terrain-based flood susceptibility (0–1)")}</th>
+<th>{t("Screening status")}</th>
+<th>{t("Coverage")}</th></tr></thead>
       <tbody>{data.features.map(f => { const p = f.properties; const id = p.commune_code; return <tr key={id}><th scope="row">{names.get(id) ?? id}</th><td>{number(p.experimental_hazard_index, 3)}</td>
 <td>{number(p.gis_susceptibility, 3)}</td>
 <td><span style={{display: 'inline-block', width: 9, height: 9, marginRight: 6, borderRadius: '50%', background: floodClass(p.hazard_display_status)[1]}} />{floodClass(p.hazard_display_status)[0]}</td><td>{Number.isFinite(p.experimental_hazard_index_coverage_pct) ? number(p.experimental_hazard_index_coverage_pct,1) + '%' : 'Unavailable'}</td></tr>; })}</tbody></table></div></>}

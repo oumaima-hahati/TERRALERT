@@ -1,3 +1,4 @@
+import {t} from '../../i18n/ui.mjs';
 import { isHeatmap, heatmapRange } from './WeatherHeatmap';
 import { m, useReducedMotion } from 'motion/react';
 import { panel, quietPanel } from '../motion/transitions';
@@ -25,7 +26,7 @@ function LayerRow({ layer, result, checked, selected, onToggle, onSelect }) {
     <div className={'layer-row' + (checked ? ' layer-on' : '')}>
       <input type="checkbox" checked={checked} aria-label={'Show ' + layer.label} onChange={onToggle} />
       <button type="button" aria-pressed={selected} onClick={onSelect}>
-        <span>{layer.label}</span>
+        <span>{t(layer.label)}</span>
         {status && <small className={'layer-state ' + layer.status.toLowerCase()}>{status}</small>}
       </button>
     </div>
@@ -79,18 +80,18 @@ export function LayerManager({ datasets, open, onClose }) {
       variants={reduced ? quietPanel : panel} initial={false} animate={open ? "enter" : "exit"}
       data-open={String(open)} inert={!open} aria-hidden={!open}>
       <div className="panel-heading">
-        <h2 id="layer-heading">Layers</h2>
+        <h2 id="layer-heading">{t("Layers")}</h2>
         <IconButton icon={X} label="Close layers" onClick={onClose} />
       </div>
       <div className="segmented" aria-label="Layer list">
-        <button type="button" aria-pressed={!catalog} onClick={() => setCatalog(false)}>Active layers</button>
-        <button type="button" aria-pressed={catalog} onClick={() => setCatalog(true)}>Catalog</button>
+        <button type="button" aria-pressed={!catalog} onClick={() => setCatalog(false)}>{t("Active layers")}</button>
+        <button type="button" aria-pressed={catalog} onClick={() => setCatalog(true)}>{t("Catalog")}</button>
       </div>
       <div className="layer-list">
-        {groups.length === 0 && <p className="muted">No active layers. Open the catalog to add one.</p>}
+        {groups.length === 0 && <p className="muted">{t("No active layers. Open the catalog to add one.")}</p>}
         {groups.map(group => (
-          <details className="layer-group" key={group.label} open>
-            <summary>{group.label}<ChevronDown size={14} aria-hidden="true" /></summary>
+          <details className="layer-group" key={t(group.label)} open>
+            <summary>{t(group.label)}<ChevronDown size={14} aria-hidden="true" /></summary>
             {group.layers.map(layer => (
               <LayerRow key={layer.id} layer={layer} result={layer.vector === 'firms' && !state.layers.firms ? null : datasets[layer.dataset]} checked={Boolean(state.layers[layer.id])}
                 selected={detailId === layer.id} onToggle={() => toggleLayer(layer)} onSelect={() => setDetailId(layer.id)} />
@@ -101,7 +102,7 @@ export function LayerManager({ datasets, open, onClose }) {
       {(state.layers[detailId] || (result && !['idle', 'ready'].includes(result.status))) && <div className="layer-detail">
         {state.layers[detailId] && (
           <label className="opacity-control">
-            <span>Layer opacity <output>{opacity}%</output></span>
+            <span>{t("Layer opacity")} <output>{opacity}%</output></span>
             <input type="range" min="0" max="100" value={opacity}
               aria-label={'Opacity for ' + selected.label} onChange={adjustOpacity} />
           </label>
@@ -110,7 +111,7 @@ export function LayerManager({ datasets, open, onClose }) {
       </div>}
       {catalog && <label className="advanced-layer-toggle">
         <input type="checkbox" aria-label="Show advanced layers" checked={advanced} onChange={event => setAdvanced(event.target.checked)} />
-        <span>Advanced statistical and observation layers</span>
+        <span>{t("Advanced statistical and observation layers")}</span>
       </label>}
     </m.aside>
   );
@@ -126,26 +127,26 @@ export function MapLegend({ activeLayers, datasets }) {
 
   return (
     <aside className="map-legend" aria-label="Map legend">
-      <h2>Legend</h2>
+      <h2>{t("Legend")}</h2>
       {activeLayers.some(layer => layer.id === 'communes') &&
-        <p><i className="legend-line boundary" aria-hidden="true" />Commune boundaries</p>}
+        <p><i className="legend-line boundary" aria-hidden="true" />{t("Commune boundaries")}</p>}
       {activeLayers.some(layer => layer.id === 'rivers') &&
-        <p><i className="legend-line drainage" aria-hidden="true" />River and stream network</p>}
+        <p><i className="legend-line drainage" aria-hidden="true" />{t("River and stream network")}</p>}
       {activeLayers.filter(layer => layer.vector).map(layer => (
         <p key={layer.id}><i className={'legend-symbol ' + (vectors[layer.vector].symbol ?? 'dot')}
-          style={{ background: vectors[layer.vector].color }} aria-hidden="true" />{layer.label}
+          style={{ background: vectors[layer.vector].color }} aria-hidden="true" />{t(layer.label)}
           </p>
       ))}
       {activeLayers.some(layer => layer.id === 'firms') && (datasets.liveFires.data ? <>
         <small>{datasets.liveFires.data.freshness === 'stale' ? 'Delayed' : 'Updated'} · <time dateTime={datasets.liveFires.data.retrieved_at}>
           {new Date(datasets.liveFires.data.retrieved_at).toLocaleString('en-GB', { timeZone: 'Africa/Casablanca' })}
         </time></small>
-        {datasets.liveFires.status === 'empty' && <small>No detections in this update.</small>}
+        {datasets.liveFires.status === 'empty' && <small>{t("No detections in this update.")}</small>}
       </> : <small>{datasets.liveFires.status === 'error' ? 'Recent detections unavailable.' : 'Checking recent detections…'}</small>)}
       {activeLayers.filter(layer => layer.raster).map(layer => {
         const { breaks, colors, unit, categories } = rasters[layer.raster];
         return <div className="metric-legend" key={layer.id}>
-          <p>{layer.label}</p>
+          <p>{t(layer.label)}</p>
 
           <div className="legend-categories">
             {categories ? categories.map(category => (
@@ -186,10 +187,10 @@ export function MapLegend({ activeLayers, datasets }) {
                 {range.observedMax.toFixed(metric.decimals ?? 1)}
                 {' '}{metric.unit}
               </small>
-              <small>Interpolated commune values</small>
+              <small>{t("Interpolated commune values")}</small>
             </>
           ) : (
-            <small>Heatmap data unavailable or loading</small>
+            <small>{t("Heatmap data unavailable or loading")}</small>
           )}
         </div>
       )}
@@ -207,8 +208,8 @@ export function MapLegend({ activeLayers, datasets }) {
                 </div>
                 <small>{scheme.note}</small>
               </>}
-              {scheme.missing && <p><i className="legend-chip" style={{ background: missingColor }} aria-hidden="true" />Indicator unavailable</p>}
-              {!scheme.hasValues && !scheme.missing && <small>No values available</small>}
+              {scheme.missing && <p><i className="legend-chip" style={{ background: missingColor }} aria-hidden="true" />{t("Indicator unavailable")}</p>}
+              {!scheme.hasValues && !scheme.missing && <small>{t("No values available")}</small>}
             </>
           ) : <small>{{loading: 'Loading indicator…', idle: 'Indicator not loaded', error: 'Indicator unavailable — retry in Layers', empty: 'No records'}[result?.status] ?? 'Indicator not loaded'}</small>}
         </div>

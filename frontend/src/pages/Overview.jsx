@@ -1,3 +1,4 @@
+import {t} from '../i18n/ui.mjs';
 import { EconomicScenario } from "../components/impact/EconomicScenario";
 import { ImpactPanel } from "../components/impact/ImpactPanel";
 import { Activity, ArrowRight, ArrowUpRight, ChartNoAxesCombined, Map, Radio } from 'lucide-react';
@@ -31,59 +32,59 @@ export function Overview({ entries, code, name, onChange, inspect }) {
   return <>
     <m.header variants={stage} initial={reduced ? false : 'initial'} animate="enter" className="overview-intro horizon-intro">
       <div className="overview-brand">
-        <m.p variants={rise} className="eyebrow">Intelligent environmental monitoring</m.p>
+        <m.p variants={rise} className="eyebrow">{t("Intelligent environmental monitoring")}</m.p>
         <m.h1 variants={rise} id="overview-heading">TERRALERT</m.h1>
-        <m.div variants={rise} className="overview-location"><Map size={16} aria-hidden="true"/> {studyArea.name} · {studyArea.scope}</m.div>
+        <m.div variants={rise} className="overview-location"><Map size={16} aria-hidden="true"/> {t(studyArea.name)} · {t(studyArea.scope)}</m.div>
       </div>
       <div className="overview-brand-copy">
-        <m.p variants={rise} className="overview-tagline">Understand the territory. Anticipate natural hazards.</m.p>
-        <m.p variants={rise} className="overview-description">An intelligent monitoring and forecasting platform combining artificial intelligence, geographic information systems and environmental data to assess flood, wildfire, heatwave and cold-wave conditions.</m.p>
+        <m.p variants={rise} className="overview-tagline">{t("Understand the territory. Anticipate natural hazards.")}</m.p>
+        <m.p variants={rise} className="overview-description">{t("An intelligent monitoring and forecasting platform combining artificial intelligence, geographic information systems and environmental data to assess flood, wildfire, heatwave and cold-wave conditions.")}</m.p>
       </div>
       <m.div variants={rise} className="overview-actions">
-        <span className="overview-workspace-label">Explore the study area</span>
-        <label className="monitor-control">Monitoring area
-          <select aria-label="Monitoring area" value={code ?? ''} onChange={event => onChange(event.target.value || null)}>
-            <option value="">All monitored communes</option>
+        <span className="overview-workspace-label">{t("Explore the study area")}</span>
+        <label className="monitor-control">{t("Monitoring area")}
+          <select aria-label={t("Monitoring area")} value={code ?? ''} onChange={event => onChange(event.target.value || null)}>
+            <option value="">{t("All monitored communes")}</option>
             {entries.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}
           </select>
         </label>
-        <a className="primary-button" href="#/explore-map">Open Explore Map <ArrowUpRight size={16} aria-hidden="true" /></a>
+        <a className="primary-button" href="#/explore-map">{t("Open Explore Map")} <ArrowUpRight size={16} aria-hidden="true" /></a>
       </m.div>
     </m.header>
     <m.section variants={rise} initial={reduced ? false : 'initial'} animate="enter" className="briefing panel" aria-labelledby="briefing-title">
       <div className="monitor-section-heading">
-        <div><p className="eyebrow">Weather outlook</p><h2 id="briefing-title">{code ? name : 'Weather summary'}</h2></div>
-        <a href="#/forecasts" className="inline-link">Forecasts <ArrowRight size={15} aria-hidden="true" /></a>
+        <div><p className="eyebrow">{t("Weather outlook")}</p><h2 id="briefing-title">{code ? name : t('Weather summary')}</h2></div>
+        <a href="#/forecasts" className="inline-link">{t("Forecasts")} <ArrowRight size={15} aria-hidden="true" /></a>
       </div>
       {code || outlook.status === 'error' ? <OverviewWeather code={code ?? entries[0]?.code} name={code ? name : entries[0]?.name} /> :
         outlook.status === 'loading' ? <div className="chart-skeleton briefing-loading" role="status" aria-label="Loading regional weather" /> :
           <RegionalWeather rows={rows} />}
     </m.section>
     <m.section variants={rise} initial={reduced ? false : 'initial'} animate="enter" className="overview-hazards" aria-labelledby="overview-hazard-title">
-      <div className="monitor-section-heading section-heading"><h2 id="overview-hazard-title">Risk outlook</h2>
-        <a href="#/alerts" className="inline-link">View details <ArrowRight size={15} aria-hidden="true" /></a>
+      <div className="monitor-section-heading section-heading"><h2 id="overview-hazard-title">{t("Risk outlook")}</h2>
+        <a href="#/alerts" className="inline-link">{t("View details")} <ArrowRight size={15} aria-hidden="true" /></a>
       </div>
       <HazardSummary summaries={reports} />
     </m.section>
     <ImpactPanel rows={rows} flood={flood} code={code} regionalSummary />
     <EconomicScenario />
     <section className="overview-next panel" aria-labelledby="attention-title">
-      <div className="monitor-section-heading"><h2 id="attention-title">Communes to check</h2><Radio size={18} aria-hidden="true" /></div>
+      <div className="monitor-section-heading"><h2 id="attention-title">{t("Communes to check")}</h2><Radio size={18} aria-hidden="true" /></div>
       {attention.length ? <ul className="priority-list">{attention.slice(0, 5).map(item => <li key={item.name + item.start_date_utc + item.topic}>
         <button type="button" onClick={() => inspect(item.code, 'forecasts')}><span><strong>{item.name}</strong>
-          <small>{item.topic} · {dayLabel(item.start_date_utc)}</small></span><ArrowUpRight size={16} aria-hidden="true" /></button>
+          <small>{t(item.topic)} · {dayLabel(item.start_date_utc)}</small></span><ArrowUpRight size={16} aria-hidden="true" /></button>
       </li>)}</ul> : <p className="quiet-state">{rows.some(row => row.wildfire || row.thermal)
         ? 'No published research candidates or duration-qualified thermal events in the available window.'
         : 'A current research forecast is needed to identify communes for review.'}</p>}
     </section>
     <section className="overview-science panel" aria-labelledby="overview-science-title">
-      <div className="monitor-section-heading"><h2 id="overview-science-title">Latest monitoring updates</h2><Activity size={19} aria-hidden="true" /></div>
-      <p className="science-update"><strong>{pipelineStatus[updated?.status] ?? (pipeline.status === 'loading' ? 'Checking update' : 'Status unavailable')}</strong>
+      <div className="monitor-section-heading"><h2 id="overview-science-title">{t("Latest monitoring updates")}</h2><Activity size={19} aria-hidden="true" /></div>
+      <p className="science-update"><strong>{t(pipelineStatus[updated?.status] ?? (pipeline.status === 'loading' ? 'Checking update' : 'Status unavailable'))}</strong>
         {updated?.finished_at && <time dateTime={updated.finished_at}>{stamp(updated.finished_at)} · Tangier time</time>}</p>
       <div className="jump-links">
-        <a href="#/analytics?workspace=operations"><Activity size={17} aria-hidden="true" /> System and model monitoring <ArrowRight size={16} aria-hidden="true" /></a>
-        <a href="#/analytics"><ChartNoAxesCombined size={17} aria-hidden="true" /> Explore historical trends <ArrowRight size={16} aria-hidden="true" /></a>
-        <a href="#/explore-map"><Map size={17} aria-hidden="true" /> View commune map <ArrowRight size={16} aria-hidden="true" /></a>
+        <a href="#/analytics?workspace=operations"><Activity size={17} aria-hidden="true" /> {t("System and model monitoring")} <ArrowRight size={16} aria-hidden="true" /></a>
+        <a href="#/analytics"><ChartNoAxesCombined size={17} aria-hidden="true" /> {t("Explore historical trends")} <ArrowRight size={16} aria-hidden="true" /></a>
+        <a href="#/explore-map"><Map size={17} aria-hidden="true" /> {t("View commune map")} <ArrowRight size={16} aria-hidden="true" /></a>
       </div>
     </section>
   </>;
