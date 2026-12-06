@@ -20,4 +20,8 @@ cfg['TERRALERT_TELEGRAM_BOT_USERNAME'] = input('Telegram bot username (without @
 cfg['TERRALERT_NOTIFICATION_DASHBOARD_URL'] = input('HTTPS dashboard URL (optional): ').strip()
 with target.open('x') as f:
     json.dump(cfg, f, indent=2)
-print('Private configuration prepared. Read the adminKey locally from sender.json; never commit or share it.')
+gateway = dest.parent / 'notification-gateway'
+gateway.mkdir(parents=True, exist_ok=True, mode=0o700)
+with (gateway / 'auth.conf').open('x') as f:
+    f.write('proxy_set_header X-Terralert-Admin "' + cfg['adminKey'] + '";\n')
+print('Private sender and gateway configuration prepared. Never commit or share these files.')

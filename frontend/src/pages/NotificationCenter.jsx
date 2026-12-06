@@ -4,26 +4,24 @@ import {BellRing,Mail,Send,Plus,Trash2,Settings2,ChevronDown,ChevronUp} from 'lu
 import './notification-center.css';
 import {localizedSimulation} from '../i18n/alert-language.mjs';
 
-const production=import.meta.env.VITE_TERRALERT_NOTIFICATIONS==='1';
 const hazards=['Flood','Wildfire','Heatwave','Cold wave'];
 const initial={name:'',channel:'email',address:'',hazards,minimumPriority:'High priority',language:'en',authorized:false};
 export function NotificationCenter(){
- const [adminKey,setAdminKey]=useState(''),[keyInput,setKeyInput]=useState(''),[locked,setLocked]=useState(production);
  const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [simulation,setSimulation]=useState(null);
  const [open,setOpen]=useState(false),[form,setForm]=useState(null),[notice,setNotice]=useState('');
- const refresh=useCallback(async()=>{if(production&&!adminKey)return;try{
-  const r=await fetch('/notification-lab',{cache:'no-store',headers:production?{'X-Terralert-Admin':adminKey}:{}});
-  if(r.status===401||r.status===403){setLocked(true);setData(null);setError('Invalid administrator key or access denied.');return;}
+ const refresh=useCallback(async()=>{try{
+  const r=await fetch('/notification-lab',{cache:'no-store'});
+  if(r.status===401||r.status===403){setData(null);setError('Notification access denied.');return;}
   if(!r.ok)throw Error('Notification service unavailable');
-  setLocked(false);setError('');
+  setError('');
   setData(await r.json());
- }catch{setError('Notification service unavailable.')}} ,[adminKey]);
+ }catch{setError('Notification service unavailable.')}} ,[]);
  useEffect(()=>{void refresh();const t=setInterval(refresh,15000);return()=>clearInterval(t)},[refresh]);
  async function act(body){
   setBusy(true);setError('');setNotice('');
   try{
-   const r=await fetch('/notification-lab',{method:'POST',headers:{'Content-Type':'application/json','X-Terralert-Lab':'1',...(production?{'X-Terralert-Admin':adminKey}:{})},body:JSON.stringify(body)});
+   const r=await fetch('/notification-lab',{method:'POST',headers:{'Content-Type':'application/json','X-Terralert-Lab':'1'},body:JSON.stringify(body)});
    const v=await r.json();if(!r.ok)throw Error(v.error||'Request failed');
    setData(v);return v;
   }catch(e){setError(e.message);return null}finally{setBusy(false)}
@@ -46,7 +44,6 @@ export function NotificationCenter(){
   const result=await act({action:'recipient-test',recipientId:simulation.id,simulation:true,hazard:simulation.hazard,language:simulation.language});
   if(result){setSimulation(null);setNotice(result.testResult==='provider-accepted'?'Simulation accepted by the messaging provider. Check the recipient chat or inbox.':'Simulation delivery could not be confirmed.')}
  }
- if(production&&locked)return <section className="panel notification-center"><h2>{t('Notifications')}</h2><p className="panel-note">{t('Administrator access required to manage notification recipients.')}</p><form className="notification-form" onSubmit={e=>{e.preventDefault();setAdminKey(keyInput);setKeyInput('')}}><label>{t('Notification administrator key')}<input type="password" autoComplete="off" value={keyInput} onChange={e=>setKeyInput(e.target.value)} required/></label><button className="text-button" type="submit">{t('Unlock settings')}</button></form>{error&&<p role="alert">{t(error)}</p>}</section>;
  return <section className="panel notification-center" aria-labelledby="notification-title">
   <div className="notification-header">
    <div className="notification-heading"><BellRing size={22} aria-hidden="true"/><div><h2 id="notification-title">{t("Notifications")}</h2><p>{t("Automatic email and Telegram research advisories.")}</p></div></div>
@@ -55,7 +52,7 @@ export function NotificationCenter(){
   </div>
   {!open&&<p className="notification-summary">{uiLanguage()==='fr'?count+' destinataire(s) configuré(s) · Aucune validation individuelle requise.':count+' '+(count===1?'recipient':'recipients')+' configured · No approval required for matching advisories.'}</p>}
   {open&&<div id="notification-settings" className="notification-settings">
-   <div className="notification-controls">{production&&<button className="text-button" type="button" onClick={()=>{setAdminKey('');setData(null);setLocked(true);setOpen(false)}}>{t("Lock settings")}</button>}
+   <div className="notification-controls">
     <label className="notification-toggle"><input type="checkbox" checked={Boolean(data?.automaticEnabled)} disabled={!data||busy} onChange={e=>{const enabled=e.target.checked;if(!enabled||window.confirm(t("Enable automatic research advisories for authorized recipients?")))void act({action:'automatic-settings',enabled,confirm:true})}}/> {t("Automatic sending")}</label>
     <div className="notification-channels"><span><Mail size={14}/> {t("Email")} · {t(data?.configured.email?'Ready':'Setup needed')}</span><span><Send size={14}/> Telegram · {t(data?.configured.telegram?'Ready':'Setup needed')}</span></div>
     <button type="button" className="text-button" disabled={busy||!data} onClick={()=>{setForm({...initial,language:uiLanguage()==='fr'?'fr':'en',hazards:[...hazards]});setNotice('');setError('')}}><Plus size={16}/> {t("Add recipient")}</button>
