@@ -15,5 +15,6 @@ ENV VITE_TERRALERT_NOTIFICATIONS=1
 RUN npm run build && test -s dist/simulation/index.html && test -s dist/simulation/data/terrain.json
 
 FROM nginx:1.28-alpine
+RUN mkdir -p /run/notification-gateway && printf 'proxy_set_header X-Terralert-Admin "";\n' > /run/notification-gateway/auth.conf
 COPY deploy/containers/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
