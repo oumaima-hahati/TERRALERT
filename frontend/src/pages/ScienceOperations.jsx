@@ -1,3 +1,4 @@
+import {t} from '../i18n/ui.mjs';
 import { Activity, ArrowUpRight, CalendarDays, Database, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { m } from 'motion/react';
@@ -25,8 +26,8 @@ function duration(start, end) {
 export function ScienceOperations({ result }) {
   const [selected, setSelected] = useState(null);
   const data = result.data;
-  if (!data) return <section className="panel operation-empty" aria-label="System and model monitoring">
-    <h2>System and model monitoring</h2>{result.status === 'loading' ? <div className="chart-skeleton" role="status" aria-label="Loading monitoring reports" /> :
+  if (!data) return <section className="panel operation-empty" aria-label={t("System and model monitoring")}>
+    <h2>{t("System and model monitoring")}</h2>{result.status === 'loading' ? <div className="chart-skeleton" role="status" aria-label="Loading monitoring reports" /> :
       <div className="quiet-state" role="status"><p>Monitoring reports are unavailable. Retry, or ask the system administrator to check the monitoring service.</p>
         <button className="text-button" type="button" onClick={result.retry}>Retry reports</button></div>}
   </section>;
@@ -40,15 +41,15 @@ export function ScienceOperations({ result }) {
   const decision = monitor?.status ? monitorDecision[monitor.status] ?? monitor.status.replaceAll('_', ' ') : null;
   return <m.div variants={stage} className="operations-content">
     <m.section variants={rise} className="operations-hero panel" aria-labelledby="operations-status">
-      <div className="monitor-section-heading"><div><p className="eyebrow">Automated monitoring</p><h2 id="operations-status">Latest monitoring run</h2></div><Activity size={24} aria-hidden="true" /></div>
+      <div className="monitor-section-heading"><div><p className="eyebrow">{t("Automated monitoring")}</p><h2 id="operations-status">{t("Latest monitoring run")}</h2></div><Activity size={24} aria-hidden="true" /></div>
       <div className="operations-metrics">
-        <div><Activity aria-hidden="true" /><span>Status</span><strong>{runs[0] ? runs[0].status === 'SUCCESS' ? 'Completed' : 'Failed' : 'No reports yet'}</strong>
+        <div><Activity aria-hidden="true" /><span>{t("Status")}</span><strong>{runs[0] ? runs[0].status === 'SUCCESS' ? 'Completed' : 'Failed' : 'No reports yet'}</strong>
           {runs[0] && <time dateTime={runs[0].finished_at_utc}>{stamp(runs[0].finished_at_utc)}</time>}</div>
-        <div><CalendarDays aria-hidden="true" /><span>Next scheduled update</span><strong>{data.next_scheduled_at ? stamp(data.next_scheduled_at) : 'Schedule unavailable'}</strong>
+        <div><CalendarDays aria-hidden="true" /><span>{t("Next scheduled update")}</span><strong>{data.next_scheduled_at ? stamp(data.next_scheduled_at) : 'Schedule unavailable'}</strong>
           <small>{data.next_scheduled_at ? 'Configured Tangier time' : 'Set the deployment’s local schedule in the API configuration.'}</small></div>
-        <div><ShieldCheck aria-hidden="true" /><span>Model integrity</span><strong>{data.model ? 'Verified · v' + data.model.model_version : 'Unavailable'}</strong>
+        <div><ShieldCheck aria-hidden="true" /><span>{t("Model integrity")}</span><strong>{data.model ? 'Verified · v' + data.model.model_version : 'Unavailable'}</strong>
           <small>Approved Isolation Forest release</small></div>
-        <div><Database aria-hidden="true" /><span>Historical weather coverage</span><strong>{data.weather_period?.join(' – ') ?? 'Unavailable'}</strong>
+        <div><Database aria-hidden="true" /><span>{t("Historical weather coverage")}</span><strong>{data.weather_period?.join(' – ') ?? 'Unavailable'}</strong>
           <small>{predictions ? predictions.communes + ' communes in the anomaly release' : 'Anomaly coverage unavailable'}</small></div>
       </div>
       {data.forecast && <div className="operations-freshness">
@@ -59,7 +60,7 @@ export function ScienceOperations({ result }) {
     </m.section>
     <div className="operations-grid">
       <m.section variants={rise} className="panel" aria-labelledby="execution-history">
-        <div className="monitor-section-heading"><h2 id="execution-history">Update history</h2>
+        <div className="monitor-section-heading"><h2 id="execution-history">{t("Update history")}</h2>
           {data.operator_url && <a className="inline-link" href={data.operator_url} target="_blank" rel="noopener noreferrer">Model tracking (MLflow) <ArrowUpRight size={15} /></a>}
         </div>
         {runs.length ? <ul className="execution-list">{runs.map(item => <li key={item.run_id}><button type="button"
@@ -79,7 +80,7 @@ export function ScienceOperations({ result }) {
         {run.mlflow?.run_id && <p className="panel-note">Tracking run <code>{run.mlflow.run_id}</code></p>}
       </m.section>}
     </div>
-    <details className="analytics-disclosure analytics-expert"><summary>Continuous model monitoring</summary>
+    <details className="analytics-disclosure analytics-expert"><summary>{t("Continuous model monitoring")}</summary>
     <section className="analytics-expert-body" aria-labelledby="continuous-monitor-title">
       <div className="monitor-section-heading"><h2 id="continuous-monitor-title">Latest model check</h2></div>
       <p className="panel-note">The approved model stays in use unless a replacement is independently reviewed and approved.</p>
@@ -98,7 +99,7 @@ export function ScienceOperations({ result }) {
       </>}
     </section></details>
     <section className="panel model-evaluation-panel" aria-labelledby="training-title">
-      <div className="monitor-section-heading"><h2 id="training-title">Weather anomaly model</h2></div>
+      <div className="monitor-section-heading"><h2 id="training-title">{t("Weather anomaly model")}</h2></div>
       <p className="panel-note">Isolation Forest identifies unusual weather patterns relative to historical observations. A flagged record is not a prediction of a natural disaster.</p>
       {predictions && <>
         <div className="model-evaluation-metrics">
@@ -107,7 +108,7 @@ export function ScienceOperations({ result }) {
         </div>
         <p className="panel-note">Published predictions · {predictions.start} to {predictions.end}</p>
       </>}
-      <h3>Historical evaluation</h3>
+      <h3>{t("Historical evaluation")}</h3>
       {data.training.length ? <div className="model-split-list">{data.training.map(row => <div key={row.split}>
         <div className="model-split-heading"><strong>{modelSplits[row.split]}</strong><small>{row.start}–{row.end}</small><strong>{format(row.anomaly_pct, 2)}%</strong></div>
         <div className="model-split-track" aria-hidden="true"><i style={{width:Math.max(0, Math.min(100, row.anomaly_pct))+'%'}}/></div>
@@ -117,7 +118,7 @@ export function ScienceOperations({ result }) {
       <details className="analytics-disclosure"><summary>Advanced model evaluation (MLflow)</summary>
         {data.model && <p className="panel-note">Anomaly score threshold: {format(data.model.anomaly_threshold, 6)}. Scores at or below the configured cutoff are classified according to the approved model rule.</p>}
         {data.training.length > 0 && <div className="monitor-table"><table>
-          <thead><tr><th>Split</th><th>Period</th><th>Unique feature records</th><th>Mean score</th><th>Flagged records</th><th>Flagged share</th></tr></thead>
+          <thead><tr><th>Split</th><th>{t("Period")}</th><th>Unique feature records</th><th>Mean score</th><th>Flagged records</th><th>Flagged share</th></tr></thead>
           <tbody>{data.training.map(row => <tr key={row.split}><th scope="row">{modelSplits[row.split]}</th><td>{row.start}–{row.end}</td><td>{format(row.records, 0)}</td><td>{format(row.mean_score, 6)}</td><td>{format(row.anomaly_count, 0)}</td><td>{format(row.anomaly_pct, 2)}%</td></tr>)}</tbody>
         </table></div>}
       </details>

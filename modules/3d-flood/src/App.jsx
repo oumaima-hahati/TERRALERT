@@ -1,3 +1,4 @@
+import {translate} from './language'
 import { calculateConnectedScenario } from './components/Hydraulics'
 import VillageRoadNetwork from './components/VillageRoadNetwork'
 import PopulationDensity from './components/PopulationDensity'
@@ -20,6 +21,18 @@ import Floodwater from './components/Floodwater'
 import './App.css'
 
 function App() {
+  const [language,setLanguage]=useState(()=>{try{return localStorage.getItem('terralert-language')==='fr'?'fr':'en'}catch{return 'en'}})
+  const t=text=>translate(text,language)
+  useEffect(()=>{
+    const receive=event=>{
+      if(event.origin!==window.location.origin||event.source!==window.parent||event.data?.type!=='terralert-theme')return
+      if(['en','fr'].includes(event.data.language))setLanguage(event.data.language)
+    }
+    window.addEventListener('message',receive)
+    return ()=>window.removeEventListener('message',receive)
+  },[])
+  useEffect(()=>{document.documentElement.lang=language},[language])
+
   // GIS data
   const [terrain, setTerrain] = useState(null)
   const [rivers, setRivers] = useState(null)
@@ -55,6 +68,10 @@ function App() {
   // Illustrative floodplain visualization, not Manning depth.
   const targetRise = Math.min(30, runoff / capacity * 10)
   const visualRiverWidth = 12 + rainfall * 0.6
+  useEffect(()=>{
+    const timer=setTimeout(()=>window.parent.postMessage({type:'terralert-simulation-context',values:{rainfall,duration,infiltration,capacity,runoff,depth:hydraulic.depth,rise:displayRise,discharge:hydraulic.discharge}},window.location.origin),100)
+    return ()=>clearTimeout(timer)
+  },[rainfall,duration,infiltration,capacity,runoff,hydraulic.depth,displayRise,hydraulic.discharge])
 
   // Smoothly animate the visual water level.
   useEffect(() => {
@@ -122,30 +139,30 @@ function App() {
       <div className="info-panel">
 
 
-        <h1>Explore a rainfall scenario</h1>
-        <p>Adjust the conditions to explore flooding.</p>
+        <h1>{t("Explore a rainfall scenario")} </h1>
+        <p>{t("Adjust the conditions to explore flooding.")} </p>
 
         <details className="terrain-information">
-          <summary>About this terrain</summary>
-          <p>Dar Chaoui · Real GIS terrain</p>
+          <summary>{t("About this terrain")} </summary>
+          <p>{t("Dar Chaoui · Real GIS terrain")} </p>
           <p>EPSG:26191 · MERIT Hydro F6</p>
           {terrain && (
             <p>
-              Elevation: {terrain.minElevation}–
+              {t("Elevation:")}  {terrain.minElevation}–
               {terrain.maxElevation} m
               <br />
-              Grid: {terrain.width} × {terrain.height}
+              {t("Grid:")}  {terrain.width} × {terrain.height}
             </p>
           )}
-          <p>Land cover: provisional classification</p>
+          <p>{t("Land cover: provisional classification")} </p>
         </details>
 
         {/* INTERACTIVE FLOOD CONTROLS */}
         <div className="flood-controls">
-          <h3>Scenario settings</h3>
+          <h3>{t("Scenario settings")} </h3>
 
           <label htmlFor="rainfall">
-            Rainfall intensity <span className="science-symbol">(i)</span> <strong>{rainfall} mm/h</strong>
+            {t("Rainfall intensity")}  <span className="science-symbol">(i)</span> <strong>{rainfall} mm/h</strong>
           </label>
           <input
             id="rainfall"
@@ -158,7 +175,7 @@ function App() {
           />
 
           <label htmlFor="duration">
-            Rainfall duration <span className="science-symbol">(t)</span> <strong>{duration} h</strong>
+            {t("Rainfall duration")}  <span className="science-symbol">(t)</span> <strong>{duration} h</strong>
           </label>
           <input
             id="duration"
@@ -170,7 +187,7 @@ function App() {
           />
 
           <label htmlFor="infiltration">
-            Infiltration <span className="science-symbol">(f)</span> <strong>{infiltration}%</strong>
+            {t("Infiltration")}  <span className="science-symbol">(f)</span> <strong>{infiltration}%</strong>
           </label>
           <input
             id="infiltration"
@@ -187,7 +204,7 @@ function App() {
 
 
           <label htmlFor="capacity">
-            Relative river capacity <span className="science-symbol">(C)</span>
+            {t("Relative river capacity")}  <span className="science-symbol">(C)</span>
             <strong>{capacity}</strong>
           </label>
           <input
@@ -200,15 +217,15 @@ function App() {
             onChange={e => setCapacity(Number(e.target.value))}
           />
           <p className="capacity-hint">
-            Higher capacity represents a wider effective channel.
+            {t("Higher capacity represents a wider effective channel.")}
           </p>
 
 <div className="flood-readout">
-            <div>Effective rainfall <span className="science-symbol">(P<sub>e</sub>)</span></div>
+            <div>{t("Effective rainfall")}  <span className="science-symbol">(P<sub>e</sub>)</span></div>
             <strong>{runoff.toFixed(1)} mm</strong>
-            <div>Calculated channel depth <span className="science-symbol">(h)</span></div>
+            <div>{t("Calculated channel depth")}  <span className="science-symbol">(h)</span></div>
             <strong>{hydraulic.depth.toFixed(2)} m</strong>
-            <div>Illustrative water rise</div>
+            <div>{t("Illustrative water rise")} </div>
             <strong>{displayRise.toFixed(2)} m</strong>
           </div>
 
@@ -225,7 +242,7 @@ function App() {
 
             }}
           >
-            Reset rainfall scenario
+            {t("Reset rainfall scenario")}
           </button>
         </div>
 
@@ -234,16 +251,15 @@ function App() {
 
                 {/* Instructions de navigation */}
         <p className="hint">
-          Left click: rotate
+          {t("Left click: rotate")}
           <br />
-          Scroll: zoom
+          {t("Scroll: zoom")}
           <br />
-          Right click: pan
+          {t("Right click: pan")}
         </p>
 
         <p style={{ fontSize: '11px', color: '#aebdc5' }}>
-          Visual demonstration only.
-          Not a validated hydraulic forecast.
+          {t("Visual demonstration only. Not a validated hydraulic forecast.")}
         </p>
 
       </div>
@@ -253,9 +269,9 @@ function App() {
 
 
       <aside className="hydraulic-sidebar workspace-panel">
-        <h2>Estimated water flow</h2>
+        <h2>{t("Estimated water flow")} </h2>
         <p className="panel-description">
-          Manning equation · Uniform channel flow
+          {t("Manning equation · Uniform channel flow")}
         </p>
 
         <div className="hydraulic-equation">
@@ -263,14 +279,14 @@ function App() {
         </div>
 
         <div className="hydraulic-discharge">
-          <small>Calculated discharge (Q)</small>
+          <small>{t("Calculated discharge (Q)")} </small>
           <div className="hydraulic-answer">
             {hydraulic.discharge.toFixed(2)}
             <small> m³/s</small>
           </div>
         </div>
 
-        <h3>Water flow calculation details</h3>
+        <h3>{t("Water flow calculation details")} </h3>
 
         <div className="equation-variables">
           {[
@@ -289,7 +305,7 @@ function App() {
             <div className="equation-variable" key={symbol}>
               <span className="variable-symbol">{symbol}</span>
               <div>
-                <small>{label}</small>
+                <small>{t(label)}</small>
                 <strong>{value} {unit}</strong>
               </div>
             </div>
@@ -297,29 +313,26 @@ function App() {
         </div>
 
         <details className="technical-details">
-          <summary>Model assumptions</summary>
-          <p>Drainage area: {hydraulicParams.catchmentArea} km²</p>
-          <p>Estimated flow width: {riverWidth.toFixed(2)} m</p>
-          <p>Water flow speed: {hydraulic.velocity.toFixed(2)} m/s</p>
-          <p>Runoff volume: {hydraulic.runoffVolume.toFixed(0)} m³</p>
+          <summary>{t("Model assumptions")} </summary>
+          <p>{t("Drainage area:")}  {hydraulicParams.catchmentArea} km²</p>
+          <p>{t("Estimated flow width:")}  {riverWidth.toFixed(2)} m</p>
+          <p>{t("Water flow speed:")}  {hydraulic.velocity.toFixed(2)} m/s</p>
+          <p>{t("Runoff volume:")}  {hydraulic.runoffVolume.toFixed(0)} m³</p>
           <p>
-            Relative capacity scales an assumed 12 m channel
-            width, with 70 as the reference setting.
+            {t("Relative capacity scales an assumed 12 m channel width, with 70 as the reference setting.")}
           </p>
           <p>
-            Duration affects accumulated rainfall and runoff
-            volume, not steady-state depth at fixed intensity.
+            {t("Duration affects accumulated rainfall and runoff volume, not steady-state depth at fixed intensity.")}
           </p>
         </details>
 
         <p className="panel-description">
-          Illustrative hydraulic estimates.
-          Not a validated flood forecast.
+          {t("Illustrative hydraulic estimates. Not a validated flood forecast.")}
         </p>
       </aside>
 
 <div className="simulation-right">
-                <PopulationDensity
+                <PopulationDensity language={language}
           approaching={
             terrain && rivers
               ? getBuildingFloodReport(terrain, rivers, displayRise).approaching
@@ -344,7 +357,7 @@ function App() {
 
       {error && (
         <div className="error">
-          Error: {error}
+          {t("Error:")}  {error}
         </div>
       )}
 
@@ -417,7 +430,7 @@ function App() {
       ) : (
         !error && (
           <div className="loading">
-            Loading TERRALERT terrain, rivers and land cover...
+            {t("Loading TERRALERT terrain, rivers and land cover...")}
           </div>
         )
       )}

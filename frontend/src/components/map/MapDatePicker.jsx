@@ -1,3 +1,4 @@
+import {t} from '../../i18n/ui.mjs';
 import { useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 
@@ -68,7 +69,7 @@ export function MapDatePicker({ name, defaultValue }) {
         <div className="map-calendar-popup">
           <div className="map-calendar-selectors">
             <select
-              aria-label="Year"
+              aria-label={t("Year")}
               value={y}
               onChange={event => setY(Number(event.target.value))}
             >
@@ -79,7 +80,7 @@ export function MapDatePicker({ name, defaultValue }) {
             </select>
 
             <select
-              aria-label="Month"
+              aria-label={t("Month")}
               value={m}
               onChange={event => setM(Number(event.target.value))}
             >

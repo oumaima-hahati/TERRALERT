@@ -1,3 +1,4 @@
+import {t} from '../../i18n/ui.mjs';
 import { InspectorImpact } from "../impact/ImpactPanel";
 import { m, useReducedMotion } from 'motion/react';
 import { panel, quietPanel } from '../motion/transitions';
@@ -35,7 +36,7 @@ export function CommuneInspector({ entry, result, historical, forecastTime, fore
       className="map-panel inspector" id="commune-inspector" aria-labelledby="inspector-title">
       <div className="panel-heading">
         <div>
-          <p className="eyebrow">Commune profile</p>
+          <p className="eyebrow">{t("Commune profile")}</p>
           <h2 id="inspector-title">{entry.name}</h2>
         </div>
         <IconButton icon={X} label="Close commune details" onClick={onClose} />
@@ -43,7 +44,7 @@ export function CommuneInspector({ entry, result, historical, forecastTime, fore
       <p className="inspector-identity">{studyArea.name}</p>
       {!profile && (
         result.status === 'ready'
-          ? <p className="muted">No indicators were returned for this commune.</p>
+          ? <p className="muted">{t("No indicators were returned for this commune.")}</p>
           : <LayerStatus label="commune indicators" result={result} onRetry={result.retry} />
       )}
       {historical && (

@@ -1,3 +1,7 @@
+import {useApiQuery} from '../../hooks/useApiQuery';
+import {useViewContext} from '../../geoai/useViewContext';
+import {floodClass,verifiedMap} from './flood-display.mjs';
+import {t} from '../../i18n/ui.mjs';
 import { MapDatePicker } from './MapDatePicker';
 import { useImpactAssessment } from '../impact/ImpactPanel';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -58,6 +62,9 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
   const [hcpHazard,setHcpHazard]=useState('');
   const showFloodGrid = false;
   const flood = useFloodForecast(visible && expanded && floodOpen, 'grid');
+  const contextCommuneForecast=useApiQuery('/flood/forecast/map',{enabled:visible&&expanded&&floodOpen&&Boolean(flood.time&&flood.meta?.run_id),query:{level:'commune',valid_at:flood.time,run_id:flood.meta?.run_id},pollMs:60000});
+  const contextFlood=verifiedMap(contextCommuneForecast.data,flood.meta,'commune',flood.time);
+  useViewContext('mapForecast',visible&&expanded&&floodOpen?{time:flood.time,hazard:'flood',freshness:contextFlood?.freshness,layer:floodLayer,rows:(contextFlood?.features||[]).filter(f=>f.properties?.commune_code).map(f=>({code:f.properties.commune_code,name:entries.find(e=>e.code===f.properties.commune_code)?.name||f.properties.commune_code,label:floodClass(f.properties.hazard_display_status)[0]}))}:null);
   const handledFocus = useRef(0);
   const [completedFocus, setCompletedFocus] = useState(null);
   const reduced = useReducedMotion();
@@ -170,7 +177,7 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
       {expanded ? (
         <>
           <m.div className="map-toolbar" variants={rise} initial={reduced ? false : "initial"} animate="enter">
-            <h1 className="map-title" id="map-title"><span>{studyArea.label}</span></h1>
+            <h1 className="map-title" id="map-title"><span>{t(studyArea.label)}</span></h1>
             <div className="map-toolbar-actions">
               <IconButton icon={Layers} label={showLayers ? 'Hide layers' : 'Show layers'} id="layers-button"
                 aria-controls="layer-manager" aria-expanded={showLayers}
@@ -201,11 +208,11 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
                 onClick={() => setFloodOpen(v => !v)}
               >
                 <Waves size={17} aria-hidden="true" />
-                <span>Flood forecast</span>
+                <span>{t("Flood forecast")}</span>
               </button>
             </div>
 
-            {hcpActive && !floodOpen && <label className="active-map-period">Forecast overlay <select value={hcpHazard} onChange={e=>setHcpHazard(e.target.value)}><option value="">None</option><option value="heatwave">Heatwave areas</option><option value="coldwave">Cold-wave areas</option><option value="wildfire">High fire danger areas</option></select></label>}
+            {hcpActive && !floodOpen && <label className="active-map-period">{t("Forecast overlay")} <select value={hcpHazard} onChange={e=>setHcpHazard(e.target.value)}><option value="">{t("None")}</option><option value="heatwave">{t("Heatwave areas")}</option><option value="coldwave">{t("Cold-wave areas")}</option><option value="wildfire">{t("High fire danger areas")}</option></select></label>}
             {hcpActive && outlinedHazard && <p className="hcp-map-note">Amber dashed borders: communes with qualifying forecasts. {hcpImpact.status==='ready' ? (hcpImpact.data.status[outlinedHazard]?.assessed===0?'Forecast unavailable':outlinedCodes.length?new Set(outlinedCodes).size+' communes concerned':'No qualifying events'):'Checking forecast…'}. Not actual affected footprints.</p>}
             {floodOpen && <div className="flood-map-controls"><FloodControls feed={flood} compact />
               <label>
@@ -213,10 +220,10 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
                 <select value={floodLayer}
                   onChange={e => setFloodLayer(e.target.value)}
                   disabled={showFloodGrid}>
-                  <option value="hazard">Hybrid flood model</option>
+                  <option value="hazard">{t("Hybrid flood model")}</option>
 
 
-                  <option value="rainfall">Rainfall indicator</option>
+                  <option value="rainfall">{t("Rainfall indicator")}</option>
                 </select>
               </label>
 
@@ -227,7 +234,7 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
                   layer={floodLayer}
                   showGrid={showFloodGrid} />
               </div>}
-              <p className="panel-note">Experimental screening · not inundation boundaries.</p></div>}
+              <p className="panel-note">{t("Experimental screening · not inundation boundaries.")}</p></div>}
             {!floodOpen && temporal && <form className="active-map-period" key={metric.dataset + state.dateRange.start + state.dateRange.end}
                 onSubmit={event => {
                   event.preventDefault();
@@ -254,15 +261,15 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
                   }
                   setState(current => ({ ...current, dateRange: { start, end } }));
                 }}>
-              <div className="map-date-control"><span>From</span><MapDatePicker name="from" defaultValue={formatMapDate(state.dateRange.start ?? fallbackStart)} /></div>
-              <div className="map-date-control"><span>To</span><MapDatePicker name="to" defaultValue={formatMapDate(state.dateRange.end ?? '2025-12-31')} /></div>
-              <button className="text-button" type="submit">Apply dates</button>
+              <div className="map-date-control"><span>{t("From")}</span><MapDatePicker name="from" defaultValue={formatMapDate(state.dateRange.start ?? fallbackStart)} /></div>
+              <div className="map-date-control"><span>{t("To")}</span><MapDatePicker name="to" defaultValue={formatMapDate(state.dateRange.end ?? '2025-12-31')} /></div>
+              <button className="text-button" type="submit">{t("Apply dates")}</button>
             </form>}
             {state.dateRange.start && <div className="active-map-period">
               <span>{formatMapDate(state.dateRange.start)} – {formatMapDate(state.dateRange.end)}</span>
               <button className="text-button" type="button" onClick={() => setState(current => ({
                 ...current, dateRange: { start: null, end: null },
-              }))}>Clear dates</button>
+              }))}>{t("Clear dates")}</button>
             </div>}
             <LayerStatus label="commune boundaries" result={communes} onRetry={communes.retry} />
             {state.layers.rivers && <LayerStatus label="MERIT reaches" result={rivers} onRetry={rivers.retry} />}
@@ -277,7 +284,7 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
               restoreFocus('commune-profile-button');
             }} />}</AnimatePresence>
           <AnimatePresence>{showAssistant &&
-            <GeoAiPanel entry={selected ?? location} entries={locations} activeLayers={activeLayers} onClose={closeAssistant} />}
+            <GeoAiPanel boundaryEntries={entries} entry={selected ?? location} entries={locations} activeLayers={activeLayers} onClose={closeAssistant} />}
           </AnimatePresence>
           {!showAssistant && (
             <div className="map-actions">
@@ -297,7 +304,7 @@ export function MapWorkspace({ visible, expanded, data, location, locations, ass
           )}
         </>
       ) : <>
-        <h2 id="map-title" className="visually-hidden">{studyArea.label} map</h2>
+        <h2 id="map-title" className="visually-hidden">{t(studyArea.label)} map</h2>
         {selected && <div className="map-actions">
           <a className="map-action" href="#/explore-map">{selected.name} profile</a>
         </div>}

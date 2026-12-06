@@ -86,3 +86,6 @@ Thumbs.db
 
 # HCP source workbooks: download from documented official URLs.
 /data/hcp/raw/
+
+/frontend/.vite-experimental-cache/
+/build-verification/

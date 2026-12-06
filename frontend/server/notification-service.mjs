@@ -14,11 +14,14 @@ function authorized(req){
  const expected=Buffer.from(admin),actual=Buffer.from(String(req.headers['x-terralert-admin']||''));
  return !!admin&&actual.length===expected.length&&timingSafeEqual(actual,expected);
 }
-function publicSettings(s){const {automaticEnabled,configured,recipients,scanError,lastScan,testResult,botUsername}=s;return {automaticEnabled,configured,recipients,scanError,lastScan,botUsername,...(testResult?{testResult}:{})}}
+function publicSettings(s){const {automaticEnabled,configured,recipients,scanError,lastScan,testResult,botUsername,summary}=s;return {automaticEnabled,configured,recipients,scanError,lastScan,botUsername,summary,...(testResult?{testResult}:{})}}
 const actions=new Set(['automatic-settings','recipient','recipient-policy','remove','recipient-test']);
 const server=createServer(async(req,res)=>{
  const reply=(status,obj)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(obj))};
  if(req.url==='/health'&&req.method==='GET')return reply(200,{ok:true});
+ if(req.url==='/notification-summary'&&req.method==='GET'){
+  const s=lab.snapshot();return reply(200,{automaticEnabled:s.automaticEnabled,configured:s.configured,lastScan:s.lastScan,scanError:Boolean(s.scanError),summary:s.summary});
+ }
  if(req.url!=='/notification-lab')return reply(404,{error:'Not found'});
  if(!authorized(req))return reply(401,{error:'Notification administrator authorization required'});
  try{

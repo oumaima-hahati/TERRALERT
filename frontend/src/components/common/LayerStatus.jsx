@@ -1,3 +1,4 @@
+import {t} from '../../i18n/ui.mjs';
 export function LayerStatus({ label, result, onRetry }) {
   if (result.status === 'ready') return null;
 
@@ -8,7 +9,7 @@ export function LayerStatus({ label, result, onRetry }) {
       {result.status === 'error' && (
         <>
           <span>Could not load {label}.</span>
-          <button className="text-button" type="button" onClick={onRetry}>Retry</button>
+          <button className="text-button" type="button" onClick={onRetry}>{t("Retry")}</button>
         </>
       )}
     </div>

@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {contextReply} from './live-context.mjs';
+test('page and language context',()=>assert.match(contextReply('Quel est mon contexte ?', {page:'analytics'},'fr').answer,/Analyses/));
+test('simulation uses supplied values and retains disclaimer',()=>{const r=contextReply('Why is the water rising?',{page:'simulation',simulation:{rainfall:80,duration:3,infiltration:35,capacity:70,runoff:156,depth:2,rise:4,discharge:8}});assert.match(r.answer,/80 mm\/h/);assert.match(r.answer,/not a validated flood forecast/);});
+test('alerts disclose only aggregate status',()=>{const r=contextReply('Why have I not received alerts today?',{page:'alerts',notifications:{enabled:true,email:true,telegram:true,candidates:0,acceptedToday:0}});assert.match(r.answer,/last scan: 0/);assert.match(r.answer,/does not prove receipt/);});
+test('chart peak does not invent causality',()=>assert.match(contextReply('Explain this chart peak',{page:'analytics',chartSummary:{peak:{name:'Dar Chaoui',period:'2025',value:42},unit:'mm',label:'Rainfall'}}).answer,/42 mm/));
+test('forecast respects exact selection',()=>{const r=contextReply('Explain this forecast',{page:'forecasts',code:'A',forecast:{time:'2026-12-06T14:00:00Z',hazard:'flood',freshness:'fresh',rows:[{code:'A',name:'Dar Chaoui',label:'High screening level'}]}});assert.match(r.answer,/Dar Chaoui/);assert.match(r.answer,/not predicted flood extent/);});
+test('unrelated questions fall through to existing assistant',()=>assert.equal(contextReply('Show MERIT rivers',{page:'overview'}),null));
+test('whole chart explanation uses the actual displayed commune',()=>{const r=contextReply('Explain this chart',{page:'analytics',chartSummary:{label:'Rainfall',unit:'mm',count:12,mean:44,peak:{name:'Médina',period:'Nov',value:134.9},minimum:{name:'Médina',period:'Jul',value:0},communes:['Médina'],period:'monthly',product:'climate'}});assert.match(r.answer,/Médina/);assert.match(r.answer,/134.9 mm/);assert.match(r.answer,/2001–2025/);});

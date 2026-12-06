@@ -1,3 +1,4 @@
+import {alertLanguage,localizedAdvisory,localizedSimulation,notificationSubject} from '../src/i18n/alert-language.mjs';
 // Experimental, local-only advisory review. Never publishes official alerts.
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync, renameSync, mkdirSync, statSync } from 'node:fs';
@@ -13,17 +14,8 @@ export function eventKey(item) {
  return createHash('sha256').update(JSON.stringify([item.code,item.hazard,String(item.date).slice(0,10)])).digest('hex');
 }
 const hazardEmoji={'Flood':'🌊','Wildfire':'🔥','Heatwave':'🌡️','Cold wave':'❄️'};
-export function message(item,mode,dashboardUrl='') {
- return [mode==='test'?'🧪 TERRALERT | SIMULATED EXAMPLE — TEST ONLY':'🔔 TERRALERT | RESEARCH ADVISORY',
-  (hazardEmoji[item.hazard]||'⚠️')+' '+item.hazard.toUpperCase(),
-  '📍 Location: '+item.name,
-  (item.priority==='Urgent'?'🔴':'🟠')+' Priority: '+item.priority,
-  '📊 Classification: '+item.classification,
-  '🕒 Forecast validity: '+item.date,
-  '📋 Forecast details: '+item.reason,
-  ...(item.publishedAt?['🗓️ Forecast published: '+item.publishedAt]:[]),
-  ...(dashboardUrl?['🔎 Dashboard: '+dashboardUrl]:[]),
-  '⚠️ '+disclaimer].join('\n\n');
+export function message(item,mode,language='en',dashboardUrl='') {
+ return localizedAdvisory(item,mode,language,dashboardUrl);
 }
 export function testAdvisory(hazard='Flood') {
  if(!hazards.includes(hazard))throw Error('Unknown hazard');
@@ -119,14 +111,14 @@ export function createLab({dir=join(homedir(),'.local','share','terralert-notifi
     if(r.deliveryMode==='automatic'){
      if(dispatched>=20||!autoReady(r)||!Number.isFinite(Date.parse(item.publishedAt))||Date.parse(item.publishedAt)>clock()||clock()-Date.parse(item.publishedAt)>6*3600000)continue;
      const q=draft(item,r,'live',false)||state.queue.find(q=>q.status==='pending'&&q.mode==='live'&&q.recipient.id===r.id&&eventKey(q.item)===eventKey(item)&&q.item.priority===item.priority);
-     if(q){q.item=item;q.recipient={...r};q.text=message(item,'live',env.TERRALERT_NOTIFICATION_DASHBOARD_URL);save();await automaticSend(q);dispatched++}
+     if(q){q.item=item;q.recipient={...r};q.text=message(item,'live',r.language,env.TERRALERT_NOTIFICATION_DASHBOARD_URL);save();await automaticSend(q);dispatched++}
     }else if(r.autoDraft)draft(item,r,'live',false);
    }
    return true;
   }catch{candidates=[];lastScan=iso();scanError='Regional forecast unavailable; automatic sending is blocked.';return false}
   finally{scanning=null}})();return scanning;
  }
- function snapshot(){return {mode:state.automaticEnabled?'automatic-enabled':'automatic-paused',automaticEnabled:state.automaticEnabled,lastScan,scanError,candidates,recipients:state.recipients,queue:state.queue.slice(-100).reverse(),history:state.history.slice(-100).reverse(),configured:config(),botUsername:env.TERRALERT_TELEGRAM_BOT_USERNAME||'TERRALERT_Alerts_bot'}}
+ function snapshot(){return {summary:{candidates:candidates.length,acceptedToday:state.history.filter(h=>h.automatic&&h.mode==='live'&&h.status==='provider-accepted'&&String(h.at).slice(0,10)===iso().slice(0,10)).length},mode:state.automaticEnabled?'automatic-enabled':'automatic-paused',automaticEnabled:state.automaticEnabled,lastScan,scanError,candidates,recipients:state.recipients,queue:state.queue.slice(-100).reverse(),history:state.history.slice(-100).reverse(),configured:config(),botUsername:env.TERRALERT_TELEGRAM_BOT_USERNAME||'TERRALERT_Alerts_bot'}}
  function recipient(body){
   const name=String(body.name||'').trim().slice(0,80),rawAddress=String(body.address||'').trim(),channel=body.channel;
   const username=channel==='telegram'&&/^@?[A-Za-z][A-Za-z0-9_]{4,31}$/.test(rawAddress)?rawAddress.replace(/^@/,'').toLowerCase():null;
@@ -138,7 +130,7 @@ export function createLab({dir=join(homedir(),'.local','share','terralert-notifi
   if(state.recipients.length>=30)throw Error('Recipient limit reached');
   const deliveryMode=body.deliveryMode==='automatic'?'automatic':'review';
   if(!username&&deliveryMode==='automatic'&&body.authorized!==true)throw Error('Confirm this recipient has agreed to receive research advisories');
-  state.recipients.push({id:randomUUID(),name,address,channel,hazards:selected,autoDraft:body.autoDraft===true,deliveryMode,minimumPriority:body.minimumPriority==='Urgent'?'Urgent':'High priority',authorized:!username&&body.authorized===true,...(username?{telegramUsername:username,linkCode:randomUUID().replaceAll('-','')}: {})});save();
+  state.recipients.push({id:randomUUID(),name,address,channel,language:alertLanguage(body.language),hazards:selected,autoDraft:body.autoDraft===true,deliveryMode,minimumPriority:body.minimumPriority==='Urgent'?'Urgent':'High priority',authorized:!username&&body.authorized===true,...(username?{telegramUsername:username,linkCode:randomUUID().replaceAll('-','')}: {})});save();
  }
  async function enqueue(body){
   const r=state.recipients.find(x=>x.id===body.recipientId);if(!r)throw Error('Select a recipient');
@@ -154,7 +146,7 @@ export function createLab({dir=join(homedir(),'.local','share','terralert-notifi
   const key=baseKey+':'+item.priority+(variant?':'+variant:'');
   if(mode==='live'&&item.priority==='High priority'&&state.queue.some(q=>q.key===baseKey+':Urgent'&&['sending','provider-accepted','uncertain','simulated'].includes(q.status))){if(manual)throw Error('Higher-priority advisory already recorded');return null;}
   if(state.queue.some(q=>q.key===key||(!variant&&q.key===key.slice(0,key.lastIndexOf(':'))))){if(manual)throw Error('Duplicate advisory blocked for this recipient and forecast day');return null;}
-  const q={id:randomUUID(),key,mode,item,recipient:{...r},status:'pending',createdAt:iso(),text:message(item,mode,env.TERRALERT_NOTIFICATION_DASHBOARD_URL)};
+  const q={id:randomUUID(),key,mode,item,recipient:{...r},status:'pending',createdAt:iso(),text:message(item,mode,r.language,env.TERRALERT_NOTIFICATION_DASHBOARD_URL)};
   state.queue.push(q);save();return q;
  }
  async function deliver(q){
@@ -173,7 +165,7 @@ with smtplib.SMTP_SSL(os.environ['TERRALERT_SMTP_HOST'],int(os.environ.get('TERR
  if s.send_message(e): raise RuntimeError('Recipient refused')
 `],{env,stdio:['pipe','ignore','ignore']});
    const timer=setTimeout(()=>p.kill('SIGKILL'),25000);timer.unref();
-   p.stdin.on('error',()=>{});p.on('error',e=>{clearTimeout(timer);reject(e)});p.on('exit',c=>{clearTimeout(timer);c===0?resolve():reject(Error('SMTP delivery not confirmed'))});p.stdin.end(JSON.stringify({to:q.recipient.address,text:q.text,subject:q.mode==='test'?'TERRALERT — TEST notification':'TERRALERT research advisory — '+q.item.hazard+' — '+q.item.priority}));
+   p.stdin.on('error',()=>{});p.on('error',e=>{clearTimeout(timer);reject(e)});p.on('exit',c=>{clearTimeout(timer);c===0?resolve():reject(Error('SMTP delivery not confirmed'))});p.stdin.end(JSON.stringify({to:q.recipient.address,text:q.text,subject:notificationSubject(q.item,q.mode,q.recipient.language)}));
   });
  }
  async function recordDelivery(q,real,automatic=false){
@@ -209,7 +201,7 @@ with smtplib.SMTP_SSL(os.environ['TERRALERT_SMTP_HOST'],int(os.environ.get('TERR
   const hazard=simulation?body.hazard:r.hazards[0];
   if(!r.hazards.includes(hazard))throw Error('Recipient is not subscribed to this hazard');
   const item={...testAdvisory(hazard),reason:simulation?'Fictional hazard scenario for delivery testing only.':'Notification connection check only.'};
-  const q={id:randomUUID(),key,mode:'test',item,recipient:{...r},status:'pending',createdAt:iso(),text:simulation?['🧪 TERRALERT | SIMULATED EXAMPLE — TEST ONLY',(hazardEmoji[hazard]||'⚠️')+' '+hazard.toUpperCase(),'📍 Location: Al Manzla (example)','🟠 Priority: High (simulated)','📋 Scenario: '+({'Flood':'Heavy rainfall and elevated runoff risk.','Wildfire':'Elevated fire weather danger.','Heatwave':'Unusually high temperatures over consecutive days.','Cold wave':'Unusually low temperatures over consecutive days.'}[hazard]),'⚠️ Fictional scenario only. No real hazard detected by this test. Not an official emergency warning.'].join('\n\n'):'TERRALERT — TEST NOTIFICATION\n\nYour notification channel has been connected. This is a test message, not a real hazard or emergency warning.'};
+  const q={id:randomUUID(),key,mode:'test',item,recipient:{...r,language:body.language===undefined?alertLanguage(r.language):alertLanguage(body.language)},status:'pending',createdAt:iso(),text:simulation?localizedSimulation(hazard,body.language===undefined?r.language:alertLanguage(body.language)):r.language==='fr'?'TERRALERT — NOTIFICATION DE TEST\n\nVotre canal de notification est connecté. Ceci est un test, pas une alerte réelle.':'TERRALERT — TEST NOTIFICATION\n\nYour notification channel has been connected. This is a test message, not a real hazard or emergency warning.'};
   state.queue.push(q);save();await recordDelivery(q,true,false);return q.status;
  }
  async function approve(body){
@@ -221,7 +213,7 @@ with smtplib.SMTP_SSL(os.environ['TERRALERT_SMTP_HOST'],int(os.environ.get('TERR
    if(q.mode==='live'){
     await scan();
     const current=candidates.find(x=>eventKey(x)===eventKey(q.item));
-    if(!current||message(current,'live',env.TERRALERT_NOTIFICATION_DASHBOARD_URL)!==q.text){q.status='expired';save();throw Error('Forecast changed or expired; review a new advisory')}
+    if(!current||message(current,'live',q.recipient.language,env.TERRALERT_NOTIFICATION_DASHBOARD_URL)!==q.text){q.status='expired';save();throw Error('Forecast changed or expired; review a new advisory')}
    }
    if(!state.recipients.some(r=>r.id===q.recipient.id&&r.hazards.includes(q.item.hazard))){q.status='cancelled';save();throw Error('Recipient subscription removed')}
    const real=body.transport==='test-send';
@@ -244,7 +236,7 @@ with smtplib.SMTP_SSL(os.environ['TERRALERT_SMTP_HOST'],int(os.environ.get('TERR
      const selected=[...new Set(body.hazards.filter(x=>hazards.includes(x)))];if(!selected.length)throw Error('Select at least one hazard');r.hazards=selected;
     }
     if(typeof body.name==='string')r.name=body.name.trim().slice(0,80)||r.address;
-    r.deliveryMode=next;r.authorized=linked(r)&&body.authorized===true;r.minimumPriority=body.minimumPriority==='Urgent'?'Urgent':'High priority';r.autoDraft=next==='review';save();
+    if(body.language!==undefined)r.language=alertLanguage(body.language);r.deliveryMode=next;r.authorized=linked(r)&&body.authorized===true;r.minimumPriority=body.minimumPriority==='Urgent'?'Urgent':'High priority';r.autoDraft=next==='review';save();
     await scan();break;
    }
    case 'remove':state.recipients=state.recipients.filter(r=>r.id!==body.id);save();break;
@@ -268,7 +260,7 @@ function privateSenderEnv(){
  const names=['TERRALERT_TEST_EMAIL','TERRALERT_SMTP_HOST','TERRALERT_SMTP_PORT','TERRALERT_SMTP_USER','TERRALERT_SMTP_PASSWORD','TERRALERT_TEST_CHAT_ID','TERRALERT_TELEGRAM_TOKEN'];
  return {...process.env,...Object.fromEntries(names.filter(k=>typeof file[k]==='string').map(k=>[k,file[k]]))};
 }
-function publicSettings(s){const {automaticEnabled,configured,recipients,scanError,lastScan,testResult}=s;return {automaticEnabled,configured,recipients,scanError,lastScan,...(testResult?{testResult}:{})}}
+function publicSettings(s){const {automaticEnabled,configured,recipients,scanError,lastScan,testResult,summary}=s;return {automaticEnabled,configured,recipients,scanError,lastScan,summary,...(testResult?{testResult}:{})}}
 export function notificationLabPlugin(){
  return {name:'notification-lab-local-only',configureServer(server){
   const lab=createLab({env:privateSenderEnv()});

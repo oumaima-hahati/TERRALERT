@@ -1,3 +1,5 @@
+import {initialLanguage,setUiLanguage} from '../../i18n/ui.mjs';
+import {t} from '../../i18n/ui.mjs';
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { rise, stage } from '../motion/transitions';
@@ -64,6 +66,9 @@ export function AppShell() {
   const isExplore = page.id === 'explore-map';
   const isSimulation = page.id === 'simulation';
   const [theme, setTheme] = useState(initialTheme);
+  const [language,setLanguage]=useState(initialLanguage);
+  setUiLanguage(language);
+  useLayoutEffect(()=>{document.documentElement.lang=language;try{localStorage.setItem('terralert-language',language)}catch{}},[language]);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const data = useStudyAreaData();
   const { state, setState } = useMapState();
@@ -113,20 +118,21 @@ export function AppShell() {
       <a className="skip-link" href="#main-content" onClick={event => {
         event.preventDefault();
         document.getElementById('main-content').focus();
-      }}>Skip to content</a>
+      }}>{t("Skip to content")}</a>
       <header className="app-header">
         <div className="header-content">
           <Wordmark />
-          <nav className="top-nav" aria-label="Tangier dashboard navigation">
+          <nav className="top-nav" aria-label={t("Tangier dashboard navigation")}>
             {pages.map(({ id, label, icon: NavIcon }) => (
-              <a key={id} href={'#/' + id} aria-current={page.id === id ? 'page' : undefined}><NavIcon size={16} aria-hidden="true"/><span>{label}</span></a>
+              <a key={id} href={'#/' + id} aria-current={page.id === id ? 'page' : undefined}><NavIcon size={16} aria-hidden="true"/><span>{t(label)}</span></a>
             ))}
           </nav>
           <div className="header-actions">
-            <span className="header-scope" title={studyArea.label}>{studyArea.name}</span>
-            <IconButton icon={theme === 'dark' ? Sun : Moon} label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            <span className="header-scope" title={t(studyArea.label)}>{t(studyArea.name)}</span>
+            <div className="language-switch" role="group" aria-label="Language / Langue"><button type="button" aria-pressed={language==='en'} onClick={()=>setLanguage('en')}>EN</button><span aria-hidden="true">/</span><button type="button" aria-pressed={language==='fr'} onClick={()=>setLanguage('fr')}>FR</button></div>
+            <IconButton icon={theme === 'dark' ? Sun : Moon} label={t(theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme')}
               onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')} />
-            <IconButton icon={Sparkles} id="open-geoai-header" label="Open GeoAI" aria-controls="geoai-panel"
+            <IconButton icon={Sparkles} id="open-geoai-header" label={t("Open GeoAI")} aria-controls="geoai-panel"
               aria-expanded={assistantOpen} onClick={() => setAssistantOpen(current => !current)} />
           </div>
         </div>
@@ -139,14 +145,14 @@ export function AppShell() {
         {!isOverview && !isExplore && !isSimulation && (
           <m.section key={page.id} variants={stage} initial={reduced ? false : "initial"} animate="enter" aria-labelledby="page-title">
             <m.header variants={rise} className="page-masthead">
-              <p className="eyebrow">{studyArea.label}</p>
-              <h1 id="page-title">{page.label}</h1>
-              <p className="masthead-description">{{
+              <p className="eyebrow">{t(studyArea.label)}</p>
+              <h1 id="page-title">{t(page.label)}</h1>
+              <p className="masthead-description">{t({
                 analytics: 'Explore past weather, compare communes and understand hazard patterns.',
                 forecasts: 'See upcoming weather and possible natural hazards across the 11 communes.',
                 simulation: 'Explore flood mechanisms through an interactive 3D environment in Dar Chaoui.',
                 alerts: 'Review qualifying hazard forecasts and monitoring status.',
-              }[page.id]}</p>
+              }[page.id])}</p>
             </m.header>
             {page.id === 'analytics' && <Analytics {...locationProps} />}
             {page.id === 'forecasts' && <Forecasts {...locationProps} mapEntries={data.entries} boundaryFeed={data.datasets.communes} />}
@@ -158,13 +164,13 @@ export function AppShell() {
       </main>
       {!isExplore && <div className="global-geoai">
         <AnimatePresence>{assistantOpen &&
-          <GeoAiPanel entry={selected ?? location} entries={locations} activeLayers={mapLayers.filter(layer => state.layers[layer.id])}
+          <GeoAiPanel boundaryEntries={data.entries} entry={selected ?? location} entries={locations} activeLayers={mapLayers.filter(layer => state.layers[layer.id])}
             onClose={closeAssistant} />}
         </AnimatePresence>
       </div>}
       {!isExplore && !isSimulation && <footer className="app-footer">
-        <span>{studyArea.label}</span>
-        <span>For emergency warnings, follow official channels.</span>
+        <span>{t(studyArea.label)}</span>
+        <span>{t("For emergency warnings, follow official channels.")}</span>
       </footer>}
     </>
   );
