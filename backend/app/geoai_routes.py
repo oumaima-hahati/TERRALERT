@@ -387,7 +387,7 @@ def data_answer(intent, location, metric, start, end, hours, text, now):
                           retrieved_at=data["retrieved_at"], freshness="stale")
         return answer(f"{name} · {len(rows)} recent satellite thermal detections.", retrieved_at=data["retrieved_at"], freshness="fresh")
     if intent == "alerts":
-        rows = hazard_alerts(commune_code=code, status="active", limit=10)["data"]
+        rows = hazard_alerts(commune_code=code, status="active", limit=10, offset=0)["data"]
         return answer(f"{name} · " + ("\n".join(f"{row['title']} ({row['severity']})" for row in rows) if rows else "No active alerts were reported."))
     if intent == "flood":
         return answer(f"{name} · A validated flood prediction has not been published.", status="missing")
@@ -1070,6 +1070,12 @@ def cloud_conversation(request):
     )
 
     if not plan:
+        # Use the existing validated data router when cloud generation fails.
+        # Never invent hazard values or issue alerts in this fallback.
+        result = conversation_turn(request)
+        if result.get("status") in {"ok", "needs_commune", "needs_metric", "needs_period", "needs_hazard"} and not result.get("actions"):
+            return {**result, "contract": CONTRACT, "language": language(request.question),
+                    "provider_status": "fallback", "generated": False}
         return response(
             "The cloud AI could not complete this request. "
             "Its free quota may be exhausted, or the "

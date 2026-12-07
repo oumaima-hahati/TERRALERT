@@ -1,0 +1,5 @@
+[Unit]
+Description=TERRALERT production database and MLflow backup
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/terralert-production-backup
