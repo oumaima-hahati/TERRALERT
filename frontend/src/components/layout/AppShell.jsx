@@ -169,7 +169,7 @@ export function AppShell() {
         </AnimatePresence>
       </div>}
       {!isExplore && !isSimulation && <footer className="app-footer">
-        <span>{t(studyArea.label)}</span>
+        <span>FAIDA Amrou · HAHATI Oumaima · MAHMOUD Rayane</span>
         <span>{t("For emergency warnings, follow official channels.")}</span>
       </footer>}
     </>
