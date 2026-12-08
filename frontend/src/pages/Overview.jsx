@@ -12,6 +12,8 @@ import { useFloodForecast } from '../components/map/FloodForecast';
 import { floodSummary } from '../components/map/flood-display.mjs';
 import { HazardSummary, RegionalWeather, dayLabel, hazardSummaries, stamp, useRegional } from './Regional';
 
+import { AlertAdvisories } from './AlertAdvisories';
+
 export function Overview({ entries, code, name, onChange, inspect }) {
   const reduced = useReducedMotion();
   const outlook = useRegional();
@@ -66,6 +68,7 @@ export function Overview({ entries, code, name, onChange, inspect }) {
       </div>
       <HazardSummary summaries={reports} />
     </m.section>
+    <AlertAdvisories rows={rows} flood={flood} inspect={inspect} regionStatus={outlook.status} />
     <ImpactPanel rows={rows} flood={flood} code={code} regionalSummary />
     <EconomicScenario />
     <section className="overview-next panel" aria-labelledby="attention-title">

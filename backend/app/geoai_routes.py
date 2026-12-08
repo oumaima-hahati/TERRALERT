@@ -1179,8 +1179,66 @@ def explicit_comparison_or_map(request):
     return None
 
 
+def live_advisory_reply(request):
+    """Read the same current published research forecasts as the dashboard, not just issued alerts."""
+    from .impact_routes import normalize as norm, live_frame
+    q = norm(request.question)
+    if not re.search(r"\b(?:alerts?|alertes?|advisories|advisory|avis|avertissements?)\b", q): return None
+    if re.search(r"\b(?:historique|historical|archive|simulate|simulation|simuler|send|envoyer|notification|notifications|subscribe|abonnement|test|configure|configurer|delete|supprimer)\b", q): return None
+    if not re.search(r"\b(?:active|actives|actifs|current|currently|actuellement|aujourd hui|today|now|risques?|risk|quelles|what|show|affiche|cold|froid|heat|chaleur)\b", q): return None
+    fr = request.preferred_language == "fr" or language(request.question) == "fr"
+    locations = communes()
+    named = [code for code,row in locations.items() if re.search(r"\b"+re.escape(norm(row['name']))+r"\b",q)]
+    if 'أقواص بريش' in request.question or 'اقواص بريش' in request.question:
+        named = list(dict.fromkeys(named+[code for code,row in locations.items() if norm(row['name'])=='aquouass briech']))
+    if not named and re.search(r"\b(?:this commune|selected commune|cette commune)\b",q):
+        code=request.selected_commune_code or request.commune_code
+        if code in locations: named=[code]
+    targets=named or list(locations)
+    selected_hazards = {h for h,pat in [('coldwave',r'cold|froid'),('heatwave',r'heat|chaleur|canicule'),('wildfire',r'wildfire|incendie'),('flood',r'flood|inondation')] if re.search(pat,q)} or {'coldwave','heatwave','wildfire','flood'}
+    lines=[]; unavailable=[]; monitored=0; now=utc_now()
+    frame=live_frame() if 'flood' in selected_hazards else None
+    flood_rows={f.get('properties',{}).get('commune_code'):f.get('properties',{}) for f in (frame or {}).get('features',[])}
+    for code in targets:
+        name=locations[code]['name']; forecasts=local_research_forecasts(name,now); thermal=forecasts.get('thermal') or {}; fire=forecasts.get('wildfire') or {}; monitored+=1
+        for h,flag,lf,le in [('coldwave','below_cold_threshold','Vague de froid','Cold wave'),('heatwave','above_heat_threshold','Vague de chaleur','Heatwave')]:
+            if h not in selected_hazards: continue
+            if not thermal.get('data') or not isinstance(thermal.get('events'),list): unavailable.append(name+' · '+(lf if fr else le)); continue
+            required=thermal.get('consecutive_days_required'); events=[e for e in thermal['events'] if e.get('hazard')==h and isinstance(required,int) and isinstance(e.get('duration_days'),int) and e['duration_days']>=required]
+            for e in events:
+                high=e.get('prospective_assessment') in {'UPCOMING_FULLY_FUTURE','CURRENT_DAY_INCLUDED_FUTURE_RUN_CONFIRMED'}
+                priority=('Priorité élevée' if high else 'Surveillance') if fr else ('High priority' if high else 'Monitoring')
+                lines.append(f"- **{name} — {lf if fr else le}** · {priority} · {e['start_date_utc']} – {e['end_date_utc']} · {e['duration_days']} "+('jours consécutifs au-delà du seuil.' if fr else 'consecutive threshold days.'))
+        if 'wildfire' in selected_hazards:
+            if fire.get('freshness')!='fresh': unavailable.append(name+' · '+('Incendie' if fr else 'Wildfire'))
+            else:
+                eligible=[d for d in fire.get('data',[]) if d.get('level') in {'High','Very High','Extreme'} and isinstance(d.get('index'),(int,float))]
+                if eligible:
+                    peak=max(eligible,key=lambda d:d['index']);lines.append(f"- **{name} — {'Danger d’incendie' if fr else 'Wildfire danger'}** · {peak['date']} · FWI {peak['index']} ({peak['level']})")
+        if 'flood' in selected_hazards:
+            f=flood_rows.get(code)
+            if not f: unavailable.append(name+' · '+('Inondation' if fr else 'Flood'))
+            elif f.get('hazard_display_status') in {'ELEVATED_EXPERIMENTAL','EXTREME_EXPERIMENTAL'}: lines.append(f"- **{name} — {'Inondation' if fr else 'Flood'}** · {frame.get('valid_at_utc','')} · {f['hazard_display_status']}")
+    if not lines: lines.append('Aucun avis de recherche de durée qualifiée ou de niveau élevé dans les prévisions disponibles.' if fr else 'No duration-qualified or elevated research advisories in the available forecasts.')
+    if unavailable: lines.append(('Couverture incomplète : ' if fr else 'Incomplete coverage: ')+', '.join(unavailable)+'.')
+    lines.append('Source : dernières prévisions publiées de TERRALERT. Avis de recherche, pas des alertes officielles.' if fr else 'Source: latest published TERRALERT forecasts. Research advisories, not official warnings.')
+    actions=[dict(type='navigate',target='alerts')] if re.search(r"\b(?:ouvre|open|navigate|affiche la page)\b",q) else []
+    return dict(status='ok',answer='\n'.join(lines),actions=actions,context=request.context or ConversationContext(),contract=CONTRACT,language='fr' if fr else 'en',provider_status=provider_status()['state'])
+
+
+def local_flood_methodology(request):
+    q=normalize(request.question)
+    if not ('xgboost' in q and re.search(r'flood|inondation',q) and re.search(r'explain|comment|explique|how|method',q)): return None
+    fr=request.preferred_language=='fr' or language(request.question)=='fr'
+    message=("**Modèle hybride d’inondation TERRALERT**\n\n- XGBoost combine 34 variables prédictives : relief, pente, réseau de drainage, occupation du sol et précipitations cumulées.\n- Les prévisions de pluie Open-Meteo sont cumulées sur 1, 3, 6, 12, 24, 48 et 72 heures.\n- Le modèle calcule un score expérimental ; un filtrage pluviométrique exige des conditions de pluie suffisantes avant de présenter un signal élevé.\n- Le résultat est cartographié par cellule et agrégé par commune pour faciliter la surveillance.\n\nLe score n’est pas une probabilité calibrée ni une prévision de profondeur ou d’emprise réelle. Source : docs/FLOOD_FORECAST_PIPELINE.md." if fr else "**TERRALERT hybrid flood model**\n\n- XGBoost combines 34 predictors including terrain, slope, drainage, land cover and cumulative rainfall.\n- Open-Meteo rainfall forecasts are accumulated over 1, 3, 6, 12, 24, 48 and 72 hours.\n- Rainfall screening and the model threshold jointly determine elevated experimental signals.\n- Scores are mapped by grid cell and aggregated by commune.\n\nScores are not calibrated probabilities or predictions of actual water depth or flood extent. Source: docs/FLOOD_FORECAST_PIPELINE.md.")
+    return dict(status='ok',answer=message,actions=[],context=request.context or ConversationContext(),contract=CONTRACT,language='fr' if fr else 'en',provider_status=provider_status()['state'])
+
+
 @router.post("/geoai")
 def map_question(request: MapQuestion):
+    for handler in (live_advisory_reply, local_flood_methodology):
+        direct = handler(request)
+        if direct is not None: return direct
     direct = explicit_comparison_or_map(request)
     if direct is not None:
         return direct
