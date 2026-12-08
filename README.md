@@ -1,5 +1,9 @@
 # TERRALERT
 
+**The Rockstars.exe** — FAIDA Amrou, HAHATI Oumaima, MAHMOUD Rayane.
+
+Copyright © 2026 The Rockstars.exe. See [Copyright and permitted evaluation use](COPYRIGHT.md).
+
 ## Current team installation guide
 
 For new installations, use the updated
