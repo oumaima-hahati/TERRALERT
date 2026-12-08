@@ -256,7 +256,7 @@ export function GeoAiPanel({ entry, entries, boundaryEntries=[], activeLayers, o
       } })));
       if (controller.signal.aborted) return;
       const validated = response.status === 'ok' ? validateMapActions(response.actions, entries) : [];
-      const actions = page==='explore-map'&&!validated.some(a=>a.type==='navigate')?validated.filter(a=>a.type!=='select_commune'||a.code!==state.selectedCommuneCode):validated;
+      const actions = validated;
       setConversationContext(response.context ?? conversationContext);
       if (response.actions?.length && response.status === 'ok' && !validated.length) {
         resolve({ ...response, answer: 'The requested view changes could not be validated.' });

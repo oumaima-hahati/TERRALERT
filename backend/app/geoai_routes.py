@@ -155,6 +155,7 @@ class MapQuestion(BaseModel):
     )
 
     question: str = Field(min_length=1, max_length=500)
+    preferred_language: Literal["fr", "en"] | None = None
     commune_code: str | None = Field(default=None, max_length=24)
     selected_commune_code: str | None = Field(default=None, max_length=24)
     dashboard_flood_open: bool = False
@@ -1127,8 +1128,62 @@ def cloud_conversation(request):
     )
 
 
+def explicit_comparison_or_map(request):
+    """Handle explicit compound commands using validated territory identities and data."""
+    from .impact_routes import impact_profiles, normalize as norm
+    q = norm(request.question)
+    fr = bool(re.search(r"\b(?:zoome|sur|active|couche|vulnerabilite|ouvre|affiche|climatique|graphique|entre|explique|commune|pluie|temperature)\b", q)) and not bool(re.search(r"\b(?:show|open|compare the|zoom on|enable|display)\b", q))
+    fr = fr or request.preferred_language == "fr"
+    vulnerability = bool(re.search(r"vulnerab", q))
+    comparison = bool(re.search(r"\b(?:compare|comparison|comparaison|comparatif|comparer)\b", q))
+    climate = bool(re.search(r"\b(?:climate|climatic|climatique|climat|rainfall|precipitation|precipitations|temperature|pluie|humidity|humidite|wind|vent)\b", q))
+    map_command = bool(re.search(r"\b(?:zoome|zoom|selectionne|select|focus|active|activate|enable|affiche|show)\b", q))
+    if not (vulnerability and (comparison or map_command) or comparison and climate):
+        return None
+    locations = communes()
+    matches = []
+    for code, row in locations.items():
+        m = re.search(r"\b" + re.escape(norm(row["name"])) + r"\b", q)
+        if m: matches.append((m.start(), code, row["name"]))
+    matches.sort()
+    def reply(message, actions=None, visual=None, status="ok"):
+        codes = [x[1] for x in matches][:5]
+        context = (request.context or ConversationContext()).model_copy(update={"commune_codes": codes, "referenced_communes": codes, "pending": None, "deferred_actions": [], "remaining_requests": []})
+        return dict(status=status, answer=message, actions=actions or [], context=context, contract=CONTRACT, language="fr" if fr else "en", provider_status=provider_status()["state"], **({"visual":visual} if visual else {}))
+    if comparison and len(matches) >= 2:
+        if len(matches)>5: return reply("Choisissez au maximum cinq communes." if fr else "Choose at most five communes.", status="needs_action")
+        if vulnerability:
+            rows = {r["commune_code"]:r for r in impact_profiles()["data"]}
+            selected = [rows[c] for _,c,_ in matches]
+            lines = ["**Comparaison de la vulnérabilité sociale (CRITIC)**" if fr else "**Social vulnerability comparison (CRITIC)**"]
+            for r in selected:
+                lines.append(f"- {r['name']} : {r['vulnerability']}/100")
+            if len(selected)==2:
+                a,b=selected
+                lines.append((f"\nÉcart : {abs(a['vulnerability']-b['vulnerability']):.1f} points. Principaux indicateurs (dans le même ordre) :" if fr else f"\nGap: {abs(a['vulnerability']-b['vulnerability']):.1f} points. Key indicators (same order):"))
+                for field,lf,le in [("no_piped_water_pct","Absence d’eau courante","No piped water"),("disability_pct","Handicap","Disability"),("precarious_housing_pct","Habitat précaire","Precarious housing"),("under15_pct","Moins de 15 ans","Under 15"),("age60_pct","60 ans et plus","Age 60+")]:
+                    if a.get(field) is not None and b.get(field) is not None: lines.append(f"- {lf if fr else le} : {a[field]} % / {b[field]} %")
+                lines.append("Les écarts d’accès à l’eau et de handicap contribuent au score ; la pondération CRITIC et la normalisation sur les 11 communes déterminent l’indice final." if fr else "Differences in water access and disability contribute to the score; CRITIC weighting and normalization across the 11 communes determine the final index.")
+            lines.append("Indice relatif expérimental, pas une probabilité de risque. Source : HCP RGPH 2024." if fr else "Experimental relative index, not a risk probability. Source: HCP RGPH 2024.")
+            return reply("\n".join(lines),visual=dict(type="comparison",title="Vulnérabilité sociale" if fr else "Social vulnerability",items=[dict(label=r["name"],value=r["vulnerability"],unit="/100") for r in selected],source="HCP RGPH 2024 · CRITIC",note="Indice relatif expérimental" if fr else "Experimental relative index"))
+        if climate:
+            measure = "temperature_mean_c" if re.search(r"\btemperature\b",q) else "humidity_mean_pct" if re.search(r"\b(?:humidity|humidite)\b",q) else "wind_mean_kmh" if re.search(r"\b(?:wind|vent)\b",q) else "precipitation_mean_monthly_mm"
+            labels={"temperature_mean_c":("températures","temperature"),"humidity_mean_pct":("humidité","humidity"),"wind_mean_kmh":("vent","wind"),"precipitation_mean_monthly_mm":("précipitations","rainfall")}
+            names = ", ".join(x[2] for x in matches)
+            return reply((f"Comparaison climatique mensuelle des {labels[measure][0]} : {names} (2001–2025)." if fr else f"Monthly climate comparison: {labels[measure][1]}, {names} (2001–2025)."),[dict(type="show_chart",product="climate",measure=measure,commune_code=matches[0][1],compare_communes=[x[1] for x in matches[1:]],period="monthly")])
+    if vulnerability and map_command and not comparison and re.search(r"\b(?:layer|couche|overlay)\b",q):
+        if len(matches)>1: return reply("Quelle commune souhaitez-vous sélectionner ?" if fr else "Which commune should I select?",status="needs_action")
+        actions = [dict(type="select_commune",commune_code=matches[0][1])] if matches else []
+        actions.append(dict(type="show_layer",layer_id="hcp-vulnerability"))
+        return reply(("Afficher la vulnérabilité sociale" if fr else "Show social vulnerability")+(f" · {matches[0][2]}" if matches else ""),actions)
+    return None
+
+
 @router.post("/geoai")
 def map_question(request: MapQuestion):
+    direct = explicit_comparison_or_map(request)
+    if direct is not None:
+        return direct
     from .impact_routes import geoai_hcp
     hcp_reply = geoai_hcp(request.question, request.selected_commune_code or request.commune_code)
     if hcp_reply is not None:
