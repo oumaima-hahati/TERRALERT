@@ -2,10 +2,10 @@
 export function GeoAiInsight({ visual }) {
   if (!visual || !['kpi', 'comparison'].includes(visual.type) || !Array.isArray(visual.items)) return null;
   const items = visual.items;
-  if (!items.length || items.length > 5 || !items.every(i => typeof i.label === 'string' && Number.isFinite(i.value) && i.value >= 0 && ['mm', 'people', '°'].includes(i.unit))) return null;
+  if (!items.length || items.length > 5 || !items.every(i => typeof i.label === 'string' && Number.isFinite(i.value) && i.value >= 0 && ['mm', 'people', '°', '/100'].includes(i.unit))) return null;
   if (visual.type === 'comparison' && (items.length < 2 || !items.every(i => i.unit === items[0].unit))) return null;
   const fmt = n => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(n);
-  const max = Math.max(1, ...items.map(i => i.value));
+  const max = items[0].unit === "/100" ? 100 : Math.max(1, ...items.map(i => i.value));
   const diff = items.length === 2 ? items[1].value - items[0].value : null;
   const signed = n => (n > 0 ? '+' : '') + fmt(n);
   return <section className="geoai-insight" aria-label={visual.title}>
